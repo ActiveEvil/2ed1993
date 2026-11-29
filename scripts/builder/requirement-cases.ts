@@ -29,6 +29,12 @@ const unit = (
 
 const ref = (id: number): RowRef => ({ table: "army_list_requirements", id });
 
+const entryRef = (id: number): RowRef => ({ table: "army_list_entries", id });
+
+const optionRef = (id: number): RowRef => ({ table: "unit_options", id });
+
+const guardians = (count: number) => ({ 267: 1, 268: count - 1 });
+
 const to = (unitKey: string, mode: "leads" | "must" | "may") => ({
   attachedTo: { unitKey, mode },
 });
@@ -1042,5 +1048,782 @@ export const requirementCases: RequirementCase[] = [
       },
     ],
     source: "LB-72, LB-74, LB-77, LB-76; row 41",
+  },
+  {
+    id: "mt-1",
+    label: "List 13, Jetbike tied to a unit that is not in the army",
+    listIds: [13],
+    units: [unit("jetbikes", 13, 307, { mountFor: "gone" })],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_for_unknown",
+        listId: 13,
+        rows: [],
+        unitKeys: ["jetbikes"],
+      },
+    ],
+    source: "LB-78, LB-82, LB-86; entry 307",
+  },
+  {
+    id: "mt-2",
+    label: "List 13, Jetbike taken alone",
+    listIds: [13],
+    units: [unit("jetbikes", 13, 307)],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_without_rider",
+        listId: 13,
+        rows: [entryRef(307)],
+        unitKeys: ["jetbikes"],
+      },
+    ],
+    source: "LB-78, LB-82, LB-86; entry 307",
+  },
+  {
+    id: "mt-3",
+    label: "List 14, Warbike taken alone",
+    listIds: [14],
+    units: [unit("warbike", 14, 395)],
+    context: { hostListId: 14 },
+    expected: [],
+    source: "LB-78, LB-82, LB-86; entry 395",
+  },
+  {
+    id: "mt-4",
+    label: "List 14, Warboar taken alone",
+    listIds: [14],
+    units: [unit("boars", 14, 382, { models: { 301: 3 } })],
+    context: { hostListId: 14 },
+    expected: [
+      {
+        kind: "mount_without_rider",
+        listId: 14,
+        rows: [entryRef(382)],
+        unitKeys: ["boars"],
+      },
+    ],
+    source: "LB-78, LB-82, LB-86; entry 382",
+  },
+  {
+    id: "mt-5",
+    label: "Lists 13 and 6, Guardian Squad on Jetbikes of list 6",
+    listIds: [13, 6],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(5),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes", 6, 181, { vehicles: 5, mountFor: "squad" }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_other_list",
+        listId: 6,
+        rows: [],
+        unitKeys: ["jetbikes", "squad"],
+      },
+    ],
+    source: "LB-80, LB-87; entry 181",
+  },
+  {
+    id: "mt-6",
+    label: "Lists 13 and 6, Guardian Squad of 10 on five Jetbikes of each list",
+    listIds: [13, 6],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(10),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes", 13, 307, { vehicles: 5, mountFor: "squad" }),
+      unit("jetbikes-6", 6, 181, { vehicles: 5, mountFor: "squad" }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_other_list",
+        listId: 6,
+        rows: [],
+        unitKeys: ["jetbikes-6", "squad"],
+      },
+    ],
+    source: "LB-80, LB-87; entries 181, 307",
+  },
+  {
+    id: "mt-7",
+    label: "List 12, Grey Hunter Pack on Bikes with no option taken",
+    listIds: [12],
+    units: [
+      unit("hunters", 12, 224, { models: { 235: 1, 236: 9 } }),
+      unit("bikes", 12, 234, { vehicles: 10, mountFor: "hunters" }),
+    ],
+    context: { hostListId: 12 },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 12,
+        rows: [ref(172)],
+        unitKeys: ["bikes", "hunters"],
+      },
+      {
+        kind: "mount_option_missing",
+        listId: 12,
+        rows: [],
+        unitKeys: ["hunters", "bikes"],
+      },
+    ],
+    source: "A11, A13, b.9; row 172",
+  },
+  {
+    id: "mt-8",
+    label: "List 13, Avatar on a Jetbike",
+    listIds: [13],
+    units: [
+      unit("avatar", 13, 280),
+      unit("jetbike", 13, 307, { mountFor: "avatar" }),
+    ],
+    context: { hostListId: 13, commanderUnitKey: "avatar" },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 13,
+        rows: [ref(106)],
+        unitKeys: ["jetbike", "avatar"],
+      },
+    ],
+    source: "A11, A13, b.9; row 106",
+  },
+  {
+    id: "mt-9",
+    label: "List 13, Farseer on a Jetbike with a shuriken cannon",
+    listIds: [13],
+    units: [
+      unit("farseer", 13, 281),
+      unit("jetbike", 13, 307, {
+        mountFor: "farseer",
+        datafaxWeapons: [{ rowId: 73 }],
+      }),
+    ],
+    context: { hostListId: 13, commanderUnitKey: "farseer" },
+    expected: [],
+    source: "BF-45; rows 73, 106",
+  },
+  {
+    id: "mt-10",
+    label: "List 14, Warboss on a Warbike",
+    listIds: [14],
+    units: [
+      unit("warboss", 14, 353),
+      unit("warbike", 14, 395, { mountFor: "warboss" }),
+    ],
+    context: { hostListId: 14, commanderUnitKey: "warboss" },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 14,
+        rows: [entryRef(395)],
+        unitKeys: ["warbike", "warboss"],
+      },
+    ],
+    source: "A11, A13, b.9; entry 395",
+  },
+  {
+    id: "mt-11",
+    label: "List 13, Guardian Squad on Jetbikes with no option taken",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, { models: guardians(5) }),
+      unit("jetbikes", 13, 307, { vehicles: 5, mountFor: "squad" }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_option_missing",
+        listId: 13,
+        rows: [optionRef(345)],
+        unitKeys: ["squad", "jetbikes"],
+      },
+    ],
+    source: "LB-79; option 345",
+  },
+  {
+    id: "mt-12",
+    label: "List 14, Evil Sunz Boyz Mob with its option and no mount",
+    listIds: [14],
+    units: [
+      unit("mob", 14, 375, {
+        models: { 330: 5 },
+        options: [{ unitOptionId: 472 }],
+      }),
+    ],
+    context: { hostListId: 14 },
+    expected: [
+      {
+        kind: "mount_missing",
+        listId: 14,
+        rows: [optionRef(472)],
+        unitKeys: ["mob"],
+      },
+    ],
+    source: "LB-84; option 472",
+  },
+  {
+    id: "mt-13",
+    label:
+      "List 13, Shining Spear Squad with its compulsory option and no mount",
+    listIds: [13],
+    units: [
+      unit("spears", 13, 292, {
+        models: { 274: 3 },
+        options: [{ unitOptionId: 349 }],
+      }),
+    ],
+    context: { hostListId: 13 },
+    expected: [],
+    source: "LB-84; option 349",
+  },
+  {
+    id: "mt-14",
+    label: "List 12, Blood Claw Pack on ten Bikes",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        options: [{ unitOptionId: 282 }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 10, mountFor: "claws" }),
+    ],
+    context: { hostListId: 12 },
+    expected: [],
+    source: "LB-84; option 282",
+  },
+  {
+    id: "mt-15",
+    label: "List 12, split Blood Claw Pack, one half on five Bikes",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        split: true,
+        options: [{ unitOptionId: 282, half: "a" }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 5, mountFor: "claws" }),
+    ],
+    context: { hostListId: 12 },
+    expected: [],
+    source: "LB-84; option 282",
+  },
+  {
+    id: "mt-16",
+    label: "List 12, split Blood Claw Pack, both halves on ten Bikes",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        split: true,
+        options: [{ unitOptionId: 282, half: "both" }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 10, mountFor: "claws" }),
+    ],
+    context: { hostListId: 12 },
+    expected: [],
+    source: "LB-84; option 282",
+  },
+  {
+    id: "mt-17",
+    label: "List 12, split Blood Claw Pack, one half on ten Bikes",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        split: true,
+        options: [{ unitOptionId: 282, half: "a" }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 10, mountFor: "claws" }),
+    ],
+    context: { hostListId: 12 },
+    expected: [
+      {
+        kind: "mount_count",
+        listId: 12,
+        rows: [optionRef(282)],
+        unitKeys: ["claws", "bikes"],
+        allowed: 5,
+        taken: 10,
+      },
+    ],
+    source: "LB-84; option 282",
+  },
+  {
+    id: "mt-18",
+    label:
+      "List 14, Snakebite Boyz Mob of 12 on eight Warboars and four Cyboars",
+    listIds: [14],
+    units: [
+      unit("mob", 14, 377, {
+        models: { 333: 12 },
+        options: [{ unitOptionId: 479 }],
+      }),
+      unit("boars", 14, 382, { models: { 301: 8 }, mountFor: "mob" }),
+      unit("cyboars", 14, 383, { models: { 302: 4 }, mountFor: "mob" }),
+    ],
+    context: { hostListId: 14 },
+    expected: [],
+    source: "LB-84; option 479",
+  },
+  {
+    id: "mt-19",
+    label: "List 13, Guardian Squad of 7 on six Jetbikes",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(7),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes", 13, 307, { vehicles: 6, mountFor: "squad" }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_count",
+        listId: 13,
+        rows: [optionRef(345)],
+        unitKeys: ["squad", "jetbikes"],
+        allowed: 7,
+        taken: 6,
+      },
+    ],
+    source: "LB-84; option 345",
+  },
+  {
+    id: "mt-20",
+    label: "List 14, Evil Sunz Boyz Mob of 5 on five Warbikes",
+    listIds: [14],
+    units: [
+      unit("mob", 14, 375, {
+        models: { 330: 5 },
+        options: [{ unitOptionId: 472 }],
+      }),
+      unit("warbikes", 14, 395, { vehicles: 5, mountFor: "mob" }),
+    ],
+    context: { hostListId: 14 },
+    expected: [],
+    source: "LB-84; option 472",
+  },
+  {
+    id: "mt-21",
+    label: "List 13, Guardian Squad of 5 with one cannon on five Jetbikes",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(5),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes", 13, 307, {
+        vehicles: 5,
+        mountFor: "squad",
+        datafaxWeapons: [{ rowId: 73, vehicles: 1 }],
+      }),
+    ],
+    context: { hostListId: 13 },
+    expected: [],
+    source: "LB-83; row 102",
+  },
+  {
+    id: "mt-22",
+    label: "List 13, Guardian Squad of 5 with two cannon on five Jetbikes",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(5),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes", 13, 307, {
+        vehicles: 5,
+        mountFor: "squad",
+        datafaxWeapons: [{ rowId: 73, vehicles: 2 }],
+      }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_weapon_over",
+        listId: 13,
+        rows: [ref(102)],
+        unitKeys: ["squad", "jetbikes"],
+        allowed: 1,
+        taken: 2,
+      },
+    ],
+    source: "LB-83; row 102",
+  },
+  {
+    id: "mt-23",
+    label: "List 13, Guardian Squad of 6 with two cannon on six Jetbikes",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(6),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes", 13, 307, {
+        vehicles: 6,
+        mountFor: "squad",
+        datafaxWeapons: [{ rowId: 73, vehicles: 2 }],
+      }),
+    ],
+    context: { hostListId: 13 },
+    expected: [],
+    source: "LB-83; row 102",
+  },
+  {
+    id: "mt-24",
+    label:
+      "List 13, Guardian Squad of 10 with four cannon on two units of five Jetbikes",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, {
+        models: guardians(10),
+        options: [{ unitOptionId: 345 }],
+      }),
+      unit("jetbikes-1", 13, 307, {
+        vehicles: 5,
+        mountFor: "squad",
+        datafaxWeapons: [{ rowId: 73, vehicles: 2 }],
+      }),
+      unit("jetbikes-2", 13, 307, {
+        vehicles: 5,
+        mountFor: "squad",
+        datafaxWeapons: [{ rowId: 73, vehicles: 2 }],
+      }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_weapon_over",
+        listId: 13,
+        rows: [ref(102)],
+        unitKeys: ["squad", "jetbikes-1", "jetbikes-2"],
+        allowed: 3,
+        taken: 4,
+      },
+    ],
+    source: "LB-83; row 102",
+  },
+  {
+    id: "mt-25",
+    label: "List 6, Guardian Squad on five Jetbikes with a cannon",
+    listIds: [6],
+    units: [
+      unit("squad", 6, 145, {
+        models: { 175: 1, 11: 4 },
+        options: [{ unitOptionId: 542 }],
+      }),
+      unit("jetbikes", 6, 181, {
+        vehicles: 5,
+        mountFor: "squad",
+        datafaxWeapons: [{ rowId: 73 }],
+      }),
+    ],
+    context: { hostListId: 6 },
+    expected: [],
+    source: "BF-45; rows 36, 73",
+  },
+  {
+    id: "mt-26",
+    label: "Lists 14 and 5, Evil Sunz Boyz Mob of 5 on looted Bikes",
+    listIds: [14, 5],
+    units: [
+      unit("mob", 14, 375, {
+        models: { 330: 5 },
+        options: [{ unitOptionId: 472 }],
+      }),
+      unit("bikes", 5, 16, { vehicles: 5, mountFor: "mob", allyId: 39 }),
+    ],
+    context: { hostListId: 14 },
+    expected: [],
+    source: "LB-80, LB-81; row 227",
+  },
+  {
+    id: "mt-27",
+    label: "Lists 14 and 5, Warboss on a looted Bike",
+    listIds: [14, 5],
+    units: [
+      unit("warboss", 14, 353),
+      unit("bike", 5, 16, { vehicles: 1, mountFor: "warboss", allyId: 39 }),
+    ],
+    context: { hostListId: 14, commanderUnitKey: "warboss" },
+    expected: [],
+    source: "LB-80, LB-81; row 228",
+  },
+  {
+    id: "mt-28",
+    label: "Lists 14 and 5, Snakebite Boyz Mob on looted Bikes",
+    listIds: [14, 5],
+    units: [
+      unit("mob", 14, 377, {
+        models: { 333: 5 },
+        options: [{ unitOptionId: 479 }],
+      }),
+      unit("bikes", 5, 16, { vehicles: 5, mountFor: "mob", allyId: 39 }),
+    ],
+    context: { hostListId: 14 },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 5,
+        rows: [ref(227), ref(228)],
+        unitKeys: ["bikes", "mob"],
+      },
+    ],
+    source: "LB-80, LB-81; rows 227, 228",
+  },
+  {
+    id: "mt-29",
+    label: "List 13, Guardian Squad of 7 on six Jetbikes with no option taken",
+    listIds: [13],
+    units: [
+      unit("squad", 13, 286, { models: guardians(7) }),
+      unit("jetbikes", 13, 307, { vehicles: 6, mountFor: "squad" }),
+    ],
+    context: { hostListId: 13 },
+    expected: [
+      {
+        kind: "mount_option_missing",
+        listId: 13,
+        rows: [optionRef(345)],
+        unitKeys: ["squad", "jetbikes"],
+      },
+      {
+        kind: "mount_count",
+        listId: 13,
+        rows: [optionRef(345)],
+        unitKeys: ["squad", "jetbikes"],
+        allowed: 7,
+        taken: 6,
+      },
+    ],
+    source: "LB-88; option 345",
+  },
+  {
+    id: "mt-30",
+    label: "List 12, Wolf Lord with a Rhino tied to the Wolf Lord",
+    listIds: [12],
+    units: [
+      unit("lord", 12, 219),
+      unit("priest", 12, 222),
+      unit("rhino", 12, 236, { mountFor: "lord" }),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "lord" },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 12,
+        rows: [entryRef(236)],
+        unitKeys: ["rhino", "lord"],
+      },
+    ],
+    source: "LB-94, LB-100; entry 236",
+  },
+  {
+    id: "mt-31",
+    label: "List 12, Wolf Lord with a Predator tied to the Wolf Lord",
+    listIds: [12],
+    units: [
+      unit("lord", 12, 219),
+      unit("priest", 12, 222),
+      unit("predator", 12, 238, { mountFor: "lord" }),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "lord" },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 12,
+        rows: [entryRef(238)],
+        unitKeys: ["predator", "lord"],
+      },
+    ],
+    source: "LB-94, LB-100; entry 238",
+  },
+  {
+    id: "mt-32",
+    label: "List 11, Chaos Space Marine Hero on a Juggernaut",
+    listIds: [11],
+    units: [
+      unit("hero", 11, 102),
+      unit("juggernauts", 11, 117, { models: { 148: 1 }, mountFor: "hero" }),
+    ],
+    context: { hostListId: 11, commanderUnitKey: "hero" },
+    expected: [],
+    source: "LB-99, LB-104; row 274",
+  },
+  {
+    id: "mt-33",
+    label: "List 11, Bloodthirster on a Juggernaut",
+    listIds: [11],
+    units: [
+      unit("thirster", 11, 114),
+      unit("juggernauts", 11, 117, {
+        models: { 148: 1 },
+        mountFor: "thirster",
+      }),
+    ],
+    context: { hostListId: 11, commanderUnitKey: "thirster" },
+    expected: [
+      {
+        kind: "mount_not_allowed",
+        listId: 11,
+        rows: [ref(274)],
+        unitKeys: ["juggernauts", "thirster"],
+      },
+    ],
+    source: "LB-99, LB-104; row 274",
+  },
+  {
+    id: "mt-34",
+    label: "List 11, Chaos Space Marine Hero on five Juggernauts",
+    listIds: [11],
+    units: [
+      unit("hero", 11, 102),
+      unit("juggernauts", 11, 117, { models: { 148: 5 }, mountFor: "hero" }),
+    ],
+    context: { hostListId: 11, commanderUnitKey: "hero" },
+    expected: [
+      {
+        kind: "mount_count",
+        listId: 11,
+        rows: [],
+        unitKeys: ["hero", "juggernauts"],
+        allowed: 1,
+        taken: 5,
+      },
+    ],
+    source: "LB-106; row 274",
+  },
+  {
+    id: "mt-35",
+    label: "List 5, Captain on a unit of three Bikes",
+    listIds: [5],
+    units: [
+      unit("captain", 5, 4),
+      unit("bikes", 5, 16, { vehicles: 3, mountFor: "captain" }),
+    ],
+    context: { hostListId: 5, commanderUnitKey: "captain" },
+    expected: [
+      {
+        kind: "mount_count",
+        listId: 5,
+        rows: [],
+        unitKeys: ["captain", "bikes"],
+        allowed: 1,
+        taken: 3,
+      },
+    ],
+    source: "LB-106; row 269",
+  },
+  {
+    id: "mt-36",
+    label: "List 5, Captain on two Bike units",
+    listIds: [5],
+    units: [
+      unit("captain", 5, 4),
+      unit("bikes-1", 5, 16, { mountFor: "captain" }),
+      unit("bikes-2", 5, 16, { mountFor: "captain" }),
+    ],
+    context: { hostListId: 5, commanderUnitKey: "captain" },
+    expected: [
+      {
+        kind: "mount_count",
+        listId: 5,
+        rows: [],
+        unitKeys: ["captain", "bikes-1", "bikes-2"],
+        allowed: 1,
+        taken: 2,
+      },
+    ],
+    source: "LB-106; row 269",
+  },
+  {
+    id: "mt-37",
+    label: "List 13, Farseer on a Jetbike and a Vyper",
+    listIds: [13],
+    units: [
+      unit("farseer", 13, 281),
+      unit("jetbike", 13, 307, { mountFor: "farseer" }),
+      unit("vyper", 13, 313, { mountFor: "farseer" }),
+    ],
+    context: { hostListId: 13, commanderUnitKey: "farseer" },
+    expected: [
+      {
+        kind: "mount_count",
+        listId: 13,
+        rows: [],
+        unitKeys: ["farseer", "jetbike", "vyper"],
+        allowed: 1,
+        taken: 2,
+      },
+    ],
+    source: "LB-106; rows 106, 107",
+  },
+  {
+    id: "mt-38",
+    label: "List 5, Tactical Squad with a Veteran Sergeant on ten Bikes",
+    listIds: [5],
+    units: [
+      unit("tactical", 5, 11, {
+        models: { 9: 1, 10: 9 },
+        options: [{ unitOptionId: 22 }, { unitOptionId: 515 }],
+      }),
+      unit("bikes", 5, 16, { vehicles: 10, mountFor: "tactical" }),
+    ],
+    context: { hostListId: 5, commanderUnitKey: "tactical" },
+    expected: [],
+    source: "LB-65, LB-105; options 22, 515",
+  },
+  {
+    id: "mt-39",
+    label:
+      "List 5, Tactical Squad with a Veteran Sergeant on ten Bikes with no option taken",
+    listIds: [5],
+    units: [
+      unit("tactical", 5, 11, {
+        models: { 9: 1, 10: 9 },
+        options: [{ unitOptionId: 22 }],
+      }),
+      unit("bikes", 5, 16, { vehicles: 10, mountFor: "tactical" }),
+    ],
+    context: { hostListId: 5, commanderUnitKey: "tactical" },
+    expected: [
+      {
+        kind: "mount_option_missing",
+        listId: 5,
+        rows: [optionRef(515)],
+        unitKeys: ["tactical", "bikes"],
+      },
+    ],
+    source: "LB-65, LB-105; options 22, 515",
+  },
+  {
+    id: "mt-40",
+    label: "List 12, Wolf Lord on a Bike",
+    listIds: [12],
+    units: [unit("lord", 12, 219), unit("bike", 12, 234, { mountFor: "lord" })],
+    context: { hostListId: 12, commanderUnitKey: "lord" },
+    expected: [],
+    source: "LB-65; row 152",
+  },
+  {
+    id: "mt-41",
+    label: "List 14, Warboss on a Nobz Bike",
+    listIds: [14],
+    units: [
+      unit("warboss", 14, 353),
+      unit("nobz-bike", 14, 394, { mountFor: "warboss" }),
+    ],
+    context: { hostListId: 14, commanderUnitKey: "warboss" },
+    expected: [],
+    source: "LB-65; rows 228, 231",
   },
 ];
