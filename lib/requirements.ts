@@ -21,7 +21,12 @@ export type RequirementBreach = {
     | "mount_option_missing"
     | "mount_count"
     | "mount_missing"
-    | "mount_weapon_over";
+    | "mount_weapon_over"
+    | "transport_for_unknown"
+    | "transport_other_list"
+    | "transport_not_allowed"
+    | "transport_option_missing"
+    | "transport_missing";
   listId: number;
   rows: RowRef[];
   unitKeys: string[];
@@ -63,9 +68,16 @@ const KIND_ORDER: RequirementBreach["kind"][] = [
   "mount_count",
   "mount_missing",
   "mount_weapon_over",
+  "transport_for_unknown",
+  "transport_other_list",
+  "transport_not_allowed",
+  "transport_option_missing",
+  "transport_missing",
 ];
 
 const CHARACTER_TYPE = 1;
+
+const VEHICLE_TYPE = 3;
 
 const BIKE_MOTIVE_TYPE = 3;
 
@@ -448,20 +460,25 @@ const entryOf = (catalogues: ReadonlyMap<number, Catalogue>, unit: UnitTaken) =>
 const isMount = (catalogues: ReadonlyMap<number, Catalogue>, unit: UnitTaken) =>
   Boolean(entryOf(catalogues, unit)?.mount_scope);
 
-const isCharacterEntry = (
+const entryType = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
 ) => {
   const entry = entryOf(catalogues, unit);
-  return (
-    catalogues
-      .get(unit.listId)
-      ?.units.some(
-        (row) =>
-          row.id === entry?.unit_id && row.unit_type_id === CHARACTER_TYPE,
-      ) ?? false
-  );
+  return catalogues
+    .get(unit.listId)
+    ?.units.find((row) => row.id === entry?.unit_id)?.unit_type_id;
 };
+
+const isCharacterEntry = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  unit: UnitTaken,
+) => entryType(catalogues, unit) === CHARACTER_TYPE;
+
+const isVehicleEntry = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  unit: UnitTaken,
+) => entryType(catalogues, unit) === VEHICLE_TYPE;
 
 const isBike = (catalogue: Catalogue, entryId: number | null) => {
   const entry = catalogue.entries.find((row) => row.id === entryId);
@@ -516,6 +533,10 @@ const mountNotAllowed = (
   const catalogue = catalogues.get(unit.listId);
   const entry = entryOf(catalogues, unit);
   if (!catalogue || !entry?.mount_scope) {
+    return [entryRef(unit.entryId)];
+  }
+  // LB-107
+  if (isVehicleEntry(catalogues, rider)) {
     return [entryRef(unit.entryId)];
   }
   if (looted) {
@@ -588,6 +609,7 @@ const checkMount = (
   }
 
   const breaches: RequirementBreach[] = [];
+  const refused = new Set<string>();
   for (const unit of linked) {
     const entry = entryOf(catalogues, unit);
     const rider =
@@ -626,6 +648,7 @@ const checkMount = (
         rows: [],
         unitKeys: [unit.key, rider.key],
       });
+      refused.add(unit.key);
       continue;
     }
     const rows = mountNotAllowed(catalogues, unit, rider, looted, host);
@@ -636,13 +659,15 @@ const checkMount = (
         rows,
         unitKeys: [unit.key, rider.key],
       });
+      refused.add(unit.key);
     }
   }
 
+  // LB-108
   for (const rider of units) {
     const catalogue = catalogues.get(rider.listId);
     const mounts = units.filter(
-      (unit) => unit.mountFor === rider.key && isMount(catalogues, unit),
+      (unit) => unit.mountFor === rider.key && !refused.has(unit.key),
     );
     if (!catalogue) {
       continue;
@@ -721,6 +746,180 @@ const checkMount = (
           taken: picked,
         });
       }
+    }
+  }
+  return breaches;
+};
+
+const transportOption = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  unit: UnitTaken,
+) => {
+  const catalogue = catalogues.get(unit.listId);
+  const entry = entryOf(catalogues, unit);
+  if (
+    !catalogue ||
+    !entry ||
+    !catalogue.requirements.some(
+      (row) => row.kind === "transport" && reaches(catalogue, row, entry.id),
+    )
+  ) {
+    return undefined;
+  }
+  return catalogue.unitOptions.find(
+    (row) =>
+      row.unit_id === entry.unit_id &&
+      row.whole_unit &&
+      row.option_group === "support",
+  );
+};
+
+const transportNotAllowed = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  unit: UnitTaken,
+  carried: UnitTaken,
+): RowRef[] | undefined => {
+  const catalogue = catalogues.get(unit.listId);
+  const entry = entryOf(catalogues, unit);
+  if (!catalogue || !entry?.transport_scope) {
+    return [entryRef(unit.entryId)];
+  }
+  // LB-107
+  if (isVehicleEntry(catalogues, carried)) {
+    return [entryRef(unit.entryId)];
+  }
+  const character = isCharacterEntry(catalogues, carried);
+  if (entry.transport_scope === (character ? "squads" : "characters")) {
+    return [entryRef(unit.entryId)];
+  }
+  if (character) {
+    const carriedRows = catalogue.requirements.filter(
+      (row) =>
+        row.kind === "band_reassignment" &&
+        row.mode === "carried" &&
+        (row.entry_id === entry.id ||
+          (row.unit_category_id !== null &&
+            row.unit_category_id === entry.unit_category_id)),
+    );
+    const band = entryOf(catalogues, carried)?.unit_category_id;
+    return carriedRows.some((row) => row.target_category_id === band)
+      ? undefined
+      : carriedRows.length > 0
+        ? refs(carriedRows)
+        : [entryRef(unit.entryId)];
+  }
+  const squadRows = catalogue.requirements.filter(
+    (row) =>
+      row.kind === "transport" &&
+      row.entry_id === entry.id &&
+      row.mode === "squads",
+  );
+  return squadRows.some((row) => reaches(catalogue, row, carried.entryId))
+    ? undefined
+    : squadRows.length > 0
+      ? refs(squadRows)
+      : [entryRef(unit.entryId)];
+};
+
+// LB-78 to LB-80, LB-84, LB-86 to LB-88, LB-91, LB-100 to LB-105
+const checkTransport = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  units: UnitTaken[],
+  byKey: ReadonlyMap<string, UnitTaken>,
+  context: RequirementContext,
+): RequirementBreach[] => {
+  const host = catalogues.get(context.hostListId);
+  const taken = (unit: UnitTaken) => {
+    const option = transportOption(catalogues, unit);
+    return {
+      option,
+      pick: unit.options.some((item) => item.unitOptionId === option?.id),
+    };
+  };
+  const linked = units.filter((unit) => unit.transportFor !== undefined);
+  const optional = units.filter((unit) => {
+    const { option, pick } = taken(unit);
+    return !isCharacterEntry(catalogues, unit) && option?.optional && pick;
+  });
+  if (linked.length === 0 && optional.length === 0) {
+    return [];
+  }
+
+  const breaches: RequirementBreach[] = [];
+  const refused = new Set<string>();
+  for (const unit of linked) {
+    const carried =
+      unit.transportFor === undefined
+        ? undefined
+        : byKey.get(unit.transportFor);
+    if (!carried) {
+      breaches.push({
+        kind: "transport_for_unknown",
+        listId: unit.listId,
+        rows: [],
+        unitKeys: [unit.key],
+      });
+      continue;
+    }
+    const unitKeys = [unit.key, carried.key];
+    const ally = host?.allies.find(
+      (item) => item.id === unit.allyId && item.mode === "looted",
+    );
+    if (ally) {
+      breaches.push({
+        kind: "transport_not_allowed",
+        listId: unit.listId,
+        rows: [{ table: "army_list_allies", id: ally.id }],
+        unitKeys,
+      });
+      refused.add(unit.key);
+      continue;
+    }
+    if (carried.listId !== unit.listId) {
+      breaches.push({
+        kind: "transport_other_list",
+        listId: unit.listId,
+        rows: [],
+        unitKeys,
+      });
+      refused.add(unit.key);
+      continue;
+    }
+    const rows = transportNotAllowed(catalogues, unit, carried);
+    if (rows) {
+      breaches.push({
+        kind: "transport_not_allowed",
+        listId: unit.listId,
+        rows,
+        unitKeys,
+      });
+      refused.add(unit.key);
+    }
+  }
+
+  // LB-108
+  for (const squad of units) {
+    if (isCharacterEntry(catalogues, squad)) {
+      continue;
+    }
+    const transports = units.filter(
+      (unit) => unit.transportFor === squad.key && !refused.has(unit.key),
+    );
+    const { option, pick } = taken(squad);
+    const optionRows = option ? [optionRef(option.id)] : [];
+    const breach = {
+      listId: squad.listId,
+      unitKeys: [squad.key, ...transports.map((unit) => unit.key)],
+    };
+    if (transports.length > 0 && !pick) {
+      breaches.push({
+        kind: "transport_option_missing",
+        ...breach,
+        rows: optionRows,
+      });
+    }
+    if (transports.length === 0 && option?.optional && pick) {
+      breaches.push({ kind: "transport_missing", ...breach, rows: optionRows });
     }
   }
   return breaches;
@@ -808,6 +1007,7 @@ export function checkRequirements(
   }
   breaches.push(...checkCommander(catalogues, units, context));
   breaches.push(...checkMount(catalogues, units, byKey, context));
+  breaches.push(...checkTransport(catalogues, units, byKey, context));
 
   return breaches.sort(compareBreaches);
 }

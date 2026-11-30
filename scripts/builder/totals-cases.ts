@@ -879,36 +879,26 @@ export const totalsCases: TotalsCase[] = [
   },
   {
     id: "lb99-g",
-    label: "List 11, Bloodthirster on a Juggernaut, 620 points",
+    label: "List 11, Bloodthirster, and a Hero on a Juggernaut, 600 points",
     listIds: [11],
     units: [
       unit("bloodthirster", 11, 114, { models: { 145: 1 } }),
-      unit("juggernaut", 11, 117, {
-        models: { 148: 1 },
-        mountFor: "bloodthirster",
-      }),
+      unit("hero", 11, 102, { models: { 130: 1 } }),
+      unit("juggernaut", 11, 117, { models: { 148: 1 }, mountFor: "hero" }),
     ],
-    context: { hostListId: 11, pointsLimit: 620 },
+    context: { hostListId: 11, pointsLimit: 600 },
     expected: [
       {
         kind: "band_min",
         listId: 11,
         governs: band(25),
-        allowed: 155,
+        allowed: 150,
         taken: 0,
         unitKeys: [],
       },
-      {
-        kind: "band_max",
-        listId: 11,
-        governs: band(27),
-        allowed: 310,
-        taken: 311,
-        unitKeys: ["bloodthirster", "juggernaut"],
-      },
     ],
     expectedUnchecked: [],
-    source: `LB-99, A14 (the rider's own band decides); ${list11}; the Juggernaut stays in Daemons with its rider, row 274 naming Characters; Daemons 275 + 36 = 311 over 310; Squads 0 under 155; Characters 0; total 311`,
+    source: `LB-104, LB-99; ${list11}; the Bloodthirster untied; the Juggernaut leaves Daemons for Characters on row 274; Daemons 275 of 300, and 275 + 36 = 311 over 300 with the row unread; Characters 66 + 36 = 102 of 300; Squads 0 under 150; Support 0; total 377`,
   },
   {
     id: "lb94-b",
