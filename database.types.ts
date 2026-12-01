@@ -49,6 +49,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           created_at?: string
@@ -88,6 +89,7 @@ export type Database = {
           profile_description: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           bars_bike?: boolean
           bars_jump_pack?: boolean
@@ -126,6 +128,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -151,6 +154,7 @@ export type Database = {
           save: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           armour_id: number
           condition?: string | null
@@ -182,6 +186,7 @@ export type Database = {
           armour_id: number
           special_rule_id: number
         }
+        ComputedFields: never
         Insert: {
           armour_id: number
           special_rule_id: number
@@ -216,6 +221,7 @@ export type Database = {
           rule_id: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -255,6 +261,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           ally_army_list_id?: number | null
           ally_faction_id?: number | null
@@ -324,6 +331,7 @@ export type Database = {
           unit_category_id: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_entry_id?: number | null
           at_least_one?: boolean
@@ -425,6 +433,7 @@ export type Database = {
           set_id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_entry_id: number
           count_as?: number
@@ -469,6 +478,7 @@ export type Database = {
           singular: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           created_at?: string
@@ -522,6 +532,7 @@ export type Database = {
           unit_id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           affiliation_id?: number | null
           affiliation_label?: string | null
@@ -613,6 +624,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           created_at?: string
@@ -667,6 +679,7 @@ export type Database = {
           wargear_category_id: number | null
           weapon_id: number | null
         }
+        ComputedFields: never
         Insert: {
           alternative?: number
           applies_to?: string
@@ -841,6 +854,7 @@ export type Database = {
           variant_id: number | null
           wargear_item_id: number | null
         }
+        ComputedFields: never
         Insert: {
           ally_id?: number | null
           army_list_id: number
@@ -1061,6 +1075,7 @@ export type Database = {
           source: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1103,6 +1118,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: never
@@ -1129,6 +1145,7 @@ export type Database = {
           table_name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -1160,6 +1177,7 @@ export type Database = {
           roll_min: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           damage_chart_id: number
@@ -1201,6 +1219,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           datafax_id: number
@@ -1241,6 +1260,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           datafax_id: number
@@ -1275,6 +1295,7 @@ export type Database = {
           image_id: number
           position: number
         }
+        ComputedFields: never
         Insert: {
           datafax_id: number
           image_id: number
@@ -1319,6 +1340,7 @@ export type Database = {
           roll_min: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           armour_front?: number | null
           armour_side_rear?: number | null
@@ -1383,6 +1405,7 @@ export type Database = {
           position: number
           weapon_profile_id: number
         }
+        ComputedFields: never
         Insert: {
           datafax_weapon_id: number
           id?: number
@@ -1439,6 +1462,7 @@ export type Database = {
           updated_at: string | null
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           add_points?: number | null
           alternative?: number
@@ -1545,6 +1569,7 @@ export type Database = {
           unit_id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           capacity_inside?: number | null
           capacity_roof?: number | null
@@ -1622,6 +1647,7 @@ export type Database = {
           points: number
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           category: string
@@ -1658,6 +1684,7 @@ export type Database = {
           faction_id: number
           image_id: number
         }
+        ComputedFields: never
         Insert: {
           faction_id: number
           image_id: number
@@ -1694,6 +1721,7 @@ export type Database = {
           strategy_rating: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -1730,6 +1758,7 @@ export type Database = {
           position: number
           slug: string
         }
+        ComputedFields: never
         Insert: {
           image_id: number
           position?: number
@@ -1756,6 +1785,7 @@ export type Database = {
           name: string
           position: number
         }
+        ComputedFields: never
         Insert: {
           image_id: number
           name: string
@@ -1787,6 +1817,7 @@ export type Database = {
           updated_at: string | null
           width: number | null
         }
+        ComputedFields: never
         Insert: {
           artist?: string | null
           created_at?: string
@@ -1821,6 +1852,7 @@ export type Database = {
           special_rules: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1853,6 +1885,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -1877,6 +1910,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -1906,6 +1940,7 @@ export type Database = {
           range: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deck: Database["public"]["Enums"]["psychic_power_decks"]
@@ -1943,6 +1978,7 @@ export type Database = {
           slug: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           faction_id?: number | null
@@ -1985,6 +2021,7 @@ export type Database = {
           image_id: number
           rule_category_id: number
         }
+        ComputedFields: never
         Insert: {
           image_id: number
           rule_category_id: number
@@ -2019,6 +2056,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: never
@@ -2049,6 +2087,7 @@ export type Database = {
           source: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           category_id: number
           created_at?: string
@@ -2103,7 +2142,7 @@ export type Database = {
           levels: number | null
           models: number | null
           parent_id: string | null
-          snapshot: Json
+          snapshot: NonNullable<Json>
           unit_id: string
           unit_option_id: number | null
           unit_profile_id: number | null
@@ -2115,6 +2154,7 @@ export type Database = {
           wargear_item_id: number | null
           weapons: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           datafax_weapon_ammunition_id?: number | null
@@ -2129,7 +2169,7 @@ export type Database = {
           levels?: number | null
           models?: number | null
           parent_id?: string | null
-          snapshot: Json
+          snapshot: NonNullable<Json>
           unit_id: string
           unit_option_id?: number | null
           unit_profile_id?: number | null
@@ -2155,7 +2195,7 @@ export type Database = {
           levels?: number | null
           models?: number | null
           parent_id?: string | null
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           unit_id?: string
           unit_option_id?: number | null
           unit_profile_id?: number | null
@@ -2198,13 +2238,14 @@ export type Database = {
           list_id: string
           mount_for: string | null
           position: number
-          snapshot: Json
+          snapshot: NonNullable<Json>
           split: boolean
           squadron: number | null
           transport_for: string | null
           updated_at: string | null
           vehicles: number | null
         }
+        ComputedFields: never
         Insert: {
           affiliation_id?: number | null
           ally_id?: number | null
@@ -2218,7 +2259,7 @@ export type Database = {
           list_id: string
           mount_for?: string | null
           position: number
-          snapshot: Json
+          snapshot: NonNullable<Json>
           split?: boolean
           squadron?: number | null
           transport_for?: string | null
@@ -2238,7 +2279,7 @@ export type Database = {
           list_id?: string
           mount_for?: string | null
           position?: number
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           split?: boolean
           squadron?: number | null
           transport_for?: string | null
@@ -2296,6 +2337,7 @@ export type Database = {
           variant_id: number | null
           warnings_muted: boolean
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           breach_count?: number | null
@@ -2352,6 +2394,7 @@ export type Database = {
           name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -2377,6 +2420,7 @@ export type Database = {
           origin: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -2407,6 +2451,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           category: string
@@ -2445,6 +2490,7 @@ export type Database = {
           unit_option_id: number
           wargear_category_id: number
         }
+        ComputedFields: never
         Insert: {
           position?: number
           unit_option_id: number
@@ -2478,6 +2524,7 @@ export type Database = {
           unit_option_id: number
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           position?: number
           unit_option_id: number
@@ -2535,6 +2582,7 @@ export type Database = {
           weapon_id: number | null
           whole_unit: boolean
         }
+        ComputedFields: never
         Insert: {
           affiliation_id?: number | null
           alternative?: number
@@ -2683,6 +2731,7 @@ export type Database = {
           unit_profile_id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           alternative?: number
           armour_id: number
@@ -2726,6 +2775,7 @@ export type Database = {
           updated_at: string | null
           vehicle_card_id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           position?: number
@@ -2765,6 +2815,7 @@ export type Database = {
           updated_at: string | null
           wargear_card_id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           position?: number
@@ -2807,6 +2858,7 @@ export type Database = {
           updated_at: string | null
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           alternative?: number
           created_at?: string
@@ -2869,6 +2921,7 @@ export type Database = {
           wargear_cards_max: number | null
           ws: string | null
         }
+        ComputedFields: never
         Insert: {
           a?: string | null
           alternative?: number
@@ -2937,6 +2990,7 @@ export type Database = {
           unit_id: number
           unit_profile_id: number | null
         }
+        ComputedFields: never
         Insert: {
           army_list_entry_id?: number | null
           id?: number
@@ -2997,6 +3051,7 @@ export type Database = {
           rule_id: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           anchor?: string | null
           created_at?: string
@@ -3043,6 +3098,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -3074,6 +3130,7 @@ export type Database = {
           unit_type_id: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           faction_id?: number | null
@@ -3135,6 +3192,7 @@ export type Database = {
           restriction: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -3174,6 +3232,7 @@ export type Database = {
           availability_id: number
           vehicle_card_id: number
         }
+        ComputedFields: never
         Insert: {
           availability_id: number
           vehicle_card_id: number
@@ -3205,6 +3264,7 @@ export type Database = {
           vehicle_card_id: number
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           position?: number
           vehicle_card_id: number
@@ -3244,6 +3304,7 @@ export type Database = {
           updated_at: string | null
           wargear_card_id: number
         }
+        ComputedFields: never
         Insert: {
           copies: number
           created_at?: string
@@ -3289,6 +3350,7 @@ export type Database = {
           restriction: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -3321,6 +3383,7 @@ export type Database = {
           position: number
           wargear_card_id: number
         }
+        ComputedFields: never
         Insert: {
           armour_id: number
           position?: number
@@ -3353,6 +3416,7 @@ export type Database = {
           availability_id: number
           wargear_card_id: number
         }
+        ComputedFields: never
         Insert: {
           availability_id: number
           wargear_card_id: number
@@ -3384,6 +3448,7 @@ export type Database = {
           wargear_card_id: number
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           position?: number
           wargear_card_id: number
@@ -3426,6 +3491,7 @@ export type Database = {
           rules_heading: string | null
           rules_intro: string | null
         }
+        ComputedFields: never
         Insert: {
           army_list_id: number
           category: string
@@ -3476,6 +3542,7 @@ export type Database = {
           wargear_item_id: number
           weapon_id: number | null
         }
+        ComputedFields: never
         Insert: {
           armour_id?: number | null
           created_at?: string
@@ -3537,6 +3604,7 @@ export type Database = {
           unit_type_id: number | null
           wargear_item_id: number
         }
+        ComputedFields: never
         Insert: {
           excluded?: boolean
           position?: number
@@ -3590,6 +3658,7 @@ export type Database = {
           wargear_category_id: number
           weapon_id: number | null
         }
+        ComputedFields: never
         Insert: {
           affiliation_id?: number | null
           armour_id?: number | null
@@ -3671,6 +3740,7 @@ export type Database = {
           position: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -3704,6 +3774,7 @@ export type Database = {
           updated_at: string | null
           weapon_id: number
         }
+        ComputedFields: never
         Insert: {
           armour_penetration: string
           created_at?: string
@@ -3751,6 +3822,7 @@ export type Database = {
           special_rule_id: number
           weapon_profile_id: number
         }
+        ComputedFields: never
         Insert: {
           special_rule_id: number
           weapon_profile_id: number
@@ -3786,6 +3858,7 @@ export type Database = {
           rule_id: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           bearer?: string | null
           created_at?: string
@@ -3825,6 +3898,7 @@ export type Database = {
           source: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           category_id: number
           counts_as_weapon_id?: number | null
@@ -3867,7 +3941,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      delete_own_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
     }
     Enums: {
       psychic_power_decks:
