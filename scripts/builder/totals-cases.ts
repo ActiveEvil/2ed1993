@@ -43,6 +43,13 @@ const characters = [
   unit("apothecary", 5, 5, { models: { 16: 1 } }),
   chaplain,
 ];
+const veteranTactical = unit("tactical", 5, 11, {
+  models: { 9: 1, 10: 9 },
+  options: [{ unitOptionId: 22, models: 1 }, { unitOptionId: 12 }],
+  items: [
+    { itemId: 62, holder: "model", profileId: 9, holders: 1, viaOptionId: 12 },
+  ],
+});
 const characterKeys = characters.map((character) => character.key);
 
 const prices =
@@ -929,5 +936,254 @@ export const totalsCases: TotalsCase[] = [
     ],
     expectedUnchecked: [],
     source: `LB-94, LB-95; ${list14}; row 266 (band 51 to 49); entry 355 Bigboss 35 per entry; entry 390 Battlewagon 50 a vehicle from its datafax; Characters 35 + 50 = 85 over 80; Mobs 0 under 40; Support 0; total 85`,
+  },
+  {
+    id: "lb110-a",
+    label:
+      "List 5, Tactical Squad with a Veteran Sergeant and a Power Fist, 1,240 points",
+    listIds: [5],
+    units: [veteranTactical],
+    context: { hostListId: 5, pointsLimit: 1240 },
+    expected: [
+      {
+        kind: "band_min",
+        listId: 5,
+        governs: band(6),
+        allowed: 310,
+        taken: 300,
+        unitKeys: ["tactical"],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-110; ${prices}; option 22 turns the Sergeant (profile 9) into entry 9, 10; option 12 on profile 9 gives a Power Fist, 10; Characters 10 + 10 = 20, Squads 300 under 310; read the old way Squads 320 passes; total 320`,
+  },
+  {
+    id: "lb110-b",
+    label:
+      "List 2, Tactical Squad with a Veteran Sergeant and a Power Sword, 420 points",
+    listIds: [2],
+    units: [
+      unit("tactical", 2, 28, {
+        models: { 42: 1, 43: 9 },
+        options: [{ unitOptionId: 84, models: 1 }],
+        items: [
+          {
+            itemId: 118,
+            holder: "model",
+            profileId: 41,
+            holders: 1,
+            viaOptionId: 56,
+          },
+        ],
+      }),
+    ],
+    context: { hostListId: 2, pointsLimit: 420 },
+    expected: [
+      {
+        kind: "band_min",
+        listId: 2,
+        governs: band(9),
+        allowed: 105,
+        taken: 100,
+        unitKeys: ["tactical"],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-110; list 2 bands: 8 Characters, 9 Squads min 25; entry 28 Tactical Squad 100; option 84 turns the Sergeant into entry 27, 10; option 56 on profile 41 gives a Power Sword, 6; Characters 16, Squads 100 under 105; total 116`,
+  },
+  {
+    id: "lb110-c",
+    label:
+      "List 11, teleported Terminator Squad led by a Champion, 2,300 points",
+    listIds: [11],
+    units: [
+      unit("terminators", 11, 108, {
+        models: { 139: 5 },
+        options: [{ unitOptionId: 269 }],
+      }),
+      unit("champion", 11, 103, {
+        models: { 131: 1 },
+        attachedTo: { unitKey: "terminators", mode: "leads" },
+      }),
+    ],
+    context: { hostListId: 11, pointsLimit: 2300 },
+    expected: [
+      {
+        kind: "band_min",
+        listId: 11,
+        governs: band(25),
+        allowed: 575,
+        taken: 568.75,
+        unitKeys: ["terminators"],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-110; ${list11}; surcharge 75% of 365 is 273.75; squad 598.75, Champion 40, total 638.75; the Champion's share of the surcharge, 30, goes to Characters: 70; Squads 568.75 under 575`,
+  },
+  {
+    id: "lb111-a",
+    label: "List 12, teleported Wolf Guard Pack led by Ranulf, 1,800 points",
+    listIds: [12],
+    units: [
+      unit("pack", 12, 228, {
+        models: { 243: 5 },
+        options: [
+          { unitOptionId: 288 },
+          { unitOptionId: 289 },
+          { unitOptionId: 315 },
+        ],
+        items: [
+          {
+            itemId: 414,
+            holder: "model",
+            profileId: 243,
+            holders: 5,
+            viaOptionId: 315,
+          },
+          {
+            itemId: 422,
+            holder: "model",
+            profileId: 243,
+            holders: 5,
+            viaOptionId: 315,
+          },
+        ],
+      }),
+      unit("ranulf", 12, 244, {
+        models: { 252: 1 },
+        attachedTo: { unitKey: "pack", mode: "leads" },
+      }),
+    ],
+    context: { hostListId: 12, pointsLimit: 1800 },
+    expected: [
+      {
+        kind: "band_min",
+        listId: 12,
+        governs: band(36),
+        allowed: 450,
+        taken: 442,
+        unitKeys: ["pack"],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-111; ${list12}; pack base 170 + 80 + 20 + 25 = 295; surcharge 50% of 410 is 205, pack 500, Ranulf 115, total 615; Ranulf's share, 57.5, rounds half up to 58: Characters 173, Squads 442 under 450`,
+  },
+  {
+    id: "lb110-d",
+    label:
+      "List 5, four characters and a Tactical Squad with a Veteran Sergeant, 520 points",
+    listIds: [5],
+    units: [
+      unit("commander", 5, 2, { models: { 13: 1 } }),
+      unit("captain", 5, 4, { models: { 15: 1 } }),
+      unit("apothecary", 5, 5, { models: { 16: 1 } }),
+      unit("techmarine", 5, 7, { models: { 20: 1 } }),
+      veteranTactical,
+    ],
+    context: { hostListId: 5, pointsLimit: 520 },
+    expected: [
+      {
+        kind: "points_limit",
+        listId: 5,
+        governs: null,
+        allowed: 520,
+        taken: 572,
+        unitKeys: [
+          "commander",
+          "captain",
+          "apothecary",
+          "techmarine",
+          "tactical",
+        ],
+      },
+      {
+        kind: "band_max",
+        listId: 5,
+        governs: band(5),
+        allowed: 260,
+        taken: 272,
+        unitKeys: [
+          "commander",
+          "captain",
+          "apothecary",
+          "techmarine",
+          "tactical",
+        ],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-110; ${prices}; ${characterPrices}; Characters 90 + 90 + 37 + 35 + 20 = 272 over 260, and 252 read the old way; Squads 300; total 572`,
+  },
+  {
+    id: "lb110-e",
+    label:
+      "List 5, Tactical Squad with a Veteran Sergeant holding the Animus Speculum, 1,000 points",
+    listIds: [5],
+    units: [
+      unit("tactical", 5, 11, {
+        models: { 9: 1, 10: 9 },
+        options: [{ unitOptionId: 22, models: 1 }],
+        wargearCards: [{ cardId: 69, profileId: 12 }],
+      }),
+    ],
+    context: { hostListId: 5, pointsLimit: 1000 },
+    expected: [],
+    expectedUnchecked: [
+      { kind: "points_limit", governs: null, unitKeys: ["tactical"] },
+      { kind: "band_max", governs: band(5), unitKeys: ["tactical"] },
+      { kind: "band_min", governs: band(6), unitKeys: ["tactical"] },
+    ],
+    source: `LB-110; ${prices}; card 69 has no points; known price 300 + 10 = 310 and incomplete; the unit feeds Characters and Squads, and both go unchecked`,
+  },
+  {
+    id: "lb110-f",
+    label:
+      "List 5, Assault Squad with a Veteran Sergeant and a Power Fist with no profile, 1,300 points",
+    listIds: [5],
+    units: [
+      unit("assault", 5, 12, {
+        models: { 26: 1, 27: 9 },
+        options: [{ unitOptionId: 41, models: 1 }, { unitOptionId: 34 }],
+        items: [{ itemId: 62, holder: "model", holders: 1, viaOptionId: 34 }],
+      }),
+    ],
+    context: { hostListId: 5, pointsLimit: 1300 },
+    expected: [],
+    expectedUnchecked: [],
+    source: `LB-110; list 5 bands: 5 Characters max 50, 6 Squads min 25; entry 12 Assault Squad 320; option 41 turns the Sergeant into entry 9, 10; option 34 is open to any model and the item has no profile, so its 10 stays in Squads; Characters 10, Squads 330; total 340`,
+  },
+  {
+    id: "lb110-g",
+    label:
+      "List 5, Assault Squad with a Veteran Sergeant and a Power Fist on his profile, 1,300 points",
+    listIds: [5],
+    units: [
+      unit("assault", 5, 12, {
+        models: { 26: 1, 27: 9 },
+        options: [{ unitOptionId: 41, models: 1 }, { unitOptionId: 34 }],
+        items: [
+          {
+            itemId: 62,
+            holder: "model",
+            profileId: 26,
+            holders: 1,
+            viaOptionId: 34,
+          },
+        ],
+      }),
+    ],
+    context: { hostListId: 5, pointsLimit: 1300 },
+    expected: [
+      {
+        kind: "band_min",
+        listId: 5,
+        governs: band(6),
+        allowed: 325,
+        taken: 320,
+        unitKeys: ["assault"],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-110; as lb110-f with profile 26 on the item; the Power Fist is the Sergeant's: Characters 20, Squads 320 under 325; total 340`,
   },
 ];

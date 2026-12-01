@@ -1,5 +1,13 @@
 import type { Catalogue } from "@/lib/catalogue";
-import type { ListPrice, RowRef, UnitTaken } from "@/lib/pricing";
+import {
+  SURCHARGE_ROUNDED_HALF_UP_LISTS,
+  cardPoints,
+  upgradeTarget,
+  type ListPrice,
+  type RowRef,
+  type UnitPrice,
+  type UnitTaken,
+} from "@/lib/pricing";
 
 export type TotalsBreach = {
   kind: "points_limit" | "band_max" | "band_min" | "no_ally_row";
@@ -25,6 +33,73 @@ export type TotalsContext = {
   variantId?: number | null;
 };
 
+// LB-110
+const VETERAN_SERGEANT_ENTRIES: ReadonlySet<number> = new Set([9, 27]);
+
+function veteranShares(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  unitPrice: UnitPrice,
+): Map<number, number> {
+  const shares = new Map<number, number>();
+  const add = (band: number, amount: number) =>
+    shares.set(band, (shares.get(band) ?? 0) + amount);
+  const upgrades = unit.options.flatMap((taken) => {
+    const option = catalogue.unitOptions.find(
+      (row) => row.id === taken.unitOptionId,
+    );
+    const target = option && upgradeTarget(catalogue, option.id);
+    if (!option || !target || !VETERAN_SERGEANT_ENTRIES.has(target.id)) {
+      return [];
+    }
+    const line = unitPrice.lines.find(
+      (candidate) =>
+        candidate.key === "upgrade" &&
+        candidate.rows.some(
+          (row) => row.table === "unit_options" && row.id === option.id,
+        ) &&
+        candidate.rows.some(
+          (row) => row.table === "army_list_entries" && row.id === target.id,
+        ),
+    );
+    return line ? [{ option, target, line }] : [];
+  });
+  const profiles = (upgrade: (typeof upgrades)[number]) => [
+    upgrade.option.unit_profile_id,
+    upgrade.option.to_unit_profile_id,
+  ];
+  for (const upgrade of upgrades) {
+    add(upgrade.target.unit_category_id, upgrade.line.amount);
+  }
+  for (const taken of unit.items) {
+    const item = catalogue.items.find((row) => row.id === taken.itemId);
+    const via = catalogue.unitOptions.find(
+      (row) => row.id === taken.viaOptionId,
+    );
+    const upgrade = upgrades.find(
+      (candidate) =>
+        via?.unit_id === candidate.target.unit_id ||
+        (via?.unit_profile_id != null &&
+          via.unit_profile_id === candidate.option.unit_profile_id) ||
+        (taken.profileId !== undefined &&
+          profiles(candidate).includes(taken.profileId)),
+    );
+    if (upgrade && item?.points != null) {
+      add(upgrade.target.unit_category_id, item.points * taken.holders);
+    }
+  }
+  for (const taken of unit.wargearCards ?? []) {
+    const upgrade = upgrades.find((candidate) =>
+      profiles(candidate).includes(taken.profileId),
+    );
+    const points = cardPoints(catalogue, taken.cardId);
+    if (upgrade && typeof points === "number") {
+      add(upgrade.target.unit_category_id, points * (taken.holders ?? 1));
+    }
+  }
+  return shares;
+}
+
 export function checkTotals(
   catalogues: ReadonlyMap<number, Catalogue>,
   units: UnitTaken[],
@@ -39,11 +114,6 @@ export function checkTotals(
     feeding
       .filter((unit) => prices.get(unit.key)?.complete !== true)
       .map((unit) => unit.key);
-  const sum = (feeding: UnitTaken[]) =>
-    feeding.reduce(
-      (total, unit) => total + (prices.get(unit.key)?.total ?? 0),
-      0,
-    );
 
   const decide = (
     kind: TotalsBreach["kind"],
@@ -160,6 +230,50 @@ export function checkTotals(
       : own;
   };
 
+  // LB-110, LB-111: a unit's points go to the bands in shares.
+  const shares = new Map<string, Map<number | undefined, number>>();
+  for (const unit of units) {
+    const unitPrice = prices.get(unit.key);
+    const total = unitPrice?.total ?? 0;
+    const own = bandOf(unit);
+    const parts = new Map<number | undefined, number>();
+    let moved = 0;
+    const move = (band: number | undefined, amount: number) => {
+      parts.set(band, (parts.get(band) ?? 0) + amount);
+      moved += amount;
+    };
+    if (unitPrice && unit.listId === context.hostListId) {
+      for (const [band, amount] of veteranShares(catalogue, unit, unitPrice)) {
+        move(band, amount);
+      }
+      const leaders = units.filter(
+        (candidate) =>
+          candidate.attachedTo?.unitKey === unit.key &&
+          candidate.attachedTo.mode === "leads",
+      );
+      const rounded = SURCHARGE_ROUNDED_HALF_UP_LISTS.has(catalogue.list.id);
+      for (const line of unitPrice.lines) {
+        if (line.key !== "surcharge") {
+          continue;
+        }
+        for (const leader of leaders) {
+          const band = bandOf(leader);
+          if (band !== own) {
+            const raw = line.quantity * (prices.get(leader.key)?.total ?? 0);
+            move(band, rounded ? Math.round(raw) : raw);
+          }
+        }
+      }
+    }
+    parts.set(own, (parts.get(own) ?? 0) + total - moved);
+    shares.set(unit.key, parts);
+  }
+  const sum = (feeding: UnitTaken[], band: number) =>
+    feeding.reduce(
+      (total, unit) => total + (shares.get(unit.key)?.get(band) ?? 0),
+      0,
+    );
+
   const bands = [...catalogue.bands].sort((a, b) => a.position - b.position);
 
   for (const band of bands) {
@@ -167,8 +281,8 @@ export function checkTotals(
       continue;
     }
     const governs: RowRef = { table: "unit_categories", id: band.id };
-    const feeding = units.filter((unit) => bandOf(unit) === band.id);
-    const taken = sum(feeding);
+    const feeding = units.filter((unit) => shares.get(unit.key)?.has(band.id));
+    const taken = sum(feeding, band.id);
     const decided = incomplete(feeding).length === 0;
     if (band.max_percent !== null) {
       decide(

@@ -125,7 +125,9 @@ const BASIS = {
   perCentOfVehicle: 9,
 } as const;
 
-const SURCHARGE_ROUNDED_HALF_UP_LISTS: ReadonlySet<number> = new Set([12]);
+export const SURCHARGE_ROUNDED_HALF_UP_LISTS: ReadonlySet<number> = new Set([
+  12,
+]);
 
 const VEHICLE_CARD = {
   heavyFlamer: 2,
