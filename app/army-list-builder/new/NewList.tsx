@@ -63,8 +63,8 @@ export const NewList: React.FC<{
       return;
     }
 
-    router.refresh();
     router.replace(`/army-list-builder/${data.id}`);
+    router.refresh();
   };
 
   const image =
