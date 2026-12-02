@@ -56,6 +56,8 @@ export type UnitTaken = {
   mountFor?: string;
   transportFor?: string;
   allyId?: number | null;
+  squadron?: number;
+  affiliationId?: number;
   wargearCards?: WargearCardTaken[];
   vehicleCards?: VehicleCardTaken[];
 };
