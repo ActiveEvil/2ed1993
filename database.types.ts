@@ -1064,6 +1064,7 @@ export type Database = {
       }
       army_lists: {
         Row: {
+          ally_only: boolean
           created_at: string
           description: string | null
           faction_id: number
@@ -1077,6 +1078,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ally_only?: boolean
           created_at?: string
           description?: string | null
           faction_id: number
@@ -1089,6 +1091,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          ally_only?: boolean
           created_at?: string
           description?: string | null
           faction_id?: number
