@@ -36,6 +36,7 @@ import {
 import { publishedLabel } from "@/lib/dates";
 import { splitExtensions } from "@/lib/magazine";
 import { armyListShortName, pageTitle, toPlainText } from "@/lib/metadata";
+import { formatAllowance, formatPoints } from "@/lib/points";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -139,18 +140,6 @@ type Entry = {
   optionCosts: ReadonlyMap<number, string>;
   search: string;
 };
-
-const formatPoints = (points: number): string =>
-  points === 0 ? "Free" : `${points}${points === 1 ? "pt" : "pts"}`;
-
-const formatAllowance = (min: number, max: number | null): string | null =>
-  max === null
-    ? min > 0
-      ? `${min}+`
-      : null
-    : max === min
-      ? String(min)
-      : `${min}–${max}`;
 
 const formatCost = (points: number, basis: string | null): string => {
   if (points === 0) {
