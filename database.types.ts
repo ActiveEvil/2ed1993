@@ -3948,6 +3948,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      save_list: { Args: { p_list: Json }; Returns: string }
     }
     Enums: {
       psychic_power_decks:

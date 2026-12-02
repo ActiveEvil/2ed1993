@@ -2,6 +2,8 @@
 
 import { DualScheme, Entry, Group } from "./Shared";
 import {
+  CHOICE_CLASS,
+  CHOICE_LABEL_CLASS,
   FIELD_CLASS,
   FIELD_LABEL_CLASS,
   Note,
@@ -20,6 +22,38 @@ const FieldSpecimen: React.FC = (): React.JSX.Element => {
         Email address
       </label>
       <input id={id} type="email" className={FIELD_CLASS} />
+    </div>
+  );
+};
+
+const ChoiceSpecimen: React.FC = (): React.JSX.Element => {
+  const id = useId();
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-2">
+        <input
+          id={`${id}-checkbox`}
+          type="checkbox"
+          defaultChecked
+          className={CHOICE_CLASS}
+        />
+        <label htmlFor={`${id}-checkbox`} className={CHOICE_LABEL_CLASS}>
+          Include White Dwarf material
+        </label>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          id={`${id}-radio`}
+          type="radio"
+          name={id}
+          defaultChecked
+          className={CHOICE_CLASS}
+        />
+        <label htmlFor={`${id}-radio`} className={CHOICE_LABEL_CLASS}>
+          Codex: Eldar
+        </label>
+      </div>
     </div>
   );
 };
@@ -70,6 +104,16 @@ export const Forms: React.FC = (): React.JSX.Element => (
     >
       <DualScheme>
         <FieldSpecimen />
+      </DualScheme>
+    </Entry>
+
+    <Entry
+      title="Checkbox and radio"
+      source="components/Controls.tsx &middot; CHOICE_CLASS, CHOICE_LABEL_CLASS"
+      note="The browser's own box at 24px with square corners, filled light yellow when chosen, beside its label at 18px on a 44px line. Radio buttons take the same form. In dark the browser draws the box in its dark scheme."
+    >
+      <DualScheme>
+        <ChoiceSpecimen />
       </DualScheme>
     </Entry>
 
