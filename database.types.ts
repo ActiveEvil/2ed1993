@@ -525,6 +525,7 @@ export type Database = {
           points: number | null
           points_basis_id: number | null
           position: number
+          profile_reference_only: boolean
           requires_rider: boolean
           squadron_max: number | null
           transport_scope: string | null
@@ -548,6 +549,7 @@ export type Database = {
           points?: number | null
           points_basis_id?: number | null
           position: number
+          profile_reference_only?: boolean
           requires_rider?: boolean
           squadron_max?: number | null
           transport_scope?: string | null
@@ -570,6 +572,7 @@ export type Database = {
           points?: number | null
           points_basis_id?: number | null
           position?: number
+          profile_reference_only?: boolean
           requires_rider?: boolean
           squadron_max?: number | null
           transport_scope?: string | null
