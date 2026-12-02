@@ -2570,6 +2570,7 @@ export type Database = {
           models_max: number | null
           models_min: number | null
           models_per: number | null
+          name: string | null
           note: string | null
           option_group: string
           optional: boolean
@@ -2600,6 +2601,7 @@ export type Database = {
           models_max?: number | null
           models_min?: number | null
           models_per?: number | null
+          name?: string | null
           note?: string | null
           option_group: string
           optional?: boolean
@@ -2629,6 +2631,7 @@ export type Database = {
           models_max?: number | null
           models_min?: number | null
           models_per?: number | null
+          name?: string | null
           note?: string | null
           option_group?: string
           optional?: boolean
