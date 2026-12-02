@@ -8,6 +8,7 @@ import {
   smallestSelection,
   upgradeTarget,
 } from "@/lib/pricing";
+import { supabase } from "@/lib/supabase";
 import { pricingCases } from "@/scripts/builder/pricing-cases";
 
 const LIST_IDS = Array.from({ length: 14 }, (_, index) => index + 1);
@@ -272,7 +273,7 @@ function sweepCards(catalogue: Catalogue, counts: SweepCounts): void {
 async function main(): Promise<number> {
   const catalogues = new Map<number, Catalogue>();
   for (const listId of LIST_IDS) {
-    const catalogue = await loadCatalogue(listId);
+    const catalogue = await loadCatalogue(supabase, listId);
     if (catalogue) {
       catalogues.set(listId, catalogue);
     } else {

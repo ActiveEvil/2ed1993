@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  Note,
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
+  TEXT_BUTTON_CLASS,
+} from "@/components/Controls";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -10,23 +16,6 @@ type View = "checking" | "signed-in" | "deleted";
 type Call = "sign-out" | "delete";
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
-const BUTTON_CLASS =
-  "min-h-11 px-4 py-1 rounded-none border-4 border-black font-subtitle focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
-const PRIMARY_CLASS = clsx(BUTTON_CLASS, "bg-black text-2ed-white");
-const SECONDARY_CLASS = clsx(BUTTON_CLASS, "bg-2ed-white text-black");
-const TEXT_BUTTON_CLASS =
-  "min-h-11 underline underline-offset-4 focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
-const NOTE_CLASS =
-  "w-full max-w-md p-6 border-4 border-frame bg-2ed-light-green text-2ed-black text-lg";
-
-const Note: React.FC<{ note: string | null }> = ({
-  note,
-}): React.JSX.Element | null =>
-  note ? (
-    <p role="status" className={NOTE_CLASS}>
-      {note}
-    </p>
-  ) : null;
 
 const confirmation = (email: string, count: number | null): string => {
   if (count === null) {
@@ -152,7 +141,7 @@ export const Account: React.FC = (): React.JSX.Element | null => {
           type="button"
           disabled={pending === "sign-out"}
           onClick={signOut}
-          className={PRIMARY_CLASS}
+          className={PRIMARY_BUTTON_CLASS}
         >
           {pending === "sign-out" ? "Signing out" : "Sign out"}
         </button>
@@ -177,7 +166,7 @@ export const Account: React.FC = (): React.JSX.Element | null => {
                 type="button"
                 disabled={pending === "delete"}
                 onClick={deleteAccount}
-                className={PRIMARY_CLASS}
+                className={PRIMARY_BUTTON_CLASS}
               >
                 {pending === "delete" ? "Deleting account" : "Delete account"}
               </button>
@@ -185,7 +174,7 @@ export const Account: React.FC = (): React.JSX.Element | null => {
                 type="button"
                 disabled={pending === "delete"}
                 onClick={keepAccount}
-                className={SECONDARY_CLASS}
+                className={SECONDARY_BUTTON_CLASS}
               >
                 Keep account
               </button>

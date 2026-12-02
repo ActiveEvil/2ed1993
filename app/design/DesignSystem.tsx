@@ -5,6 +5,7 @@ import { Artefacts } from "./Artefacts";
 import { Behaviour } from "./Behaviour";
 import { ContentBlocks } from "./ContentBlocks";
 import { Data } from "./Data";
+import { Forms } from "./Forms";
 import { Foundations } from "./Foundations";
 import { Navigation } from "./Navigation";
 import { Surfaces } from "./Surfaces";
@@ -53,6 +54,7 @@ const SECTIONS: JumpItem[] = [
     "FactionCard",
     "BackToTop",
   ]),
+  group("Forms", ["Button", "Text button", "Field", "Note"]),
   group("Artefacts", ["Card face", "Wargear and vehicle cards", "Datafax"]),
   group("Data", [
     "Striped rows",
@@ -152,6 +154,7 @@ export const DesignSystem: React.FC = (): React.JSX.Element => {
           <Foundations />
           <Surfaces />
           <Navigation />
+          <Forms />
           <Artefacts />
           <Data />
           <ArmyLists />

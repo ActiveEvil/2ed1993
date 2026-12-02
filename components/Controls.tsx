@@ -1,0 +1,29 @@
+import { clsx } from "clsx";
+
+export const BUTTON_CLASS =
+  "min-h-11 px-4 py-1 rounded-none border-4 border-black font-subtitle focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
+export const PRIMARY_BUTTON_CLASS = clsx(
+  BUTTON_CLASS,
+  "bg-black text-2ed-white",
+);
+export const SECONDARY_BUTTON_CLASS = clsx(
+  BUTTON_CLASS,
+  "bg-2ed-white text-black",
+);
+export const TEXT_BUTTON_CLASS =
+  "min-h-11 underline underline-offset-4 focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
+export const FIELD_CLASS =
+  "w-full max-w-md min-h-11 px-2 py-1 bg-background text-foreground text-lg border-4 border-frame focus:outline-4 focus:outline-2ed-light-yellow";
+export const FIELD_LABEL_CLASS =
+  "font-subtitle text-sm uppercase tracking-widest";
+export const NOTE_CLASS =
+  "w-full max-w-md p-6 border-4 border-frame bg-2ed-light-green text-2ed-black text-lg";
+
+export const Note: React.FC<{ note: string | null }> = ({
+  note,
+}): React.JSX.Element | null =>
+  note ? (
+    <p role="status" className={NOTE_CLASS}>
+      {note}
+    </p>
+  ) : null;

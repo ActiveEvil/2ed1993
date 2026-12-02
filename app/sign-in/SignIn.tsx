@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  FIELD_CLASS,
+  FIELD_LABEL_CLASS,
+  Note,
+  PRIMARY_BUTTON_CLASS,
+  TEXT_BUTTON_CLASS,
+} from "@/components/Controls";
 import { returnAddress } from "@/lib/return-address";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
@@ -11,25 +18,6 @@ type Call = "send" | "resend" | "verify";
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
 const FIELD_GROUP_CLASS = "flex flex-col gap-2 w-full max-w-md";
-const LABEL_CLASS = "font-subtitle text-sm uppercase tracking-widest";
-const FIELD_CLASS =
-  "w-full max-w-md min-h-11 px-2 py-1 bg-background text-foreground text-lg border-4 border-frame focus:outline-4 focus:outline-2ed-light-yellow";
-const BUTTON_CLASS =
-  "min-h-11 px-4 py-1 rounded-none border-4 border-black font-subtitle focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
-const PRIMARY_CLASS = clsx(BUTTON_CLASS, "bg-black text-2ed-white");
-const TEXT_BUTTON_CLASS =
-  "min-h-11 underline underline-offset-4 focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
-const NOTE_CLASS =
-  "w-full max-w-md p-6 border-4 border-frame bg-2ed-light-green text-2ed-black text-lg";
-
-const Note: React.FC<{ note: string | null }> = ({
-  note,
-}): React.JSX.Element | null =>
-  note ? (
-    <p role="status" className={NOTE_CLASS}>
-      {note}
-    </p>
-  ) : null;
 
 const CodeField: React.FC<{
   code: string;
@@ -41,7 +29,7 @@ const CodeField: React.FC<{
 
   return (
     <div className={FIELD_GROUP_CLASS}>
-      <label htmlFor="code" className={LABEL_CLASS}>
+      <label htmlFor="code" className={FIELD_LABEL_CLASS}>
         Code
       </label>
       <div className="relative w-fit">
@@ -193,7 +181,7 @@ export const SignIn: React.FC = (): React.JSX.Element | null => {
         <Note note={note} />
         <p>A one-time code will be sent to this address.</p>
         <div className={FIELD_GROUP_CLASS}>
-          <label htmlFor="email" className={LABEL_CLASS}>
+          <label htmlFor="email" className={FIELD_LABEL_CLASS}>
             Email address
           </label>
           <input
@@ -210,7 +198,7 @@ export const SignIn: React.FC = (): React.JSX.Element | null => {
         <button
           type="submit"
           disabled={pending === "send"}
-          className={PRIMARY_CLASS}
+          className={PRIMARY_BUTTON_CLASS}
         >
           {pending === "send" ? "Sending code" : "Send code"}
         </button>
@@ -233,7 +221,7 @@ export const SignIn: React.FC = (): React.JSX.Element | null => {
       <button
         type="submit"
         disabled={pending === "verify"}
-        className={PRIMARY_CLASS}
+        className={PRIMARY_BUTTON_CLASS}
       >
         {pending === "verify" ? "Checking code" : "Sign in"}
       </button>

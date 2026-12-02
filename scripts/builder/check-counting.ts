@@ -2,6 +2,7 @@ import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
 import { type AllowanceBreach, countAllowances } from "@/lib/counting";
 import { priceList, type RowRef } from "@/lib/pricing";
 import { checkRequirements, type RequirementBreach } from "@/lib/requirements";
+import { supabase } from "@/lib/supabase";
 import {
   checkTotals,
   type TotalsBreach,
@@ -188,7 +189,7 @@ async function main(): Promise<number> {
   ];
   const catalogues = new Map<number, Catalogue>();
   for (const listId of listIds) {
-    const catalogue = await loadCatalogue(listId);
+    const catalogue = await loadCatalogue(supabase, listId);
     if (catalogue) {
       catalogues.set(listId, catalogue);
     }

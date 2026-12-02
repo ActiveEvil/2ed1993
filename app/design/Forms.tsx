@@ -1,0 +1,86 @@
+"use client";
+
+import { DualScheme, Entry, Group } from "./Shared";
+import {
+  FIELD_CLASS,
+  FIELD_LABEL_CLASS,
+  Note,
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
+  TEXT_BUTTON_CLASS,
+} from "@/components/Controls";
+import { useId } from "react";
+
+const FieldSpecimen: React.FC = (): React.JSX.Element => {
+  const id = useId();
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className={FIELD_LABEL_CLASS}>
+        Email address
+      </label>
+      <input id={id} type="email" className={FIELD_CLASS} />
+    </div>
+  );
+};
+
+export const Forms: React.FC = (): React.JSX.Element => (
+  <Group title="Forms">
+    <Entry
+      title="Button"
+      source="components/Controls.tsx &middot; BUTTON_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS"
+      note="44px high with a 4px black border, in Plex as written rather than in capitals. Primary is black and secondary white, in both schemes. While a call waits the button is disabled at 60% opacity and its words change, so Send code reads Sending code. Focus draws a 4px light-yellow outline, as on the filter field."
+    >
+      <DualScheme>
+        <div className="flex flex-wrap gap-4">
+          <button type="button" className={PRIMARY_BUTTON_CLASS}>
+            Send code
+          </button>
+          <button type="button" className={SECONDARY_BUTTON_CLASS}>
+            Keep account
+          </button>
+          <button type="button" disabled className={PRIMARY_BUTTON_CLASS}>
+            Sending code
+          </button>
+        </div>
+      </DualScheme>
+    </Entry>
+
+    <Entry
+      title="Text button"
+      source="components/Controls.tsx &middot; TEXT_BUTTON_CLASS"
+      note="A button set as an underlined link, for the lesser actions beside a primary button. It keeps the 44px height, the focus outline and the disabled state."
+    >
+      <DualScheme>
+        <div className="flex flex-wrap gap-4">
+          <button type="button" className={TEXT_BUTTON_CLASS}>
+            Send another code
+          </button>
+          <button type="button" className={TEXT_BUTTON_CLASS}>
+            Change address
+          </button>
+        </div>
+      </DualScheme>
+    </Entry>
+
+    <Entry
+      title="Field"
+      source="components/Controls.tsx &middot; FIELD_CLASS, FIELD_LABEL_CLASS"
+      note="The label sits above the field in Plex at 14px, upper case and tracked. The field takes the page's background and ink in a 4px frame, up to 28rem wide, with its text at 18px. Focus draws the light-yellow outline. Unlike the filter field, it stands on the page and not in a black box."
+    >
+      <DualScheme>
+        <FieldSpecimen />
+      </DualScheme>
+    </Entry>
+
+    <Entry
+      title="Note"
+      source="components/Controls.tsx &middot; Note, NOTE_CLASS"
+      note="A status message, announced when it appears. Black on light green in a 4px frame, up to 28rem wide, in both schemes; the pair is the blockquote's on the contrast table. With no text it renders nothing."
+    >
+      <DualScheme>
+        <Note note="That code did not match, or has expired." />
+      </DualScheme>
+    </Entry>
+  </Group>
+);

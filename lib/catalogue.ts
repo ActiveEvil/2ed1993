@@ -1,9 +1,13 @@
-import { assertNoQueryErrors, supabase } from "@/lib/supabase";
+import type { Database } from "@/database.types";
+import { assertNoQueryErrors } from "@/lib/query-errors";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+type Client = SupabaseClient<Database>;
 
 const CONTEXT = "lib/catalogue";
 
-const loadList = (listId: number) =>
-  supabase
+const loadList = (client: Client, listId: number) =>
+  client
     .from("army_lists")
     .select(
       "id, name, slug, source, faction_id, factions(id, slug, parent_faction_id)",
@@ -11,22 +15,22 @@ const loadList = (listId: number) =>
     .eq("id", listId)
     .single();
 
-const loadBands = (listId: number) =>
-  supabase
+const loadBands = (client: Client, listId: number) =>
+  client
     .from("unit_categories")
     .select("id, category, min_percent, max_percent, position")
     .eq("army_list_id", listId)
     .order("position");
 
-const loadEntryGroups = (listId: number) =>
-  supabase
+const loadEntryGroups = (client: Client, listId: number) =>
+  client
     .from("army_list_entry_groups")
     .select("id, name, position")
     .eq("army_list_id", listId)
     .order("position");
 
-const loadEntries = (listId: number) =>
-  supabase
+const loadEntries = (client: Client, listId: number) =>
+  client
     .from("army_list_entries")
     .select(
       "id, unit_category_id, unit_id, entry_group_id, position, allowance_min, allowance_max, points, points_basis_id, transport_scope, mount_scope, requires_rider, squadron_max, mastery_level_max, allowed_as_ally, affiliation_id, affiliation_label, unit_categories!inner()",
@@ -34,8 +38,8 @@ const loadEntries = (listId: number) =>
     .eq("unit_categories.army_list_id", listId)
     .order("position");
 
-const loadEntryOptions = (listId: number) =>
-  supabase
+const loadEntryOptions = (client: Client, listId: number) =>
+  client
     .from("army_list_entry_options")
     .select(
       "id, army_list_entry_id, position, points, points_percent, points_basis_id, optional, alternative, unit_profile_id, unit_option_id, weapon_id, armour_id, wargear_card_id, granted_unit_id, wargear_category_id, to_unit_profile_id, replaces_weapon_id, replaces_armour_id, quantity, models_max, applies_to, army_list_entries!inner(unit_categories!inner())",
@@ -43,8 +47,8 @@ const loadEntryOptions = (listId: number) =>
     .eq("army_list_entries.unit_categories.army_list_id", listId)
     .order("position");
 
-const loadRequirements = (listId: number) =>
-  supabase
+const loadRequirements = (client: Client, listId: number) =>
+  client
     .from("army_list_requirements")
     .select(
       "id, army_list_id, kind, mode, position, count, label, entry_id, set_id, unit_category_id, entry_option_id, unit_option_id, wargear_item_id, ally_id, subject_profile_id, target_entry_id, target_set_id, target_category_id, target_profile_id, target_wargear_item_id, target_unit_id, target_ally_id, target_unit_option_id, target_entry_option_id, target_datafax_weapon_id, variant_id, under_variant",
@@ -52,15 +56,15 @@ const loadRequirements = (listId: number) =>
     .eq("army_list_id", listId)
     .order("position");
 
-const loadAllowanceSets = (listId: number) =>
-  supabase
+const loadAllowanceSets = (client: Client, listId: number) =>
+  client
     .from("army_list_allowance_sets")
     .select("id, name, singular, position, shares_allowance")
     .eq("army_list_id", listId)
     .order("position");
 
-const loadAllowanceSetEntries = (listId: number) =>
-  supabase
+const loadAllowanceSetEntries = (client: Client, listId: number) =>
+  client
     .from("army_list_allowance_set_entries")
     .select(
       "set_id, army_list_entry_id, position, count_as, army_list_allowance_sets!inner()",
@@ -71,39 +75,39 @@ const loadAllowanceSetEntries = (listId: number) =>
 const ALLOWANCE_RULE_COLUMNS =
   "id, unit_category_id, army_list_entry_id, set_id, count, min_count, per_count, deduction, per_entry_id, per_category_id, per_set_id, per_rule_id, at_least_one";
 
-const loadBandAllowanceRules = (listId: number) =>
-  supabase
+const loadBandAllowanceRules = (client: Client, listId: number) =>
+  client
     .from("army_list_allowance_rules")
     .select(
       `${ALLOWANCE_RULE_COLUMNS}, unit_categories!army_list_allowance_rules_unit_category_id_fkey!inner()`,
     )
     .eq("unit_categories.army_list_id", listId);
 
-const loadEntryAllowanceRules = (listId: number) =>
-  supabase
+const loadEntryAllowanceRules = (client: Client, listId: number) =>
+  client
     .from("army_list_allowance_rules")
     .select(
       `${ALLOWANCE_RULE_COLUMNS}, army_list_entries!army_list_allowance_rules_army_list_entry_id_fkey!inner(unit_categories!inner())`,
     )
     .eq("army_list_entries.unit_categories.army_list_id", listId);
 
-const loadSetAllowanceRules = (listId: number) =>
-  supabase
+const loadSetAllowanceRules = (client: Client, listId: number) =>
+  client
     .from("army_list_allowance_rules")
     .select(
       `${ALLOWANCE_RULE_COLUMNS}, army_list_allowance_sets!army_list_allowance_rules_set_id_fkey!inner()`,
     )
     .eq("army_list_allowance_sets.army_list_id", listId);
 
-const loadAffiliations = (listId: number) =>
-  supabase
+const loadAffiliations = (client: Client, listId: number) =>
+  client
     .from("affiliations")
     .select("id, name, label, position")
     .eq("army_list_id", listId)
     .order("position");
 
-const loadSections = (listId: number) =>
-  supabase
+const loadSections = (client: Client, listId: number) =>
+  client
     .from("wargear_categories")
     .select(
       "id, category, position, limit_scope, limit_max, limit_min, combination_counts_as_one, distinct_items",
@@ -111,8 +115,8 @@ const loadSections = (listId: number) =>
     .eq("army_list_id", listId)
     .order("position");
 
-const loadItems = (listId: number) =>
-  supabase
+const loadItems = (client: Client, listId: number) =>
+  client
     .from("wargear_items")
     .select(
       "id, wargear_category_id, position, points, weapon_id, armour_id, unit_id, special_rule_id, affiliation_id, wargear_categories!inner()",
@@ -120,8 +124,8 @@ const loadItems = (listId: number) =>
     .eq("wargear_categories.army_list_id", listId)
     .order("position");
 
-const loadItemComponents = (listId: number) =>
-  supabase
+const loadItemComponents = (client: Client, listId: number) =>
+  client
     .from("wargear_item_components")
     .select(
       "id, wargear_item_id, position, quantity, weapon_id, armour_id, wargear_card_id, wargear_items!inner(wargear_categories!inner())",
@@ -129,8 +133,8 @@ const loadItemComponents = (listId: number) =>
     .eq("wargear_items.wargear_categories.army_list_id", listId)
     .order("position");
 
-const loadItemEligibility = (listId: number) =>
-  supabase
+const loadItemEligibility = (client: Client, listId: number) =>
+  client
     .from("wargear_item_eligibility")
     .select(
       "wargear_item_id, unit_id, unit_type_id, excluded, position, wargear_items!inner(wargear_categories!inner())",
@@ -138,21 +142,21 @@ const loadItemEligibility = (listId: number) =>
     .eq("wargear_items.wargear_categories.army_list_id", listId)
     .order("position");
 
-const loadAllies = (listId: number) =>
-  supabase
+const loadAllies = (client: Client, listId: number) =>
+  client
     .from("army_list_allies")
     .select("id, ally_faction_id, ally_army_list_id, display, mode, position")
     .eq("army_list_id", listId)
     .order("position");
 
-const loadArmour = () =>
-  supabase.from("armour").select("id, name, bars_bike, bars_jump_pack");
+const loadArmour = (client: Client) =>
+  client.from("armour").select("id, name, bars_bike, bars_jump_pack");
 
-const loadPointsBases = () =>
-  supabase.from("points_bases").select("id, name").order("position");
+const loadPointsBases = (client: Client) =>
+  client.from("points_bases").select("id, name").order("position");
 
-const loadUnits = (unitIds: number[]) =>
-  supabase
+const loadUnits = (client: Client, unitIds: number[]) =>
+  client
     .from("units")
     .select(
       "id, name, source, unit_type_id, datafaxes(id, points, motive_type_id), unit_profiles(id, name, position, alternative, models_min, models_max, mastery_level, wargear_cards_max, points, unit_profile_weapons(id, weapon_id, quantity, alternative, position), unit_profile_armour(armour_id, alternative, position), unit_profile_wargear_cards(wargear_card_id, position), unit_profile_vehicle_cards(vehicle_card_id, position))",
@@ -160,8 +164,8 @@ const loadUnits = (unitIds: number[]) =>
     .in("id", unitIds)
     .order("position", { referencedTable: "unit_profiles" });
 
-const loadDatafaxWeapons = (unitIds: number[]) =>
-  supabase
+const loadDatafaxWeapons = (client: Client, unitIds: number[]) =>
+  client
     .from("datafax_weapons")
     .select(
       "id, datafax_id, weapon_id, position, quantity, optional, alternative, alternative_max, points, add_points, grant_mode, replaces_datafax_weapon_id, targeter, per_models, built_in_of, linked_group, datafax_weapon_ammunition(id, weapon_profile_id, points, position), datafaxes!inner()",
@@ -170,8 +174,8 @@ const loadDatafaxWeapons = (unitIds: number[]) =>
     .order("position")
     .order("position", { referencedTable: "datafax_weapon_ammunition" });
 
-const loadUnitOptions = (unitIds: number[]) =>
-  supabase
+const loadUnitOptions = (client: Client, unitIds: number[]) =>
+  client
     .from("unit_options")
     .select(
       "id, unit_id, unit_profile_id, to_unit_profile_id, weapon_id, replaces_weapon_id, armour_id, replaces_armour_id, wargear_card_id, vehicle_card_id, granted_unit_id, models_min, models_max, models_per, whole_unit, quantity, grant_mode, option_group, alternative, optional, position, per_half, affiliation_id, unit_option_categories(wargear_category_id, position), unit_option_replaced_weapons(weapon_id, position)",
@@ -179,11 +183,11 @@ const loadUnitOptions = (unitIds: number[]) =>
     .in("unit_id", unitIds)
     .order("position");
 
-const loadWargearCards = () =>
-  supabase.from("wargear_cards").select("id, name, points").order("id");
+const loadWargearCards = (client: Client) =>
+  client.from("wargear_cards").select("id, name, points").order("id");
 
-const loadVehicleCards = () =>
-  supabase
+const loadVehicleCards = (client: Client) =>
+  client
     .from("vehicle_cards")
     .select("id, name, points, points_basis_id")
     .order("id");
@@ -191,7 +195,7 @@ const loadVehicleCards = () =>
 const distinct = (ids: (number | null)[]) =>
   [...new Set(ids)].filter((id): id is number => id !== null);
 
-export async function loadCatalogue(listId: number) {
+export async function loadCatalogue(client: Client, listId: number) {
   const [
     list,
     bands,
@@ -213,25 +217,25 @@ export async function loadCatalogue(listId: number) {
     armour,
     pointsBases,
   ] = await Promise.all([
-    loadList(listId),
-    loadBands(listId),
-    loadEntryGroups(listId),
-    loadEntries(listId),
-    loadEntryOptions(listId),
-    loadRequirements(listId),
-    loadAllowanceSets(listId),
-    loadAllowanceSetEntries(listId),
-    loadBandAllowanceRules(listId),
-    loadEntryAllowanceRules(listId),
-    loadSetAllowanceRules(listId),
-    loadAffiliations(listId),
-    loadSections(listId),
-    loadItems(listId),
-    loadItemComponents(listId),
-    loadItemEligibility(listId),
-    loadAllies(listId),
-    loadArmour(),
-    loadPointsBases(),
+    loadList(client, listId),
+    loadBands(client, listId),
+    loadEntryGroups(client, listId),
+    loadEntries(client, listId),
+    loadEntryOptions(client, listId),
+    loadRequirements(client, listId),
+    loadAllowanceSets(client, listId),
+    loadAllowanceSetEntries(client, listId),
+    loadBandAllowanceRules(client, listId),
+    loadEntryAllowanceRules(client, listId),
+    loadSetAllowanceRules(client, listId),
+    loadAffiliations(client, listId),
+    loadSections(client, listId),
+    loadItems(client, listId),
+    loadItemComponents(client, listId),
+    loadItemEligibility(client, listId),
+    loadAllies(client, listId),
+    loadArmour(client),
+    loadPointsBases(client),
   ]);
 
   assertNoQueryErrors(
@@ -264,9 +268,9 @@ export async function loadCatalogue(listId: number) {
   const unitIds = distinct((entries.data ?? []).map((entry) => entry.unit_id));
 
   const [units, datafaxWeapons, unitOptions] = await Promise.all([
-    loadUnits(unitIds),
-    loadDatafaxWeapons(unitIds),
-    loadUnitOptions(unitIds),
+    loadUnits(client, unitIds),
+    loadDatafaxWeapons(client, unitIds),
+    loadUnitOptions(client, unitIds),
   ]);
 
   assertNoQueryErrors(
@@ -277,8 +281,8 @@ export async function loadCatalogue(listId: number) {
   );
 
   const [wargearCards, vehicleCards] = await Promise.all([
-    loadWargearCards(),
-    loadVehicleCards(),
+    loadWargearCards(client),
+    loadVehicleCards(client),
   ]);
 
   assertNoQueryErrors(CONTEXT, wargearCards.error, vehicleCards.error);
