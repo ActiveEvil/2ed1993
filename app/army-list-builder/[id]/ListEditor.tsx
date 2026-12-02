@@ -1,6 +1,5 @@
 "use client";
 
-import { Breadcrumbs } from "@/components/Breadcrumbs";
 import {
   FIELD_CLASS,
   FIELD_LABEL_CLASS,
@@ -11,12 +10,9 @@ import {
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
-import { dimensionsOf } from "@/components/ImageWithCredit";
-import type { Image } from "@/components/ImageWithCredit";
-import { Panel } from "@/components/Panel";
 import { SectionBar } from "@/components/SectionBar";
-import { EYEBROW_CLASS, TitleBand } from "@/components/TitleBand";
-import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
+import { EYEBROW_CLASS } from "@/components/TitleBand";
+import type { Catalogue } from "@/lib/catalogue";
 import {
   type BandGroup,
   type CountField,
@@ -39,25 +35,14 @@ import { type UnitPrice, type UnitTaken, priceList } from "@/lib/pricing";
 import {
   type GoneRow,
   type SavedList,
-  checkAgainstCatalogue,
-  fromSavedRows,
-  loadSavedList,
   priceNotes,
   saveList,
   toSaveDocument,
 } from "@/lib/saved-list";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-
-type View = "reading" | "missing" | "failed" | "unreadable" | "ready";
-
-type Loaded = {
-  list: SavedList;
-  catalogues: ReadonlyMap<number, Catalogue>;
-};
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
 const BLOCK_CLASS = "flex flex-col gap-1 px-4 md:px-8 py-4";
@@ -66,16 +51,9 @@ const LEADER_CLASS =
   "grow shrink-0 basis-8 border-b-2 border-dotted border-leader-ink";
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
 const GONE_NOTE = "No longer in the army list.";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const whyOff = (line: OfferedLine) =>
   line.disabled && `${line.disabled.option} is off.`;
-
-const VIEW_NOTES: Record<Exclude<View, "reading" | "ready">, string> = {
-  missing: "The list could not be found.",
-  failed: "The list could not be read.",
-  unreadable: "The army list could not be read.",
-};
 
 const CountInput: React.FC<{
   id: string;
@@ -404,21 +382,27 @@ const Band: React.FC<{
 };
 
 export const ListEditor: React.FC<{
-  id: string;
-  defaultImage: Image | null;
-}> = ({ id, defaultImage }): React.JSX.Element => {
+  list: SavedList;
+  units: UnitTaken[];
+  gone: GoneRow[];
+  updated: string[];
+  snapshots: [string, { total: number }][];
+  catalogues: [number, Catalogue][];
+}> = (props): React.JSX.Element => {
   const router = useRouter();
+  const { list } = props;
 
-  const [view, setView] = useState<View>("reading");
-  const [name, setName] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [units, setUnits] = useState<UnitTaken[]>([]);
-  const [gone, setGone] = useState<GoneRow[]>([]);
-  const [updated, setUpdated] = useState<ReadonlySet<string>>(new Set());
+  const [catalogues] = useState<ReadonlyMap<number, Catalogue>>(
+    () => new Map(props.catalogues),
+  );
+  const [units, setUnits] = useState<UnitTaken[]>(props.units);
+  const [gone, setGone] = useState<GoneRow[]>(props.gone);
+  const [updated, setUpdated] = useState<ReadonlySet<string>>(
+    () => new Set(props.updated),
+  );
   const [snapshots, setSnapshots] = useState<
     ReadonlyMap<string, { total: number }>
-  >(new Map());
-  const [image, setImage] = useState<Image | null>(null);
+  >(() => new Map(props.snapshots));
   const [unsaved, setUnsaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -427,92 +411,6 @@ export const ListEditor: React.FC<{
   const changes = useRef(0);
   const questionRef = useRef<HTMLParagraphElement>(null);
   const linkRef = useRef<HTMLAnchorElement | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    supabaseBrowser.auth.getSession().then(async ({ data }) => {
-      if (!current) return;
-      if (!data.session) {
-        router.replace(`/sign-in?next=/army-list-builder/${id}`);
-        return;
-      }
-
-      if (!UUID.test(id)) {
-        setView("missing");
-        return;
-      }
-
-      let saved: Awaited<ReturnType<typeof loadSavedList>>;
-      try {
-        saved = await loadSavedList(supabaseBrowser, id);
-      } catch {
-        if (current) setView("failed");
-        return;
-      }
-      if (!current) return;
-      if (!saved) {
-        setView("missing");
-        return;
-      }
-
-      const read = fromSavedRows(saved.rows, saved.redirects);
-      setName(read.list.name);
-
-      const listIds = [
-        ...new Set([
-          read.list.armyListId,
-          ...read.rows.units.map((unit) => unit.army_list_id),
-        ]),
-      ];
-      const catalogues = new Map<number, Catalogue>();
-      try {
-        const rows = await Promise.all(
-          listIds.map((listId) => loadCatalogue(supabaseBrowser, listId)),
-        );
-        rows.forEach((catalogue, index) => {
-          if (catalogue) catalogues.set(listIds[index], catalogue);
-        });
-      } catch {
-        if (current) setView("unreadable");
-        return;
-      }
-      if (!current) return;
-      const own = catalogues.get(read.list.armyListId);
-      if (!own) {
-        setView("unreadable");
-        return;
-      }
-
-      const checked = checkAgainstCatalogue(read.rows, catalogues);
-      setLoaded({ list: read.list, catalogues });
-      setUnits(checked.units);
-      setGone([...read.gone, ...checked.gone]);
-      setUpdated(read.updated);
-      setSnapshots(
-        new Map(read.rows.units.map((unit) => [unit.id, unit.snapshot])),
-      );
-      setView("ready");
-
-      const { data: faction } = await supabaseBrowser
-        .from("factions")
-        .select("images(file_name, artist, title, width, height)")
-        .eq("id", own.list.faction_id)
-        .maybeSingle();
-      if (!current) return;
-      const art = faction?.images[0];
-      if (art) {
-        setImage({
-          src: `images/${art.file_name}`,
-          title: art.title,
-          artist: art.artist,
-          dimensions: dimensionsOf(art),
-        });
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [id, router]);
 
   useEffect(() => {
     if (!unsaved) return;
@@ -559,29 +457,24 @@ export const ListEditor: React.FC<{
   }, [leaving]);
 
   const prices = useMemo(
-    () => (loaded ? priceList(loaded.catalogues, units) : null),
-    [loaded, units],
+    () => priceList(catalogues, units),
+    [catalogues, units],
   );
   const groups = useMemo(
-    () =>
-      loaded && prices
-        ? bandGroups(loaded.catalogues, loaded.list, units, gone, prices)
-        : [],
-    [loaded, prices, units, gone],
+    () => bandGroups(catalogues, list, units, gone, prices),
+    [catalogues, list, prices, units, gone],
   );
   const priceOf = useMemo(
-    () => new Map(prices?.units.map((price) => [price.unitKey, price])),
+    () => new Map(prices.units.map((price) => [price.unitKey, price])),
     [prices],
   );
   const was = useMemo(
     () =>
       new Map(
-        prices
-          ? priceNotes(units, prices, snapshots).map((priceNote) => [
-              priceNote.unitKey,
-              priceNote.was,
-            ])
-          : [],
+        priceNotes(units, prices, snapshots).map((priceNote) => [
+          priceNote.unitKey,
+          priceNote.was,
+        ]),
       ),
     [prices, units, snapshots],
   );
@@ -593,10 +486,9 @@ export const ListEditor: React.FC<{
   };
 
   const add = (entryId: number, grade?: number) => {
-    if (!loaded) return;
     const unit = unitToAdd(
-      loaded.catalogues,
-      loaded.list,
+      catalogues,
+      list,
       entryId,
       grade,
       crypto.randomUUID(),
@@ -632,21 +524,19 @@ export const ListEditor: React.FC<{
   };
 
   const save = async () => {
-    if (busy.current || !loaded || !prices) return;
+    if (busy.current) return;
     busy.current = true;
     setPending(true);
     setNote(null);
     const mark = changes.current;
     const document = toSaveDocument(
-      loaded.list,
+      list,
       orderForSaving(groups),
       gone,
       prices,
-      loaded.catalogues,
+      catalogues,
       (ref) =>
-        ref.table === "unit_profiles"
-          ? profileName(loaded.catalogues, ref.id)
-          : "",
+        ref.table === "unit_profiles" ? profileName(catalogues, ref.id) : "",
     );
     try {
       await saveList(supabaseBrowser, document);
@@ -663,6 +553,7 @@ export const ListEditor: React.FC<{
     if (changes.current === mark) setUnsaved(false);
     busy.current = false;
     setPending(false);
+    router.refresh();
   };
 
   const leave = () => {
@@ -676,126 +567,85 @@ export const ListEditor: React.FC<{
     linkRef.current?.focus();
   };
 
-  const title = name ?? "Saved list";
-
   return (
     <>
-      <Breadcrumbs
-        crumbs={[
-          { href: "/", anchor: "2ed1993" },
-          { href: "/army-list-builder", anchor: "Army list builder" },
-          { anchor: title },
-        ]}
-      />
-      <Panel as="main" className="flex flex-col w-full max-w-5xl">
-        <TitleBand
-          eyebrow="Army list builder"
-          title={title}
-          image={image ?? defaultImage}
-        />
-        {view === "reading" && (
-          <div className={SECTION_CLASS}>
-            <p className="text-lg">Reading list</p>
-          </div>
-        )}
-        {view !== "reading" && view !== "ready" && (
-          <div className={SECTION_CLASS}>
-            <Note note={VIEW_NOTES[view]} />
-          </div>
-        )}
-        {view === "ready" && loaded && prices && (
-          <>
-            <div
-              aria-busy={pending}
-              className="sticky top-0 z-10 bg-background flex flex-wrap items-center gap-x-8 gap-y-4 px-4 md:px-8 py-4"
+      <div
+        aria-busy={pending}
+        className="sticky top-0 z-10 bg-background flex flex-wrap items-center gap-x-8 gap-y-4 px-4 md:px-8 py-4"
+      >
+        <div className="flex flex-col flex-1 basis-64 gap-1 min-w-0">
+          <p className={EYEBROW_CLASS}>
+            {catalogues.get(list.armyListId)?.list.name}
+          </p>
+          <p className="text-lg">{summaryLine(list, prices, gone)}</p>
+        </div>
+        {leaving !== null ? (
+          <div className="flex flex-col items-start basis-full gap-4">
+            <p
+              ref={questionRef}
+              tabIndex={-1}
+              className="text-lg focus:outline-none"
             >
-              <div className="flex flex-col flex-1 basis-64 gap-1 min-w-0">
-                <p className={EYEBROW_CLASS}>
-                  {loaded.catalogues.get(loaded.list.armyListId)?.list.name}
-                </p>
-                <p className="text-lg">
-                  {summaryLine(loaded.list, prices, gone)}
-                </p>
-              </div>
-              {leaving !== null ? (
-                <div className="flex flex-col items-start basis-full gap-4">
-                  <p
-                    ref={questionRef}
-                    tabIndex={-1}
-                    className="text-lg focus:outline-none"
-                  >
-                    {loaded.list.name} has unsaved changes. Leaving the page
-                    discards them.
-                  </p>
-                  <div className="flex flex-wrap gap-4">
-                    <button
-                      type="button"
-                      onClick={leave}
-                      className={PRIMARY_BUTTON_CLASS}
-                    >
-                      Leave page
-                    </button>
-                    <button
-                      type="button"
-                      onClick={stay}
-                      className={SECONDARY_BUTTON_CLASS}
-                    >
-                      Stay on page
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    {unsaved && <p className="text-lg">Unsaved changes.</p>}
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={save}
-                      className={PRIMARY_BUTTON_CLASS}
-                    >
-                      {pending ? "Saving list" : "Save list"}
-                    </button>
-                  </div>
-                  {note && (
-                    <div className="basis-full">
-                      <Note note={note} />
-                    </div>
-                  )}
-                </>
-              )}
+              {list.name} has unsaved changes. Leaving the page discards them.
+            </p>
+            <div className="flex flex-wrap gap-4">
+              <button
+                type="button"
+                onClick={leave}
+                className={PRIMARY_BUTTON_CLASS}
+              >
+                Leave page
+              </button>
+              <button
+                type="button"
+                onClick={stay}
+                className={SECONDARY_BUTTON_CLASS}
+              >
+                Stay on page
+              </button>
             </div>
-            {groups.every((group) => group.count === 0) && (
-              <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
-                <p className={NOTE_CLASS}>No units.</p>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              {unsaved && <p className="text-lg">Unsaved changes.</p>}
+              <button
+                type="button"
+                disabled={pending}
+                onClick={save}
+                className={PRIMARY_BUTTON_CLASS}
+              >
+                {pending ? "Saving list" : "Save list"}
+              </button>
+            </div>
+            {note && (
+              <div className="basis-full">
+                <Note note={note} />
               </div>
             )}
-            {groups.map((group) => (
-              <Band
-                key={group.key}
-                group={group}
-                catalogues={loaded.catalogues}
-                prices={priceOf}
-                was={was}
-                updated={updated}
-                goneChoices={goneChoices}
-                onAdd={add}
-                onCount={count}
-                onRemoveUnit={removeUnit}
-                onRemoveGone={removeGone}
-              />
-            ))}
           </>
         )}
+      </div>
+      {groups.every((group) => group.count === 0) && (
         <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
-          <Link
-            href="/army-list-builder"
-            className="inline-flex items-center min-h-11 underline underline-offset-4"
-          >
-            Saved lists
-          </Link>
+          <p className={NOTE_CLASS}>No units.</p>
         </div>
-      </Panel>
+      )}
+      {groups.map((group) => (
+        <Band
+          key={group.key}
+          group={group}
+          catalogues={catalogues}
+          prices={priceOf}
+          was={was}
+          updated={updated}
+          goneChoices={goneChoices}
+          onAdd={add}
+          onCount={count}
+          onRemoveUnit={removeUnit}
+          onRemoveGone={removeGone}
+        />
+      ))}
     </>
   );
 };

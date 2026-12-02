@@ -7,13 +7,11 @@ import {
   PRIMARY_BUTTON_CLASS,
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
-import { returnAddress } from "@/lib/return-address";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-type Step = "checking" | "email" | "code";
+type Step = "email" | "code";
 type Call = "send" | "resend" | "verify";
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
@@ -68,13 +66,11 @@ const CodeField: React.FC<{
   );
 };
 
-export const SignIn: React.FC = (): React.JSX.Element | null => {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const next = returnAddress(searchParams.get("next"));
-  const signedOut = searchParams.has("signed-out");
-
-  const [step, setStep] = useState<Step>("checking");
+export const SignIn: React.FC<{ next: string; signedOut: boolean }> = ({
+  next,
+  signedOut,
+}): React.JSX.Element => {
+  const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -82,21 +78,6 @@ export const SignIn: React.FC = (): React.JSX.Element | null => {
   const [sent, setSent] = useState(0);
   const busy = useRef(false);
   const codeRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let current = true;
-    supabaseBrowser.auth.getSession().then(({ data }) => {
-      if (!current) return;
-      if (data.session) {
-        router.replace(next);
-      } else {
-        setStep("email");
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [router, next]);
 
   useEffect(() => {
     if (sent > 0) codeRef.current?.focus();
@@ -141,7 +122,7 @@ export const SignIn: React.FC = (): React.JSX.Element | null => {
     setPending(null);
 
     if (!error) {
-      router.replace(next);
+      window.location.replace(next);
       return;
     }
 
@@ -164,8 +145,6 @@ export const SignIn: React.FC = (): React.JSX.Element | null => {
     setNote(null);
     setStep("email");
   };
-
-  if (step === "checking") return null;
 
   if (step === "email") {
     return (

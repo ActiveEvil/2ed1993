@@ -9,10 +9,9 @@ import {
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-type View = "checking" | "signed-in" | "deleted";
+type View = "signed-in" | "deleted";
 type Call = "sign-out" | "delete";
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
@@ -30,12 +29,11 @@ const confirmation = (email: string, count: number | null): string => {
   return `The account for ${email} will be deleted, with its ${count} saved lists. This cannot be undone.`;
 };
 
-export const Account: React.FC = (): React.JSX.Element | null => {
-  const router = useRouter();
-
-  const [view, setView] = useState<View>("checking");
-  const [email, setEmail] = useState("");
-  const [count, setCount] = useState<number | null>(null);
+export const Account: React.FC<{ email: string; count: number | null }> = ({
+  email,
+  count,
+}): React.JSX.Element => {
+  const [view, setView] = useState<View>("signed-in");
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState<Call | null>(null);
@@ -43,30 +41,6 @@ export const Account: React.FC = (): React.JSX.Element | null => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const linkRef = useRef<HTMLButtonElement>(null);
   const deletedRef = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    let current = true;
-    supabaseBrowser.auth.getSession().then(async ({ data }) => {
-      if (!current) return;
-      const session = data.session;
-      if (!session) {
-        router.replace("/sign-in?next=/account");
-        return;
-      }
-      setEmail(session.user.email ?? "");
-      setView("signed-in");
-
-      const result = await supabaseBrowser
-        .from("saved_lists")
-        .select("id", { count: "exact", head: true })
-        .eq("owner_id", session.user.id);
-      if (!current) return;
-      setCount(result.error ? null : result.count);
-    });
-    return () => {
-      current = false;
-    };
-  }, [router]);
 
   useEffect(() => {
     if (confirming) headingRef.current?.focus();
@@ -81,7 +55,7 @@ export const Account: React.FC = (): React.JSX.Element | null => {
     busy.current = true;
     setPending("sign-out");
     await supabaseBrowser.auth.signOut({ scope: "local" });
-    router.replace("/sign-in?signed-out");
+    window.location.replace("/sign-in?signed-out");
   };
 
   const deleteAccount = async () => {
@@ -110,8 +84,6 @@ export const Account: React.FC = (): React.JSX.Element | null => {
     setConfirming(false);
     requestAnimationFrame(() => linkRef.current?.focus());
   };
-
-  if (view === "checking") return null;
 
   if (view === "deleted") {
     return (

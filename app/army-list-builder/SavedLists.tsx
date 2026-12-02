@@ -13,9 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-type View = "checking" | "read" | "unreadable";
-
-type SavedList = {
+export type SavedList = {
   id: string;
   name: string;
   armyList: string;
@@ -33,71 +31,21 @@ const savedLabel = (saved: string): string =>
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "Europe/London",
   })}`;
 
-export const SavedLists: React.FC = (): React.JSX.Element | null => {
+export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
+  read,
+}): React.JSX.Element => {
   const router = useRouter();
 
-  const [view, setView] = useState<View>("checking");
-  const [lists, setLists] = useState<SavedList[]>([]);
+  const [lists, setLists] = useState<SavedList[]>(read ?? []);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const stepRef = useRef<HTMLParagraphElement>(null);
   const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
-
-  useEffect(() => {
-    let current = true;
-    supabaseBrowser.auth.getSession().then(async ({ data }) => {
-      if (!current) return;
-      const session = data.session;
-      if (!session) {
-        router.replace("/sign-in?next=/army-list-builder");
-        return;
-      }
-
-      const { data: rows, error } = await supabaseBrowser
-        .from("saved_lists")
-        .select("id, army_list_id, name, points_limit, created_at, updated_at")
-        .eq("owner_id", session.user.id);
-      if (!current) return;
-
-      const { data: armyLists, error: armyListsError } =
-        error || !rows.length
-          ? { data: [], error }
-          : await supabaseBrowser
-              .from("army_lists")
-              .select("id, name")
-              .in("id", [...new Set(rows.map((row) => row.army_list_id))]);
-      if (!current) return;
-
-      if (error || armyListsError) {
-        setView("unreadable");
-        return;
-      }
-
-      const armyListNames = new Map(
-        armyLists.map((armyList) => [armyList.id, armyList.name]),
-      );
-
-      setLists(
-        rows
-          .map((row) => ({
-            id: row.id,
-            name: row.name,
-            armyList: armyListNames.get(row.army_list_id) ?? "",
-            points: row.points_limit,
-            saved: row.updated_at ?? row.created_at,
-          }))
-          .sort((a, b) => Date.parse(b.saved) - Date.parse(a.saved)),
-      );
-      setView("read");
-    });
-    return () => {
-      current = false;
-    };
-  }, [router]);
 
   useEffect(() => {
     if (confirming) stepRef.current?.focus();
@@ -122,6 +70,7 @@ export const SavedLists: React.FC = (): React.JSX.Element | null => {
     setNote(null);
     setConfirming(null);
     setLists((previous) => previous.filter((list) => list.id !== id));
+    router.refresh();
   };
 
   const confirmDelete = (id: string) => {
@@ -135,8 +84,6 @@ export const SavedLists: React.FC = (): React.JSX.Element | null => {
     requestAnimationFrame(() => deleteRefs.current.get(id)?.focus());
   };
 
-  if (view === "checking") return null;
-
   return (
     <>
       <div className={SECTION_CLASS}>
@@ -147,17 +94,17 @@ export const SavedLists: React.FC = (): React.JSX.Element | null => {
           New list
         </Link>
       </div>
-      {view === "unreadable" && (
+      {!read && (
         <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
           <Note note="The saved lists could not be read." />
         </div>
       )}
-      {view === "read" && !lists.length && (
+      {read && !lists.length && (
         <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
           <p>No saved lists.</p>
         </div>
       )}
-      {view === "read" && Boolean(lists.length) && (
+      {read && Boolean(lists.length) && (
         <ul className="flex flex-col border-t-4 border-frame divide-y-4 divide-frame">
           {lists.map((list) => (
             <li key={list.id} className="flex flex-col gap-6 px-4 md:px-8 py-4">

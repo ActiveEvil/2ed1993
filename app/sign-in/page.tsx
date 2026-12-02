@@ -3,18 +3,30 @@ import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { dimensionsOf } from "@/components/ImageWithCredit";
 import { Panel } from "@/components/Panel";
 import { TitleBand } from "@/components/TitleBand";
+import { returnAddress } from "@/lib/return-address";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
+import { signedIn } from "@/lib/supabase-server";
+import { redirect } from "next/navigation";
 import { Metadata } from "next/types";
-import { Suspense } from "react";
-
-export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Sign in",
   robots: { index: false, follow: false },
 };
 
-export default async function Page() {
+export default async function Page(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const searchParams = await props.searchParams;
+  const requested = searchParams.next;
+  const next = returnAddress(
+    (Array.isArray(requested) ? requested[0] : requested) ?? null,
+  );
+
+  if (await signedIn()) {
+    redirect(next);
+  }
+
   const { data: heroImage, error: heroImageError } = await supabase
     .from("hero_images")
     .select("images(file_name, artist, title, width, height)")
@@ -43,9 +55,7 @@ export default async function Page() {
             }
           }
         />
-        <Suspense fallback={null}>
-          <SignIn />
-        </Suspense>
+        <SignIn next={next} signedOut={"signed-out" in searchParams} />
       </Panel>
     </>
   );

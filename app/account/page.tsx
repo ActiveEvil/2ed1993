@@ -4,9 +4,9 @@ import { dimensionsOf } from "@/components/ImageWithCredit";
 import { Panel } from "@/components/Panel";
 import { TitleBand } from "@/components/TitleBand";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
+import { signedIn, supabaseServer } from "@/lib/supabase-server";
+import { redirect } from "next/navigation";
 import { Metadata } from "next/types";
-
-export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Account",
@@ -14,6 +14,18 @@ export const metadata: Metadata = {
 };
 
 export default async function Page() {
+  const claims = await signedIn();
+
+  if (!claims) {
+    redirect("/sign-in?next=/account");
+  }
+
+  const client = await supabaseServer();
+  const { count, error: countError } = await client
+    .from("saved_lists")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_id", claims.sub);
+
   const { data: heroImage, error: heroImageError } = await supabase
     .from("hero_images")
     .select("images(file_name, artist, title, width, height)")
@@ -42,7 +54,7 @@ export default async function Page() {
             }
           }
         />
-        <Account />
+        <Account email={claims.email} count={countError ? null : count} />
       </Panel>
     </>
   );
