@@ -99,6 +99,7 @@ async function readList(id: string): Promise<Read> {
       : null,
     editor: {
       list: read.list,
+      savedAt: saved.savedAt,
       units: checked.units,
       gone: [...read.gone, ...checked.gone],
       updated: [...read.updated],

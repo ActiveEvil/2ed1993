@@ -7,6 +7,7 @@ import {
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
+import { draftStorage, removeDraft } from "@/lib/list-draft";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -67,6 +68,7 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
       return;
     }
 
+    removeDraft(draftStorage(), id);
     setNote(null);
     setConfirming(null);
     setLists((previous) => previous.filter((list) => list.id !== id));

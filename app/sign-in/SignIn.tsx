@@ -59,7 +59,7 @@ const CodeField: React.FC<{
           }
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          className="absolute inset-0 w-full h-full opacity-0"
+          className="absolute inset-0 w-full h-full bg-transparent text-transparent caret-transparent border-0 outline-none selection:bg-transparent"
         />
       </div>
     </div>

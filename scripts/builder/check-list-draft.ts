@@ -1,0 +1,322 @@
+import type { Catalogue } from "@/lib/catalogue";
+import {
+  type DraftStorage,
+  clearDrafts,
+  goneId,
+  readDraft,
+  removeDraft,
+  writeDraft,
+} from "@/lib/list-draft";
+import type { UnitTaken } from "@/lib/pricing";
+import type { GoneRow } from "@/lib/saved-list";
+
+type ListDraftCase = {
+  id: string;
+  label: string;
+  run: () => string[];
+};
+
+const SAVED_AT = "2026-12-03T10:00:00.123456+00:00";
+const KEY = "2ed1993:list-draft:list";
+
+const catalogue = {
+  list: { id: 1 },
+  entries: [{ id: 10 }],
+  units: [{ id: 10, unit_profiles: [{ id: 100 }, { id: 101 }] }],
+  unitOptions: [{ id: 200 }],
+  items: [{ id: 300 }],
+  datafaxWeapons: [{ id: 400, datafax_weapon_ammunition: [{ id: 401 }] }],
+  wargearCards: [{ id: 500 }],
+  vehicleCards: [{ id: 600 }],
+} as unknown as Catalogue;
+
+const catalogues = new Map([[1, catalogue]]);
+
+const unit = (rest: Partial<UnitTaken> = {}): UnitTaken => ({
+  key: "squad",
+  listId: 1,
+  entryId: 10,
+  models: { 100: 1, 101: 9 },
+  options: [{ unitOptionId: 200, models: 2 }],
+  items: [{ itemId: 300, holder: "model", holders: 1, viaOptionId: 200 }],
+  datafaxWeapons: [{ rowId: 400, ammunitionId: 401 }],
+  wargearCards: [{ cardId: 500, profileId: 100 }],
+  vehicleCards: [{ cardId: 600, rows: [{ rowId: 400 }] }],
+  allyId: null,
+  ...rest,
+});
+
+const gone = [
+  {
+    unitId: "griffon",
+    snapshot: { name: "Griffon", band: "Support", total: 50 },
+  },
+  {
+    unitId: "squad",
+    choiceId: "flamer",
+    snapshot: { name: "Flamer", price: 5 },
+  },
+] as unknown as GoneRow[];
+
+const memory = (entries: Record<string, string> = {}) => {
+  const held = new Map(Object.entries(entries));
+  const storage: DraftStorage & { held: Map<string, string> } = {
+    held,
+    get length() {
+      return held.size;
+    },
+    key: (index) => [...held.keys()][index] ?? null,
+    getItem: (key) => held.get(key) ?? null,
+    setItem: (key, value) => {
+      held.set(key, String(value));
+    },
+    removeItem: (key) => {
+      held.delete(key);
+    },
+  };
+  return storage;
+};
+
+const throwing: DraftStorage = {
+  get length(): number {
+    throw new Error("storage refused");
+  },
+  key: () => {
+    throw new Error("storage refused");
+  },
+  getItem: () => {
+    throw new Error("storage refused");
+  },
+  setItem: () => {
+    throw new Error("storage refused");
+  },
+  removeItem: () => {
+    throw new Error("storage refused");
+  },
+};
+
+const expect = (
+  problems: string[],
+  what: string,
+  got: unknown,
+  want: unknown,
+) => {
+  const [g, w] = [JSON.stringify(got), JSON.stringify(want)];
+  if (g !== w) {
+    problems.push(`${what}: got ${g}, expected ${w}`);
+  }
+};
+
+const stored = (
+  rest: Record<string, unknown> = {},
+  units: UnitTaken[] = [unit()],
+) =>
+  JSON.stringify({
+    version: 1,
+    base: SAVED_AT,
+    units,
+    gone: ["choice:flamer"],
+    ...rest,
+  });
+
+const listDraftCases: ListDraftCase[] = [
+  {
+    id: "LD-1",
+    label: "a draft written and read back",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory();
+      const units = [unit(), unit({ key: "russ", models: {} })];
+      writeDraft(storage, "list", {
+        base: SAVED_AT,
+        units,
+        gone: [goneId(gone[1])],
+      });
+      const draft = readDraft(storage, "list", SAVED_AT, catalogues, gone);
+      expect(problems, "units", draft?.units, units);
+      expect(problems, "kept gone ids", draft?.gone, ["choice:flamer"]);
+      expect(problems, "ids", gone.map(goneId), [
+        "unit:griffon",
+        "choice:flamer",
+      ]);
+      expect(
+        problems,
+        "the same instant written differently",
+        readDraft(
+          storage,
+          "list",
+          "2026-12-03T10:00:00.123Z",
+          catalogues,
+          gone,
+        ) !== null,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LD-2",
+    label: "a draft on another base is dropped",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory({ [KEY]: stored() });
+      expect(
+        problems,
+        "read",
+        readDraft(
+          storage,
+          "list",
+          "2026-12-03T11:00:00+00:00",
+          catalogues,
+          gone,
+        ),
+        null,
+      );
+      expect(problems, "held", storage.held.has(KEY), false);
+      return problems;
+    },
+  },
+  {
+    id: "LD-3",
+    label: "an unknown version and an unparsable draft are dropped",
+    run: () => {
+      const problems: string[] = [];
+      for (const [what, value] of [
+        ["version 2", stored({ version: 2 })],
+        ["no version", stored({ version: undefined })],
+        ["not JSON", "{units:"],
+        ["wrong shape", stored({ units: [{ key: 1 }] })],
+      ]) {
+        const storage = memory({ [KEY]: value });
+        expect(
+          problems,
+          `${what} read`,
+          readDraft(storage, "list", SAVED_AT, catalogues, gone),
+          null,
+        );
+        expect(problems, `${what} held`, storage.held.has(KEY), false);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "LD-4",
+    label: "a draft that does not fit the catalogue is dropped",
+    run: () => {
+      const problems: string[] = [];
+      for (const [what, units] of [
+        ["entry", [unit({ entryId: 11 })]],
+        ["army list", [unit({ listId: 2 })]],
+        ["profile", [unit({ models: { 102: 1 } })]],
+        ["grade", [unit({ grade: 102 })]],
+        ["option", [unit({ options: [{ unitOptionId: 201 }] })]],
+        [
+          "item",
+          [
+            unit({
+              items: [
+                { itemId: 301, holder: "model", holders: 1, viaOptionId: 200 },
+              ],
+            }),
+          ],
+        ],
+        [
+          "ammunition",
+          [unit({ datafaxWeapons: [{ rowId: 400, ammunitionId: 402 }] })],
+        ],
+        [
+          "wargear card",
+          [unit({ wargearCards: [{ cardId: 501, profileId: 100 }] })],
+        ],
+        [
+          "vehicle card row",
+          [unit({ vehicleCards: [{ cardId: 600, rows: [{ rowId: 401 }] }] })],
+        ],
+      ] as [string, UnitTaken[]][]) {
+        const storage = memory({
+          [KEY]: stored({}, [unit({ key: "kept" }), ...units]),
+        });
+        expect(
+          problems,
+          `${what} read`,
+          readDraft(storage, "list", SAVED_AT, catalogues, gone),
+          null,
+        );
+        expect(problems, `${what} held`, storage.held.has(KEY), false);
+      }
+      const storage = memory({ [KEY]: stored({ gone: ["choice:lost"] }) });
+      expect(
+        problems,
+        "a kept gone row no longer gone",
+        readDraft(storage, "list", SAVED_AT, catalogues, gone),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LD-5",
+    label: "clearing every draft leaves other keys",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory({
+        [KEY]: stored(),
+        "2ed1993:list-draft:other": stored(),
+        "sb-project-auth-token": "session",
+        theme: "dark",
+      });
+      clearDrafts(storage);
+      expect(
+        problems,
+        "keys",
+        [...storage.held.keys()],
+        ["sb-project-auth-token", "theme"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LD-6",
+    label: "storage that throws",
+    run: () => {
+      const problems: string[] = [];
+      writeDraft(throwing, "list", { base: SAVED_AT, units: [], gone: [] });
+      removeDraft(throwing, "list");
+      clearDrafts(throwing);
+      expect(
+        problems,
+        "read",
+        readDraft(throwing, "list", SAVED_AT, catalogues, gone),
+        null,
+      );
+      expect(
+        problems,
+        "no storage",
+        readDraft(null, "list", SAVED_AT, catalogues, gone),
+        null,
+      );
+      return problems;
+    },
+  },
+];
+
+let failures = 0;
+for (const listDraftCase of listDraftCases) {
+  let problems: string[];
+  try {
+    problems = listDraftCase.run();
+  } catch (error) {
+    problems = [error instanceof Error ? error.message : "case threw"];
+  }
+  console.log(
+    `${problems.length === 0 ? "ok  " : "FAIL"} ${listDraftCase.id} ${listDraftCase.label}`,
+  );
+  for (const problem of problems) {
+    console.log(`    ${problem}`);
+  }
+  if (problems.length > 0) {
+    failures += 1;
+  }
+}
+console.log(`cases failed ${failures} of ${listDraftCases.length}`);
+process.exit(failures > 0 ? 1 : 0);

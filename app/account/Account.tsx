@@ -6,6 +6,7 @@ import {
   SECONDARY_BUTTON_CLASS,
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
+import { clearDrafts, draftStorage } from "@/lib/list-draft";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -55,6 +56,7 @@ export const Account: React.FC<{ email: string; count: number | null }> = ({
     busy.current = true;
     setPending("sign-out");
     await supabaseBrowser.auth.signOut({ scope: "local" });
+    clearDrafts(draftStorage());
     window.location.replace("/sign-in?signed-out");
   };
 
@@ -74,6 +76,7 @@ export const Account: React.FC<{ email: string; count: number | null }> = ({
     }
 
     await supabaseBrowser.auth.signOut({ scope: "local" });
+    clearDrafts(draftStorage());
     busy.current = false;
     setPending(null);
     setView("deleted");

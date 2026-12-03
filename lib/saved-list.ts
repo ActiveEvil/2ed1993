@@ -788,12 +788,16 @@ const CHOICE_COLUMNS =
 export async function loadSavedList(
   client: Client,
   id: string,
-): Promise<{ rows: SavedRows; redirects: Redirect[] } | null> {
+): Promise<{
+  rows: SavedRows;
+  redirects: Redirect[];
+  savedAt: string;
+} | null> {
   const [list, units, redirects] = await Promise.all([
     client
       .from("saved_lists")
       .select(
-        "id, army_list_id, name, points_limit, mode, warnings_muted, include_white_dwarf, include_citadel_journal, variant_id, commander_unit_id",
+        "id, army_list_id, name, points_limit, mode, warnings_muted, include_white_dwarf, include_citadel_journal, variant_id, commander_unit_id, created_at, updated_at",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -824,13 +828,16 @@ export async function loadSavedList(
 
   assertNoQueryErrors(CONTEXT, choices.error);
 
+  const { created_at, updated_at, ...listRow } = list.data;
+
   return {
     rows: {
-      list: list.data as SavedListRow,
+      list: listRow as SavedListRow,
       units: (units.data ?? []) as unknown as SavedUnitRow[],
       choices: (choices.data ?? []) as unknown as SavedChoiceRow[],
     },
     redirects: redirects.data ?? [],
+    savedAt: updated_at ?? created_at,
   };
 }
 

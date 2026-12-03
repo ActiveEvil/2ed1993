@@ -14,6 +14,13 @@ import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
 import type { Catalogue } from "@/lib/catalogue";
 import {
+  draftStorage,
+  goneId,
+  readDraft,
+  removeDraft,
+  writeDraft,
+} from "@/lib/list-draft";
+import {
   type BandGroup,
   type CountField,
   type GoneChoice,
@@ -383,6 +390,7 @@ const Band: React.FC<{
 
 export const ListEditor: React.FC<{
   list: SavedList;
+  savedAt: string;
   units: UnitTaken[];
   gone: GoneRow[];
   updated: string[];
@@ -406,55 +414,39 @@ export const ListEditor: React.FC<{
   const [unsaved, setUnsaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState<string | null>(null);
+  const [loaded] = useState(() => ({
+    savedAt: props.savedAt,
+    gone: props.gone,
+  }));
+  const [base, setBase] = useState(props.savedAt);
   const busy = useRef(false);
   const changes = useRef(0);
-  const questionRef = useRef<HTMLParagraphElement>(null);
-  const linkRef = useRef<HTMLAnchorElement | null>(null);
+
+  useEffect(() => {
+    const draft = readDraft(
+      draftStorage(),
+      list.id,
+      loaded.savedAt,
+      catalogues,
+      loaded.gone,
+    );
+    if (!draft) return;
+    const kept = new Set(draft.gone);
+    changes.current += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft is browser-only, so it is read after hydration
+    setUnits(draft.units);
+    setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
+    setUnsaved(true);
+  }, [catalogues, list.id, loaded]);
 
   useEffect(() => {
     if (!unsaved) return;
-
-    const onUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    const onClick = (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      ) {
-        return;
-      }
-      const link = event.target.closest("a[href]");
-      if (
-        !(link instanceof HTMLAnchorElement) ||
-        link.hasAttribute("target") ||
-        link.getAttribute("href")?.startsWith("#")
-      ) {
-        return;
-      }
-      const url = new URL(link.href);
-      if (url.origin !== window.location.origin) return;
-
-      event.preventDefault();
-      linkRef.current = link;
-      setLeaving(`${url.pathname}${url.search}${url.hash}`);
-    };
-
-    window.addEventListener("beforeunload", onUnload);
-    document.addEventListener("click", onClick, true);
-    return () => {
-      window.removeEventListener("beforeunload", onUnload);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, [unsaved]);
-
-  useEffect(() => {
-    if (leaving !== null) questionRef.current?.focus();
-  }, [leaving]);
+    writeDraft(draftStorage(), list.id, {
+      base,
+      units,
+      gone: gone.map(goneId),
+    });
+  }, [base, gone, list.id, units, unsaved]);
 
   const prices = useMemo(
     () => priceList(catalogues, units),
@@ -538,8 +530,9 @@ export const ListEditor: React.FC<{
       (ref) =>
         ref.table === "unit_profiles" ? profileName(catalogues, ref.id) : "",
     );
+    let savedAt: string;
     try {
-      await saveList(supabaseBrowser, document);
+      savedAt = await saveList(supabaseBrowser, document);
     } catch {
       busy.current = false;
       setPending(false);
@@ -550,28 +543,29 @@ export const ListEditor: React.FC<{
       new Map(document.units.map((unit) => [unit.id, unit.snapshot])),
     );
     setUpdated(new Set());
-    if (changes.current === mark) setUnsaved(false);
+    setBase(savedAt);
+    if (changes.current === mark) {
+      setUnsaved(false);
+      removeDraft(draftStorage(), list.id);
+    }
     busy.current = false;
     setPending(false);
     router.refresh();
   };
 
-  const leave = () => {
-    if (leaving === null) return;
+  const discard = () => {
+    setUnits(props.units);
+    setGone(props.gone);
     setUnsaved(false);
-    router.push(leaving);
-  };
-
-  const stay = () => {
-    setLeaving(null);
-    linkRef.current?.focus();
+    setNote(null);
+    removeDraft(draftStorage(), list.id);
   };
 
   return (
     <>
       <div
         aria-busy={pending}
-        className="sticky top-0 z-10 bg-background flex flex-wrap items-center gap-x-8 gap-y-4 px-4 md:px-8 py-4"
+        className="sticky top-0 z-10 bg-background flex flex-wrap items-center gap-x-8 gap-y-4 px-4 md:px-8 py-4 border-b-4 border-frame -mb-1"
       >
         <div className="flex flex-col flex-1 basis-64 gap-1 min-w-0">
           <p className={EYEBROW_CLASS}>
@@ -579,55 +573,37 @@ export const ListEditor: React.FC<{
           </p>
           <p className="text-lg">{summaryLine(list, prices, gone)}</p>
         </div>
-        {leaving !== null ? (
-          <div className="flex flex-col items-start basis-full gap-4">
-            <p
-              ref={questionRef}
-              tabIndex={-1}
-              className="text-lg focus:outline-none"
-            >
-              {list.name} has unsaved changes. Leaving the page discards them.
-            </p>
-            <div className="flex flex-wrap gap-4">
-              <button
-                type="button"
-                onClick={leave}
-                className={PRIMARY_BUTTON_CLASS}
-              >
-                Leave page
-              </button>
-              <button
-                type="button"
-                onClick={stay}
-                className={SECONDARY_BUTTON_CLASS}
-              >
-                Stay on page
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              {unsaved && <p className="text-lg">Unsaved changes.</p>}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {unsaved && (
+            <>
+              <p className="text-lg">Unsaved changes.</p>
               <button
                 type="button"
                 disabled={pending}
-                onClick={save}
-                className={PRIMARY_BUTTON_CLASS}
+                onClick={discard}
+                className={TEXT_BUTTON_CLASS}
               >
-                {pending ? "Saving list" : "Save list"}
+                Discard changes
               </button>
-            </div>
-            {note && (
-              <div className="basis-full">
-                <Note note={note} />
-              </div>
-            )}
-          </>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={save}
+            className={PRIMARY_BUTTON_CLASS}
+          >
+            {pending ? "Saving list" : "Save list"}
+          </button>
+        </div>
+        {note && (
+          <div className="basis-full">
+            <Note note={note} />
+          </div>
         )}
       </div>
       {groups.every((group) => group.count === 0) && (
-        <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
+        <div className={SECTION_CLASS}>
           <p className={NOTE_CLASS}>No units.</p>
         </div>
       )}
