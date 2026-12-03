@@ -3,7 +3,16 @@ import {
   LabelledRow,
   LabelledTable,
 } from "@/components/CharacteristicProfile";
-import { number } from "@/lib/allowance";
+import {
+  DASH,
+  type EquipmentOption,
+  LINK,
+  OptionSentence,
+  TIMES,
+  type VehicleCardRef,
+  type WargearCardRef,
+  isBlockHtml,
+} from "@/components/OptionSentence";
 import {
   generateAnchorId,
   ruleHref,
@@ -11,18 +20,14 @@ import {
   wargearCardHref,
 } from "@/lib/anchors";
 import { markExtensions } from "@/lib/magazine";
+import {
+  type OptionGroup,
+  optionNeighbours,
+  optionOrder,
+} from "@/lib/option-order";
 import { clsx } from "clsx";
 import Link from "next/link";
 import { Fragment } from "react";
-
-const DASH = "–";
-const TIMES = "×";
-const OR = "\u2014or\u2014 ";
-const LINK = "underline underline-offset-4";
-const BLOCK_HTML = /<(p|section|ul)(\s|>)/i;
-
-const isBlockHtml = (html: string | null): boolean =>
-  Boolean(html && BLOCK_HTML.test(html));
 
 export const cards = (count: number): string =>
   `${count} wargear card${count === 1 ? "" : "s"}`;
@@ -45,22 +50,6 @@ type ProfileArmour = {
   armour: { name: string };
 };
 
-type WargearCardRef = {
-  name: string;
-  origin: string;
-  wargear_cards_availabilities: {
-    availabilities: { name: string; position: number } | null;
-  }[];
-};
-
-type VehicleCardRef = {
-  name: string;
-  origin: string;
-  vehicle_cards_availabilities: {
-    availabilities: { name: string; position: number } | null;
-  }[];
-};
-
 type ProfileWargearCard = {
   position: number;
   card: WargearCardRef;
@@ -80,36 +69,6 @@ export type EquipmentProfile = {
   unit_profile_armour: ProfileArmour[];
   unit_profile_wargear_cards: ProfileWargearCard[];
   unit_profile_vehicle_cards: ProfileVehicleCard[];
-};
-
-export type EquipmentOption = {
-  id: number;
-  option_group: string;
-  alternative: number;
-  optional: boolean;
-  models_min: number | null;
-  models_max: number | null;
-  models_per: number | null;
-  whole_unit: boolean;
-  quantity: number | null;
-  grant_mode: string | null;
-  restriction: string | null;
-  note: string | null;
-  profile: { name: string } | null;
-  upgrade: { name: string; units: { id: number; name: string } } | null;
-  replaces: { name: string } | null;
-  grants: { name: string } | null;
-  grants_armour: { name: string } | null;
-  replaces_armour: { name: string } | null;
-  card: WargearCardRef | null;
-  vehicle_card: VehicleCardRef | null;
-  unit_option_categories: {
-    position: number;
-    wargear_categories: {
-      category: string;
-      wargear_items: { special_rule_id: number | null }[];
-    };
-  }[];
 };
 
 export type SpecialRule = {
@@ -236,85 +195,6 @@ const ArmourLinks: React.FC<{ armour: ProfileArmour[] }> = ({
   </>
 );
 
-const Sections: React.FC<{
-  sections: string[];
-  categoryHref?: (category: string) => string | null;
-}> = ({ sections, categoryHref }): React.JSX.Element => (
-  <>
-    {sections.map((section, index) => {
-      const href = categoryHref?.(section) ?? null;
-
-      return (
-        <Fragment key={section}>
-          {index > 0 && ", "}
-          {href ? (
-            <Link className={LINK} href={href}>
-              {section}
-            </Link>
-          ) : (
-            section
-          )}
-        </Fragment>
-      );
-    })}
-  </>
-);
-
-const grantsRules = (option: EquipmentOption): boolean =>
-  option.unit_option_categories.length > 0 &&
-  option.unit_option_categories.every(
-    ({ wargear_categories: { wargear_items } }) =>
-      wargear_items.length > 0 &&
-      wargear_items.every(({ special_rule_id }) => special_rule_id !== null),
-  );
-
-const ruleNoun = (sections: string[]): readonly [string, string] => {
-  const words = new Set(
-    sections.map((section) =>
-      section.slice(section.lastIndexOf(" ") + 1).toLowerCase(),
-    ),
-  );
-  const many = words.size === 1 ? [...words][0] : "abilities";
-
-  return [
-    many.endsWith("ies") ? `${many.slice(0, -3)}y` : many.replace(/s$/, ""),
-    many,
-  ];
-};
-
-const optionOf = (row: {
-  kind: string;
-  option?: EquipmentOption;
-}): EquipmentOption | null => (row.kind === "option" && row.option) || null;
-
-const alternativesTogether = <
-  Row extends { kind: string; option?: EquipmentOption },
->(
-  rows: Row[],
-): Row[] => {
-  const ordered: Row[] = [];
-
-  for (const row of rows) {
-    if (ordered.includes(row)) {
-      continue;
-    }
-
-    const alternative = optionOf(row)?.alternative ?? 0;
-
-    ordered.push(
-      row,
-      ...(alternative === 0
-        ? []
-        : rows.filter(
-            (other) =>
-              other !== row && optionOf(other)?.alternative === alternative,
-          )),
-    );
-  }
-
-  return ordered;
-};
-
 export const unitHasEquipment = (unit: EquipmentUnit): boolean =>
   Boolean(
     unit.unit_profiles.some(
@@ -370,9 +250,6 @@ export const UnitEquipment: React.FC<{
           ]
         : [],
   );
-  const isSingleModelUnit = profiles.every(
-    (profile) => profile.models_max === 1,
-  );
   const armed = profiles.filter(
     (profile) => profile.unit_profile_weapons.length,
   );
@@ -424,7 +301,6 @@ export const UnitEquipment: React.FC<{
         : [],
     ),
   ];
-  const listed = options.filter((option) => !option.vehicle_card);
   const wargearAllowanceText =
     wargearCardsMax != null ? (
       <>
@@ -434,43 +310,6 @@ export const UnitEquipment: React.FC<{
         </Link>
       </>
     ) : null;
-
-  const scopeOf = (option: EquipmentOption): string | null => {
-    const grantee = option.profile
-      ? profiles.find(({ name }) => name === option.profile?.name)
-      : undefined;
-
-    if (!isSingleModelUnit && option.whole_unit && grantsRules(option)) {
-      return "The unit";
-    }
-
-    const starting = profiles.filter(({ models_min }) => models_min > 0);
-    const wholeStarting =
-      !option.profile ||
-      (starting.length === 1 && starting[0].name === option.profile.name);
-
-    return isSingleModelUnit
-      ? null
-      : option.models_max === null
-        ? option.whole_unit
-          ? option.optional && wholeStarting
-            ? "The whole unit"
-            : option.profile
-              ? "all models"
-              : "All models"
-          : option.profile
-            ? grantee && grantee.models_max !== 1
-              ? "any model"
-              : null
-            : "Any model"
-        : option.models_per !== null
-          ? `up to ${option.models_max} in ${option.models_per}`
-          : option.models_min === option.models_max
-            ? `${option.models_max} model${option.models_max === 1 ? "" : "s"}`
-            : option.models_min === null
-              ? `up to ${option.models_max} model${option.models_max === 1 ? "" : "s"}`
-              : `${option.models_min}${DASH}${option.models_max} models`;
-  };
 
   if (
     !armed.length &&
@@ -549,6 +388,14 @@ export const UnitEquipment: React.FC<{
         </LabelledGroup>
       )}
       {(() => {
+        const ordered = optionOrder(options);
+        const optionRows = (group: OptionGroup, label: string) =>
+          ordered[group].map((option) => ({
+            kind: "option" as const,
+            key: `${label}-${option.id}`,
+            group,
+            option,
+          }));
         const wargearRows = [
           ...wargearCardGrants.map((grant) => ({
             kind: "card" as const,
@@ -557,20 +404,14 @@ export const UnitEquipment: React.FC<{
             name: grant.name,
             href: grant.href,
           })),
-          ...listed
-            .filter(({ option_group }) => option_group === "wargear")
-            .map((option) => ({
-              kind: "option" as const,
-              key: `Wargear-${option.id}`,
-              option,
-            })),
+          ...optionRows("wargear", "Wargear"),
         ];
 
         return [
           {
             label: "Wargear",
             rows: wargearRows.length
-              ? alternativesTogether(wargearRows)
+              ? wargearRows
               : wargearAllowanceText
                 ? [{ kind: "allowance" as const, key: "wargear-allowance" }]
                 : [],
@@ -584,28 +425,11 @@ export const UnitEquipment: React.FC<{
           },
           {
             label: "Special",
-            rows: alternativesTogether([
-              ...listed
-                .filter(({ option_group }) => option_group === "special")
-                .map((option) => ({
-                  kind: "option" as const,
-                  key: `Special-${option.id}`,
-                  option,
-                })),
-              ...specialRules,
-            ]),
+            rows: [...optionRows("special", "Special"), ...specialRules],
           },
           {
             label: "Support",
-            rows: alternativesTogether(
-              listed
-                .filter(({ option_group }) => option_group === "support")
-                .map((option) => ({
-                  kind: "option" as const,
-                  key: `Support-${option.id}`,
-                  option,
-                })),
-            ),
+            rows: optionRows("support", "Support"),
           },
         ].map(
           ({ label, rows }) =>
@@ -737,71 +561,6 @@ export const UnitEquipment: React.FC<{
                   }
 
                   const option = row.option;
-                  const previous = index > 0 ? optionOf(rows[index - 1]) : null;
-                  const continuation =
-                    option.alternative !== 0 &&
-                    previous?.alternative === option.alternative;
-                  const sections = option.unit_option_categories.map(
-                    ({ wargear_categories }) => wargear_categories.category,
-                  );
-                  const scope = scopeOf(option);
-                  const lead =
-                    !continuation ||
-                    !previous ||
-                    previous.profile?.name !== option.profile?.name ||
-                    scopeOf(previous) !== scope;
-                  const granted = Boolean(
-                    sections.length ||
-                    option.upgrade ||
-                    option.grants ||
-                    option.grants_armour ||
-                    option.card,
-                  );
-                  const members =
-                    option.alternative === 0
-                      ? [option]
-                      : rows
-                          .map(optionOf)
-                          .filter(
-                            (member): member is EquipmentOption =>
-                              member?.alternative === option.alternative,
-                          );
-                  const compulsory = members.every(({ optional }) => !optional);
-                  const crew = option.grant_mode === "crew";
-                  const mustTake =
-                    compulsory && granted && !continuation && !crew;
-                  const rules = grantsRules(option);
-                  const noun = rules
-                    ? ruleNoun(sections)
-                    : sections.every((section) => section.includes("Weapons"))
-                      ? (["weapon", "weapons"] as const)
-                      : crew
-                        ? (["piece", "pieces"] as const)
-                        : (["item", "equipment"] as const);
-                  const counted =
-                    option.quantity === null
-                      ? noun[1]
-                      : option.quantity === 1
-                        ? `one ${noun[0]}`
-                        : `${number(option.quantity)} different ${noun[1]}`;
-                  const cost = optionCosts?.get(option.id) ?? null;
-                  const note = option.note ? markExtensions(option.note) : null;
-                  const blockNote = isBlockHtml(note);
-                  const leadProfile =
-                    scope === "The whole unit" ? null : option.profile;
-                  const leadIn = lead && Boolean(leadProfile || scope);
-                  const structured =
-                    leadIn ||
-                    granted ||
-                    Boolean(option.replaces || option.replaces_armour);
-                  const bare =
-                    !sections.length &&
-                    !option.upgrade &&
-                    !option.replaces &&
-                    !compulsory;
-                  const replacesOnly =
-                    !granted &&
-                    Boolean(option.replaces || option.replaces_armour);
 
                   return (
                     <LabelledRow
@@ -811,163 +570,15 @@ export const UnitEquipment: React.FC<{
                       compact={compact}
                     >
                       {wargearPrefix}
-                      {continuation && (
-                        <span className="font-subtitle">{OR}</span>
-                      )}
-                      {lead && leadProfile && (
-                        <strong>{leadProfile.name}</strong>
-                      )}
-                      {lead && scope && (
-                        <strong>
-                          {leadProfile && ", "}
-                          {scope}
-                        </strong>
-                      )}
-                      {leadIn &&
-                        Boolean(
-                          granted || option.replaces || option.replaces_armour,
-                        ) &&
-                        ` ${DASH} `}
-                      {mustTake && (option.upgrade ? "must be " : "must take ")}
-                      {option.upgrade && (
-                        <>
-                          {"upgraded to "}
-                          {option.upgrade.units.id === unit.id ? (
-                            option.upgrade.name
-                          ) : (
-                            <Link
-                              className={LINK}
-                              href={`#${entryAnchor(option.upgrade.units.name)}`}
-                            >
-                              {option.upgrade.units.name}
-                            </Link>
-                          )}
-                        </>
-                      )}
-                      {option.grants && (
-                        <>
-                          {bare && "equipped with "}
-                          {crew &&
-                            !sections.length &&
-                            `${scope?.endsWith("models") ? "crew" : "crews"} ${
-                              option.quantity !== null && option.quantity > 1
-                                ? ""
-                                : /^[aeiou]/i.test(option.grants.name)
-                                  ? "an "
-                                  : "a "
-                            }`}
-                          {option.quantity !== null &&
-                            option.quantity > 1 &&
-                            `${option.quantity} ${TIMES} `}
-                          <Link
-                            className={LINK}
-                            href={`/wargear/weapons#${generateAnchorId(option.grants.name)}`}
-                          >
-                            {option.grants.name}
-                          </Link>
-                        </>
-                      )}
-                      {option.grants_armour && (
-                        <>
-                          {option.grants && ", "}
-                          {!option.grants && bare && "equipped with "}
-                          <Link
-                            className={LINK}
-                            href={`/wargear/armour#${generateAnchorId(option.grants_armour.name)}`}
-                          >
-                            {option.grants_armour.name}
-                          </Link>
-                        </>
-                      )}
-                      {option.card && (
-                        <>
-                          {(option.grants || option.grants_armour) && ", "}
-                          {!option.grants &&
-                            !option.grants_armour &&
-                            bare &&
-                            "equipped with "}
-                          {option.quantity !== null &&
-                            option.quantity > 1 &&
-                            `${option.quantity} ${TIMES} `}
-                          <Link
-                            className={LINK}
-                            href={wargearCardHref(option.card)}
-                          >
-                            {option.card.name}
-                          </Link>
-                        </>
-                      )}
-                      {Boolean(sections.length) && (
-                        <>
-                          {option.grant_mode === "add"
-                            ? rules
-                              ? `${counted} from `
-                              : `${option.quantity === null ? `additional ${noun[1]}` : option.quantity === 1 ? `an additional ${noun[0]}` : `${option.quantity} additional ${noun[1]}`} from `
-                            : option.grant_mode === "replace"
-                              ? `${option.quantity === null ? noun[1] : option.quantity === 1 ? `one ${noun[0]}` : `${option.quantity} ${noun[1]}`} from `
-                              : option.grant_mode === "add_or_replace"
-                                ? "additional or alternative weapons from "
-                                : option.grant_mode === "take_any"
-                                  ? rules
-                                    ? `${option.quantity === null ? `any ${noun[1]}` : `up to ${counted}`} from `
-                                    : "any combination from "
-                                  : crew
-                                    ? `${scope?.endsWith("models") ? "crew" : "crews"} ${option.quantity === null ? noun[1] : option.quantity === 1 ? `one ${noun[0]}` : `${option.quantity} ${noun[1]}`} from `
-                                    : ""}
-                          <Sections
-                            sections={sections}
-                            categoryHref={categoryHref}
-                          />
-                        </>
-                      )}
-                      {option.grant_mode === "replace" &&
-                        !option.replaces &&
-                        Boolean(sections.length) &&
-                        ", in place of a weapon carried"}
-                      {!replacesOnly && option.replaces && (
-                        <>
-                          {", in place of "}
-                          <Link
-                            className={LINK}
-                            href={`/wargear/weapons#${generateAnchorId(option.replaces.name)}`}
-                          >
-                            {option.replaces.name}
-                          </Link>
-                        </>
-                      )}
-                      {!replacesOnly && option.replaces_armour && (
-                        <>
-                          {option.replaces ? ", " : ", in place of "}
-                          <Link
-                            className={LINK}
-                            href={`/wargear/armour#${generateAnchorId(option.replaces_armour.name)}`}
-                          >
-                            {option.replaces_armour.name}
-                          </Link>
-                        </>
-                      )}
-                      {structured && !replacesOnly && ". "}
-                      {note && !blockNote && (
-                        <span
-                          className="dynamic-content compact"
-                          dangerouslySetInnerHTML={{ __html: note }}
-                        />
-                      )}
-                      {cost && (
-                        <>
-                          {" "}
-                          <strong>{cost}</strong>
-                        </>
-                      )}
-                      {note && blockNote && (
-                        <div
-                          className="dynamic-content compact"
-                          dangerouslySetInnerHTML={{ __html: note }}
-                        />
-                      )}
-                      {option.restriction && (
-                        <span className="block">{option.restriction}</span>
-                      )}
+                      <OptionSentence
+                        option={option}
+                        {...optionNeighbours(ordered[row.group], option)}
+                        profiles={profiles}
+                        unitId={unit.id}
+                        cost={optionCosts?.get(option.id)}
+                        entryAnchor={entryAnchor}
+                        categoryHref={categoryHref}
+                      />
                     </LabelledRow>
                   );
                 })}

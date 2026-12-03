@@ -12,6 +12,7 @@ import {
   unitToAdd,
   withCount,
 } from "@/lib/list-editor";
+import { optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
 import { type UnitTaken, priceList } from "@/lib/pricing";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
@@ -297,6 +298,79 @@ function withSentinels(vehicles: number): UnitTaken {
   }
   return withCount(sentinel, field, vehicles);
 }
+
+const NAMES_SOURCE =
+  "code brief part 4b pass 1a, option rows read 3 December 2026";
+
+const optionRow = (id: number, rest: object = {}) => ({
+  id,
+  name: null,
+  weapon_id: null,
+  armour_id: null,
+  wargear_card_id: null,
+  to_unit_profile_id: null,
+  unit_option_categories: [],
+  ...rest,
+});
+
+const named = {
+  units: [
+    unitRow(
+      801,
+      "Veteran Sergeant",
+      profiles([[811, "Veteran Sergeant", 1, 1]]),
+    ),
+    unitRow(802, "Drillboss", profiles([[812, "Drillboss", 1, 1]])),
+  ],
+  weapons: [
+    { id: 821, name: "Tarantula" },
+    { id: 822, name: "Boltgun" },
+  ],
+  armour: [{ id: 831, name: "Mesh Armour" }],
+  wargearCards: [{ id: 841, name: "Jump Pack", points: null }],
+  unitOptions: [
+    optionRow(294, { name: "Twin Lascannon", weapon_id: 821 }),
+    optionRow(241, { name: "Battle Standard" }),
+    optionRow(5, { name: "Chimera" }),
+    optionRow(9, { weapon_id: 822 }),
+    optionRow(79, { armour_id: 831 }),
+    optionRow(39, { wargear_card_id: 841 }),
+    optionRow(22, { to_unit_profile_id: 811 }),
+    optionRow(466, { to_unit_profile_id: 812 }),
+    optionRow(75, {
+      unit_option_categories: [{ wargear_category_id: 851, position: 0 }],
+    }),
+  ],
+} as unknown as Catalogue;
+
+const NAMES: [id: string, option: number, what: string, want: string][] = [
+  ["LE-13", 294, "Tarantula, stored over its weapon", "Twin Lascannon"],
+  ["LE-14", 241, "Command HQ, stored", "Battle Standard"],
+  ["LE-15", 5, "Imperial Guard Squad, stored", "Chimera"],
+  ["LE-16", 9, "Weirdboy Warphead, weapon", "Boltgun"],
+  ["LE-17", 79, "Ogryn Squad, armour", "Mesh Armour"],
+  ["LE-18", 39, "Assault Squad, wargear card", "Jump Pack"],
+  ["LE-19", 22, "Tactical Squad, profile of another unit", "Veteran Sergeant"],
+  ["LE-20", 466, "Stormboyz Korps, profile of another unit", "Drillboss"],
+  ["LE-21", 75, "Rough Rider Squad, a section and no grant", ""],
+];
+
+const optionNameCases: ListEditorCase[] = NAMES.map(
+  ([id, optionId, what, want]) => ({
+    id,
+    label: `Option ${optionId} is named (${what})`,
+    source: NAMES_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const option = named.unitOptions.find((each) => each.id === optionId);
+      if (!option) {
+        return [`the fixture holds no option ${optionId}`];
+      }
+      expect(problems, "name", optionName(named, option), want);
+      return problems;
+    },
+  }),
+);
 
 export const listEditorCases: ListEditorCase[] = [
   {
@@ -685,4 +759,5 @@ export const listEditorCases: ListEditorCase[] = [
       return problems;
     },
   },
+  ...optionNameCases,
 ];

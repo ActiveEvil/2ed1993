@@ -178,10 +178,13 @@ const loadUnitOptions = (client: Client, unitIds: number[]) =>
   client
     .from("unit_options")
     .select(
-      "id, unit_id, unit_profile_id, to_unit_profile_id, weapon_id, replaces_weapon_id, armour_id, replaces_armour_id, wargear_card_id, vehicle_card_id, granted_unit_id, models_min, models_max, models_per, whole_unit, quantity, grant_mode, option_group, alternative, optional, position, per_half, affiliation_id, unit_option_categories(wargear_category_id, position), unit_option_replaced_weapons(weapon_id, position)",
+      "id, unit_id, name, note, restriction, unit_profile_id, to_unit_profile_id, weapon_id, replaces_weapon_id, armour_id, replaces_armour_id, wargear_card_id, vehicle_card_id, granted_unit_id, models_min, models_max, models_per, whole_unit, quantity, grant_mode, option_group, alternative, optional, position, per_half, affiliation_id, unit_option_categories(wargear_category_id, position), unit_option_replaced_weapons(weapon_id, position)",
     )
     .in("unit_id", unitIds)
     .order("position");
+
+const loadWeapons = (client: Client, weaponIds: number[]) =>
+  client.from("weapons").select("id, name").in("id", weaponIds).order("id");
 
 const loadWargearCards = (client: Client) =>
   client.from("wargear_cards").select("id, name, points").order("id");
@@ -280,12 +283,25 @@ export async function loadCatalogue(client: Client, listId: number) {
     unitOptions.error,
   );
 
-  const [wargearCards, vehicleCards] = await Promise.all([
+  const weaponIds = distinct(
+    (unitOptions.data ?? []).flatMap((option) => [
+      option.weapon_id,
+      option.replaces_weapon_id,
+    ]),
+  );
+
+  const [weapons, wargearCards, vehicleCards] = await Promise.all([
+    loadWeapons(client, weaponIds),
     loadWargearCards(client),
     loadVehicleCards(client),
   ]);
 
-  assertNoQueryErrors(CONTEXT, wargearCards.error, vehicleCards.error);
+  assertNoQueryErrors(
+    CONTEXT,
+    weapons.error,
+    wargearCards.error,
+    vehicleCards.error,
+  );
 
   return {
     list: list.data,
@@ -310,6 +326,7 @@ export async function loadCatalogue(client: Client, listId: number) {
     units: units.data ?? [],
     datafaxWeapons: datafaxWeapons.data ?? [],
     unitOptions: unitOptions.data ?? [],
+    weapons: weapons.data ?? [],
     wargearCards: wargearCards.data ?? [],
     vehicleCards: vehicleCards.data ?? [],
     armour: armour.data ?? [],
