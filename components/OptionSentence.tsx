@@ -9,6 +9,7 @@ export const TIMES = "×";
 const OR = "\u2014or\u2014 ";
 export const LINK = "underline underline-offset-4";
 const BLOCK_HTML = /<(p|section|ul)(\s|>)/i;
+const ANCHOR_TAG = /<\/?a(\s[^>]*)?>/gi;
 
 export const isBlockHtml = (html: string | null): boolean =>
   Boolean(html && BLOCK_HTML.test(html));
@@ -160,6 +161,25 @@ const scopeOf = (
             : `${option.models_min}${DASH}${option.models_max} models`;
 };
 
+const leadProfileOf = (scope: string | null, option: EquipmentOption) =>
+  scope === "The whole unit" ? null : option.profile;
+
+export const hasLead = (
+  profiles: SentenceProfile[],
+  option: EquipmentOption,
+): boolean => {
+  const scope = scopeOf(profiles, option);
+  return Boolean(leadProfileOf(scope, option) || scope);
+};
+
+export const sharesLead = (
+  profiles: SentenceProfile[],
+  a: EquipmentOption,
+  b: EquipmentOption,
+): boolean =>
+  a.profile?.name === b.profile?.name &&
+  scopeOf(profiles, a) === scopeOf(profiles, b);
+
 export const OptionSentence: React.FC<{
   option: EquipmentOption;
   previous: EquipmentOption | null;
@@ -170,6 +190,7 @@ export const OptionSentence: React.FC<{
   entryAnchor?: (unitName: string) => string;
   categoryHref?: (category: string) => string | null;
   links?: boolean;
+  part?: "lead" | "rest";
 }> = ({
   option,
   previous,
@@ -180,6 +201,7 @@ export const OptionSentence: React.FC<{
   entryAnchor = generateAnchorId,
   categoryHref,
   links = true,
+  part,
 }): React.JSX.Element => {
   const continuation =
     option.alternative !== 0 && previous?.alternative === option.alternative;
@@ -216,10 +238,11 @@ export const OptionSentence: React.FC<{
       : option.quantity === 1
         ? `one ${noun[0]}`
         : `${number(option.quantity)} different ${noun[1]}`;
-  const note = option.note ? markExtensions(option.note) : null;
+  const marked = option.note ? markExtensions(option.note) : null;
+  const note = marked && !links ? marked.replace(ANCHOR_TAG, "") : marked;
   const blockNote = isBlockHtml(note);
-  const leadProfile = scope === "The whole unit" ? null : option.profile;
-  const leadIn = lead && Boolean(leadProfile || scope);
+  const leadProfile = leadProfileOf(scope, option);
+  const leadIn = part !== "rest" && lead && Boolean(leadProfile || scope);
   const structured =
     leadIn || granted || Boolean(option.replaces || option.replaces_armour);
   const bare =
@@ -239,11 +262,26 @@ export const OptionSentence: React.FC<{
       name
     );
 
+  if (part === "lead") {
+    return (
+      <>
+        <strong>
+          {leadProfile?.name}
+          {leadProfile && scope && ", "}
+          {scope}
+        </strong>
+        {` ${DASH} one of`}
+      </>
+    );
+  }
+
   return (
     <>
-      {continuation && <span className="font-subtitle">{OR}</span>}
-      {lead && leadProfile && <strong>{leadProfile.name}</strong>}
-      {lead && scope && (
+      {continuation && part !== "rest" && (
+        <span className="font-subtitle">{OR}</span>
+      )}
+      {leadIn && leadProfile && <strong>{leadProfile.name}</strong>}
+      {leadIn && scope && (
         <strong>
           {leadProfile && ", "}
           {scope}

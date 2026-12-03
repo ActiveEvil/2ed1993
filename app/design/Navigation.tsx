@@ -2,7 +2,7 @@
 
 import { Entry, Group, LABEL } from "./Shared";
 import { FactionCard } from "@/components/Cards";
-import { CHIP_CLASS, Chip } from "@/components/Chip";
+import { CHIP_CLASS, Chip, ChipButton } from "@/components/Chip";
 import { JumpBar } from "@/components/JumpBar";
 import { Logo } from "@/components/Logos";
 import { RowFilter } from "@/components/RowFilter";
@@ -135,6 +135,23 @@ export const Navigation: React.FC = (): React.JSX.Element => (
         <Chip href="#Grenade_Launcher">Grenade Launcher</Chip>
         <Chip href="#Blast_2_Rule">Blast 2&quot;</Chip>
         <span className={CHIP_CLASS}>Bare CHIP_CLASS, no anchor</span>
+      </div>
+    </Entry>
+
+    <Entry
+      title="ChipButton"
+      source="components/Chip.tsx &middot; CHIP_BUTTON_CLASS"
+      note="A button in the Chip's box for one action on a line. The glyph is aria-hidden and the button carries the spoken label. A transparent ::after takes the tap target to 44px both ways; disabled, it drops to 60% opacity."
+    >
+      <div className="flex flex-wrap gap-x-8 gap-y-4 py-3">
+        <ChipButton glyph="+" label="Add Power Sword" onClick={() => {}} />
+        <ChipButton glyph="×" label="Remove Lascannon" onClick={() => {}} />
+        <ChipButton
+          glyph="+"
+          label="Add Power Sword"
+          disabled
+          onClick={() => {}}
+        />
       </div>
     </Entry>
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChipButton } from "@/components/Chip";
 import {
   FIELD_CLASS,
   FIELD_LABEL_CLASS,
@@ -10,6 +11,7 @@ import {
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
+import { OptionSentence, TIMES } from "@/components/OptionSentence";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
 import type { Catalogue } from "@/lib/catalogue";
@@ -26,16 +28,28 @@ import {
   type GoneChoice,
   type OfferedLine,
   bandGroups,
+  choiceName,
   countFields,
+  inPanelOrder,
   isGoneChoice,
+  listChoicesToMake,
+  masteryLine,
   modelsLine,
+  optionFields,
+  optionMost,
+  optionPanel,
   orderForSaving,
   priceLabel,
-  profileName,
+  reconcileOptions,
+  removeOption,
   summaryLine,
+  takeOption,
+  takenLines,
+  toMakeLine,
   unitName,
   unitToAdd,
   withCount,
+  withOptionCount,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
 import { type UnitPrice, type UnitTaken, priceList } from "@/lib/pricing";
@@ -57,6 +71,7 @@ const HEAD_CLASS = "flex flex-wrap items-baseline gap-x-3 text-lg";
 const LEADER_CLASS =
   "grow shrink-0 basis-8 border-b-2 border-dotted border-leader-ink";
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
+const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 text-lg";
 const GONE_NOTE = "No longer in the army list.";
 
 const whyOff = (line: OfferedLine) =>
@@ -64,7 +79,7 @@ const whyOff = (line: OfferedLine) =>
 
 const CountInput: React.FC<{
   id: string;
-  field: CountField;
+  field: Pick<CountField, "label" | "min" | "max" | "value">;
   onCount: (value: number) => void;
 }> = ({ id, field, onCount }): React.JSX.Element => {
   const [draft, setDraft] = useState<string | null>(null);
@@ -118,12 +133,7 @@ const PickerLine: React.FC<{
   onAdd,
 }): React.JSX.Element => (
   <li className="flex flex-col gap-1">
-    <div
-      className={clsx(
-        "flex items-baseline gap-x-3 min-h-11 text-lg",
-        indented && "pl-6",
-      )}
-    >
+    <div className={clsx(LINE_CLASS, indented && "pl-6")}>
       <span
         className={clsx(
           "min-w-0 font-subtitle leading-tight",
@@ -148,19 +158,245 @@ const PickerLine: React.FC<{
         </>
       )}
       {onAdd && (
-        <button
-          type="button"
+        <ChipButton
+          glyph="+"
+          label={`Add ${name}`}
           disabled={disabled}
           onClick={onAdd}
-          className={clsx(TEXT_BUTTON_CLASS, "shrink-0")}
-        >
-          Add
-        </button>
+        />
       )}
     </div>
     {why && <p className="text-lg">{why}</p>}
   </li>
 );
+
+type Change = (key: string, next: (unit: UnitTaken) => UnitTaken) => void;
+
+const UnitBlock: React.FC<{
+  unit: UnitTaken;
+  catalogues: ReadonlyMap<number, Catalogue>;
+  price: UnitPrice | undefined;
+  saved: number | undefined;
+  updated: boolean;
+  goneChoices: GoneChoice[];
+  onCount: (unit: UnitTaken, field: CountField, value: number) => void;
+  onChange: Change;
+  onRemoveUnit: (key: string) => void;
+  onRemoveGone: (row: GoneRow) => void;
+}> = ({
+  unit,
+  catalogues,
+  price,
+  saved,
+  updated,
+  goneChoices,
+  onCount,
+  onChange,
+  onRemoveUnit,
+  onRemoveGone,
+}): React.JSX.Element => {
+  const [open, setOpen] = useState(false);
+  const moved = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const optionsRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    (open ? headingRef.current : optionsRef.current)?.focus();
+  }, [open]);
+
+  const toggle = (next: boolean) => {
+    moved.current = true;
+    setOpen(next);
+  };
+
+  const name = unitName(catalogues, unit);
+  const fields = countFields(catalogues, unit);
+  const optionCounts = optionFields(catalogues, unit);
+  const models = modelsLine(catalogues, unit);
+  const toMake = toMakeLine(catalogues, unit);
+  const mastery = masteryLine(catalogues, unit);
+  const panel = optionPanel(catalogues, unit);
+
+  return (
+    <>
+      <div className={HEAD_CLASS}>
+        <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
+          {name}
+        </h3>
+        <span className={LEADER_CLASS} aria-hidden="true" />
+        {saved !== undefined && (
+          <span className={FIGURE_CLASS}>was {formatPoints(saved)}</span>
+        )}
+        <span className={FIGURE_CLASS}>{priceLabel(price)}</span>
+        <button
+          type="button"
+          aria-label={`Remove ${name}`}
+          onClick={() => onRemoveUnit(unit.key)}
+          className={TEXT_BUTTON_CLASS}
+        >
+          Remove
+        </button>
+      </div>
+      {models && <p className="text-lg">{models}</p>}
+      {updated && <p className="text-lg">Updated since the list was saved.</p>}
+      {takenLines(catalogues, unit, price).map((line) => (
+        <div key={line.optionId} className={LINE_CLASS}>
+          <span className="min-w-0">{line.label}</span>
+          <span className={LEADER_CLASS} aria-hidden="true" />
+          <span className={FIGURE_CLASS}>{line.price}</span>
+          <ChipButton
+            glyph={TIMES}
+            label={`Remove ${line.name}`}
+            onClick={() =>
+              onChange(unit.key, (held) => removeOption(held, line.optionId))
+            }
+          />
+        </div>
+      ))}
+      {toMake && <p className="text-lg">{toMake}</p>}
+      {goneChoices.map((row) => (
+        <div key={row.choiceId} className="flex flex-col gap-1">
+          <div className={HEAD_CLASS}>
+            <span className="min-w-0">{row.snapshot.name}</span>
+            <span className={LEADER_CLASS} aria-hidden="true" />
+            <span className={FIGURE_CLASS}>
+              {formatPoints(row.snapshot.price)}
+            </span>
+            <ChipButton
+              glyph={TIMES}
+              label={`Remove ${row.snapshot.name}`}
+              onClick={() => onRemoveGone(row)}
+            />
+          </div>
+          <p className="text-lg">{GONE_NOTE}</p>
+        </div>
+      ))}
+      {mastery && <p className="text-lg">{mastery}</p>}
+      {(fields.length > 0 || optionCounts.length > 0) && (
+        <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2">
+          {fields.map((field) => (
+            <CountInput
+              key={field.profileId ?? field.kind}
+              id={`${unit.key}-${field.profileId ?? field.kind}`}
+              field={field}
+              onCount={(value) => onCount(unit, field, value)}
+            />
+          ))}
+          {optionCounts.map((field) => (
+            <CountInput
+              key={`option-${field.optionId}`}
+              id={`${unit.key}-option-${field.optionId}`}
+              field={field}
+              onCount={(value) =>
+                onChange(unit.key, (held) =>
+                  withOptionCount(catalogues, held, field.optionId, value),
+                )
+              }
+            />
+          ))}
+        </div>
+      )}
+      {panel &&
+        (open ? (
+          <div className="flex flex-col gap-2 mt-2">
+            <div className="flex justify-between items-center gap-4">
+              <h4
+                ref={headingRef}
+                tabIndex={-1}
+                className={clsx(FIELD_LABEL_CLASS, "focus:outline-none")}
+              >
+                Options for {name}
+              </h4>
+              <button
+                type="button"
+                onClick={() => toggle(false)}
+                className={TEXT_BUTTON_CLASS}
+              >
+                Close
+              </button>
+            </div>
+            {panel.groups.map((group) => (
+              <div key={group.key} className="flex flex-col gap-1">
+                <p className={FIELD_LABEL_CLASS}>{group.label}</p>
+                <ul className="flex flex-col gap-1">
+                  {group.options.flatMap((offered) => {
+                    const taken = unit.options.some(
+                      (each) => each.unitOptionId === offered.id,
+                    );
+                    const sentence = {
+                      option: offered.option,
+                      previous: offered.previous,
+                      members: offered.members,
+                      profiles: panel.profiles,
+                      unitId: panel.unitId,
+                      links: false,
+                    };
+                    return [
+                      ...(offered.choice === "first"
+                        ? [
+                            <li key={`lead-${offered.id}`} className="text-lg">
+                              <OptionSentence {...sentence} part="lead" />
+                            </li>,
+                          ]
+                        : []),
+                      <li
+                        key={offered.id}
+                        className={clsx(LINE_CLASS, offered.choice && "pl-6")}
+                      >
+                        <div className="min-w-0">
+                          <OptionSentence
+                            {...sentence}
+                            part={offered.choice ? "rest" : undefined}
+                          />
+                        </div>
+                        {offered.cost === null ? (
+                          <span className="grow" />
+                        ) : (
+                          <>
+                            <span className={LEADER_CLASS} aria-hidden="true" />
+                            <span className={FIGURE_CLASS}>{offered.cost}</span>
+                          </>
+                        )}
+                        {offered.action && (
+                          <ChipButton
+                            glyph={taken ? TIMES : "+"}
+                            label={`${taken ? "Remove" : "Add"} ${offered.name}`}
+                            disabled={
+                              !taken &&
+                              optionMost(catalogues, unit, offered.id) < 1
+                            }
+                            onClick={() =>
+                              onChange(unit.key, (held) =>
+                                taken
+                                  ? removeOption(held, offered.id)
+                                  : takeOption(catalogues, held, offered.id),
+                              )
+                            }
+                          />
+                        )}
+                      </li>,
+                    ];
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <button
+            ref={optionsRef}
+            type="button"
+            aria-label={`Options for ${name}`}
+            onClick={() => toggle(true)}
+            className={clsx(TEXT_BUTTON_CLASS, "self-start")}
+          >
+            Options
+          </button>
+        ))}
+    </>
+  );
+};
 
 const Band: React.FC<{
   group: BandGroup;
@@ -171,6 +407,7 @@ const Band: React.FC<{
   goneChoices: GoneChoice[];
   onAdd: (entryId: number, grade?: number) => void;
   onCount: (unit: UnitTaken, field: CountField, value: number) => void;
+  onChange: Change;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
@@ -182,6 +419,7 @@ const Band: React.FC<{
   goneChoices,
   onAdd,
   onCount,
+  onChange,
   onRemoveUnit,
   onRemoveGone,
 }): React.JSX.Element => {
@@ -202,71 +440,21 @@ const Band: React.FC<{
   };
 
   const blocks = [
-    ...group.units.map((unit) => {
-      const fields = countFields(catalogues, unit);
-      const models = modelsLine(catalogues, unit);
-      const saved = was.get(unit.key);
-      return (
-        <>
-          <div className={HEAD_CLASS}>
-            <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
-              {unitName(catalogues, unit)}
-            </h3>
-            <span className={LEADER_CLASS} aria-hidden="true" />
-            {saved !== undefined && (
-              <span className={FIGURE_CLASS}>was {formatPoints(saved)}</span>
-            )}
-            <span className={FIGURE_CLASS}>
-              {priceLabel(prices.get(unit.key))}
-            </span>
-            <button
-              type="button"
-              onClick={() => onRemoveUnit(unit.key)}
-              className={TEXT_BUTTON_CLASS}
-            >
-              Remove
-            </button>
-          </div>
-          {models && <p className="text-lg">{models}</p>}
-          {updated.has(unit.key) && (
-            <p className="text-lg">Updated since the list was saved.</p>
-          )}
-          {goneChoices
-            .filter((row) => row.unitId === unit.key)
-            .map((row) => (
-              <div key={row.choiceId} className="flex flex-col gap-1">
-                <div className={HEAD_CLASS}>
-                  <span className="min-w-0">{row.snapshot.name}</span>
-                  <span className={LEADER_CLASS} aria-hidden="true" />
-                  <span className={FIGURE_CLASS}>
-                    {formatPoints(row.snapshot.price)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveGone(row)}
-                    className={TEXT_BUTTON_CLASS}
-                  >
-                    Remove
-                  </button>
-                </div>
-                <p className="text-lg">{GONE_NOTE}</p>
-              </div>
-            ))}
-          {fields.length > 0 && (
-            <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2">
-              {fields.map((field) => (
-                <CountInput
-                  key={field.profileId ?? field.kind}
-                  id={`${unit.key}-${field.profileId ?? field.kind}`}
-                  field={field}
-                  onCount={(value) => onCount(unit, field, value)}
-                />
-              ))}
-            </div>
-          )}
-        </>
-      );
-    }),
+    ...group.units.map((unit) => (
+      <UnitBlock
+        key={unit.key}
+        unit={unit}
+        catalogues={catalogues}
+        price={prices.get(unit.key)}
+        saved={was.get(unit.key)}
+        updated={updated.has(unit.key)}
+        goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
+        onCount={onCount}
+        onChange={onChange}
+        onRemoveUnit={onRemoveUnit}
+        onRemoveGone={onRemoveGone}
+      />
+    )),
     ...group.gone.map((row) => (
       <>
         <div className={HEAD_CLASS}>
@@ -403,7 +591,9 @@ export const ListEditor: React.FC<{
   const [catalogues] = useState<ReadonlyMap<number, Catalogue>>(
     () => new Map(props.catalogues),
   );
-  const [units, setUnits] = useState<UnitTaken[]>(props.units);
+  const [units, setUnits] = useState<UnitTaken[]>(() =>
+    props.units.map((unit) => inPanelOrder(catalogues, unit)),
+  );
   const [gone, setGone] = useState<GoneRow[]>(props.gone);
   const [updated, setUpdated] = useState<ReadonlySet<string>>(
     () => new Set(props.updated),
@@ -491,9 +681,16 @@ export const ListEditor: React.FC<{
   };
 
   const count = (unit: UnitTaken, field: CountField, value: number) => {
-    const next = withCount(unit, field, value);
+    const next = reconcileOptions(catalogues, withCount(unit, field, value));
     setUnits((held) =>
       held.map((candidate) => (candidate.key === unit.key ? next : candidate)),
+    );
+    changed();
+  };
+
+  const change: Change = (key, next) => {
+    setUnits((held) =>
+      held.map((unit) => (unit.key === key ? next(unit) : unit)),
     );
     changed();
   };
@@ -527,8 +724,7 @@ export const ListEditor: React.FC<{
       gone,
       prices,
       catalogues,
-      (ref) =>
-        ref.table === "unit_profiles" ? profileName(catalogues, ref.id) : "",
+      (ref) => choiceName(catalogues, ref),
     );
     let savedAt: string;
     try {
@@ -554,7 +750,7 @@ export const ListEditor: React.FC<{
   };
 
   const discard = () => {
-    setUnits(props.units);
+    setUnits(props.units.map((unit) => inPanelOrder(catalogues, unit)));
     setGone(props.gone);
     setUnsaved(false);
     setNote(null);
@@ -571,7 +767,14 @@ export const ListEditor: React.FC<{
           <p className={EYEBROW_CLASS}>
             {catalogues.get(list.armyListId)?.list.name}
           </p>
-          <p className="text-lg">{summaryLine(list, prices, gone)}</p>
+          <p className="text-lg">
+            {summaryLine(
+              list,
+              prices,
+              gone,
+              listChoicesToMake(catalogues, units),
+            )}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {unsaved && (
@@ -618,6 +821,7 @@ export const ListEditor: React.FC<{
           goneChoices={goneChoices}
           onAdd={add}
           onCount={count}
+          onChange={change}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}
         />

@@ -37,7 +37,12 @@ import { publishedLabel } from "@/lib/dates";
 import { loadList } from "@/lib/list-page";
 import { splitExtensions } from "@/lib/magazine";
 import { armyListShortName, pageTitle, toPlainText } from "@/lib/metadata";
-import { formatAllowance, formatPoints } from "@/lib/points";
+import {
+  formatAllowance,
+  formatCost,
+  formatOptionCost,
+  formatPoints,
+} from "@/lib/points";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -83,38 +88,6 @@ type Entry = {
   optionCosts: ReadonlyMap<number, string>;
   search: string;
 };
-
-const formatCost = (points: number, basis: string | null): string => {
-  if (points === 0) {
-    return "Free";
-  }
-
-  switch (basis) {
-    case "Per model upgrade":
-      return `+${formatPoints(points)} per model`;
-    case "Per model":
-      return `${formatPoints(points)} per model`;
-    case "Per base":
-      return `${formatPoints(points)} per base`;
-    case "Per Mastery Level":
-      return `+${formatPoints(points)} per Mastery Level`;
-    case "Per weapon upgrade":
-      return `+${formatPoints(points)} per weapon`;
-    case "Per location":
-      return `${formatPoints(points)} per location`;
-    case "Per cent of vehicle":
-      return `+${points}% of the vehicle's points`;
-    default:
-      return formatPoints(points);
-  }
-};
-
-const formatOptionCost = (option: RawOption): string | null =>
-  option.points_percent !== null
-    ? `+${option.points_percent}% of the unit's points`
-    : option.points === null
-      ? null
-      : formatCost(option.points, option.points_bases?.name ?? null);
 
 const MOUNT_SCOPES: Readonly<Record<string, string>> = {
   characters: "Mount for any character.",

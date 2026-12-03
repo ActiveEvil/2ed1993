@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
 
 export const BUTTON_CLASS =
-  "min-h-11 px-4 py-1 rounded-none border-4 border-black font-subtitle focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
+  "min-h-11 px-4 py-1 rounded-none border-4 border-black font-subtitle disabled:opacity-60";
 export const PRIMARY_BUTTON_CLASS = clsx(
   BUTTON_CLASS,
   "bg-black text-2ed-white",
@@ -11,7 +11,7 @@ export const SECONDARY_BUTTON_CLASS = clsx(
   "bg-2ed-white text-black",
 );
 export const TEXT_BUTTON_CLASS =
-  "min-h-11 underline underline-offset-4 focus:outline-4 focus:outline-2ed-light-yellow disabled:opacity-60";
+  "min-h-11 underline underline-offset-4 disabled:opacity-60";
 export const FIELD_CLASS =
   "w-full max-w-md min-h-11 px-2 py-1 bg-background text-foreground text-lg border-4 border-frame focus:outline-4 focus:outline-2ed-light-yellow";
 export const FIELD_LABEL_CLASS =

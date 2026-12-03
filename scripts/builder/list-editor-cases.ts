@@ -1,21 +1,36 @@
+import { OptionSentence } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
 import {
   type BandGroup,
   bandGroups,
+  choiceName,
   countFields,
+  inPanelOrder,
+  listChoicesToMake,
   listTotal,
+  masteryLine,
   modelsLine,
   offeredLines,
+  optionFields,
+  optionMost,
+  optionPanel,
   orderForSaving,
   priceLabel,
+  reconcileOptions,
   summaryLine,
+  takeOption,
+  takenLines,
+  toMakeLine,
   unitToAdd,
   withCount,
+  withOptionCount,
 } from "@/lib/list-editor";
-import { optionName } from "@/lib/option-words";
+import { equipmentOption, optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
 import { type UnitTaken, priceList } from "@/lib/pricing";
-import type { GoneRow, SavedList } from "@/lib/saved-list";
+import { type GoneRow, type SavedList, toSaveDocument } from "@/lib/saved-list";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 export type ListEditorCase = {
   id: string;
@@ -371,6 +386,796 @@ const optionNameCases: ListEditorCase[] = NAMES.map(
     },
   }),
 );
+
+const OFFER_SOURCE =
+  "code brief part 4b pass 1b, rows read 3 December 2026; columns the brief does not give are filled by hand";
+
+const PER_ENTRY = 1;
+const PER_MODEL = 2;
+const PER_MODEL_UPGRADE = 5;
+const PER_MASTERY_LEVEL = 6;
+
+const BASES = [
+  { id: PER_ENTRY, name: "Per entry" },
+  { id: PER_MODEL, name: "Per model" },
+  { id: PER_MODEL_UPGRADE, name: "Per model upgrade" },
+  { id: PER_MASTERY_LEVEL, name: "Per Mastery Level" },
+];
+
+const offeredOption = (id: number, unit_id: number, rest: object = {}) => ({
+  id,
+  unit_id,
+  name: null,
+  note: null,
+  restriction: null,
+  unit_profile_id: null,
+  to_unit_profile_id: null,
+  weapon_id: null,
+  replaces_weapon_id: null,
+  armour_id: null,
+  replaces_armour_id: null,
+  wargear_card_id: null,
+  vehicle_card_id: null,
+  granted_unit_id: null,
+  models_min: null,
+  models_max: null,
+  models_per: null,
+  whole_unit: false,
+  quantity: null,
+  grant_mode: null,
+  option_group: "wargear",
+  alternative: 0,
+  optional: true,
+  position: id,
+  per_half: false,
+  affiliation_id: null,
+  unit_option_categories: [],
+  unit_option_replaced_weapons: [],
+  ...rest,
+});
+
+const optionPrice = (
+  id: number,
+  entryId: number,
+  optionId: number,
+  points: number | null,
+  points_basis_id: number | null,
+  points_percent: number | null = null,
+) => ({
+  id,
+  army_list_entry_id: entryId,
+  unit_profile_id: null,
+  unit_option_id: optionId,
+  points,
+  points_percent,
+  points_basis_id,
+});
+
+const offerCatalogue = (listId: number, bandId: number, rest: object) =>
+  ({
+    list: { id: listId },
+    bands: [{ id: bandId, category: "Band", position: 1 }],
+    entryOptions: [],
+    unitOptions: [],
+    weapons: [],
+    armour: [],
+    sections: [],
+    items: [],
+    datafaxWeapons: [],
+    wargearCards: [],
+    vehicleCards: [],
+    requirements: [],
+    pointsBases: BASES,
+    ...rest,
+  }) as unknown as Catalogue;
+
+const offerCatalogues = new Map([
+  [
+    7,
+    offerCatalogue(7, 70, {
+      entries: [entry(41, 70, 1, PER_ENTRY, 113, { mastery_level_max: 4 })],
+      units: [unitRow(41, "Ancestor Lord", profiles([[59, "Lord", 1, 1]]))],
+      unitOptions: [
+        offeredOption(102, 41, {
+          name: "Mastery Level",
+          option_group: "special",
+        }),
+      ],
+      entryOptions: [optionPrice(19, 41, 102, 25, PER_MASTERY_LEVEL)],
+    }),
+  ],
+  [
+    3,
+    offerCatalogue(3, 30, {
+      entries: [entry(63, 30, 1, PER_ENTRY, 350)],
+      units: [
+        unitRow(
+          63,
+          "Grey Knights Terminator Squad",
+          profiles([[88, "Grey Knight", 5, 5]]),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(116, 63, {
+          name: "Teleport",
+          option_group: "special",
+          whole_unit: true,
+        }),
+      ],
+      entryOptions: [optionPrice(32, 63, 116, null, null, 50)],
+    }),
+  ],
+  [
+    12,
+    offerCatalogue(12, 120, {
+      entries: [
+        entry(231, 120, 1, PER_MODEL, 9),
+        entry(233, 120, 2, PER_ENTRY, 20, { squadron_max: 3 }),
+      ],
+      units: [
+        unitRow(231, "Servitor Bodyguard", profiles([[244, "Servitor", 1, 5]])),
+        unitRow(233, "Tarantula", profiles([[246, "Tarantula", 1, 1]])),
+      ],
+      weapons: [
+        { id: 1290, name: "Hand Flamer" },
+        { id: 1291, name: "Laspistol" },
+        { id: 1292, name: "Plasma Pistol" },
+        { id: 1294, name: "Tarantula" },
+      ],
+      unitOptions: [
+        offeredOption(290, 231, { weapon_id: 1290, alternative: 1 }),
+        offeredOption(291, 231, { weapon_id: 1291, alternative: 1 }),
+        offeredOption(292, 231, { weapon_id: 1292, alternative: 1 }),
+        ...(
+          [
+            [294, "Twin Lascannon"],
+            [295, "Multimelta"],
+            [296, "Twin Missile Launchers (Super Krak)"],
+            [297, "Twin Autocannon"],
+            [298, "Twin Heavy Bolters"],
+          ] as const
+        ).map(([id, name]) =>
+          offeredOption(id, 233, {
+            name,
+            weapon_id: 1294,
+            alternative: 1,
+            optional: false,
+          }),
+        ),
+      ],
+      entryOptions: [
+        optionPrice(103, 231, 290, 7, PER_MODEL),
+        optionPrice(104, 231, 291, 1, PER_MODEL),
+        optionPrice(105, 231, 292, 5, PER_MODEL),
+        optionPrice(106, 233, 294, 55, PER_ENTRY),
+        optionPrice(107, 233, 295, 65, PER_ENTRY),
+        optionPrice(108, 233, 296, 55, PER_ENTRY),
+        optionPrice(109, 233, 297, 35, PER_ENTRY),
+        optionPrice(110, 233, 298, 30, PER_ENTRY),
+      ],
+    }),
+  ],
+  [
+    13,
+    offerCatalogue(13, 130, {
+      entries: [entry(289, 130, 1, PER_MODEL, 67)],
+      units: [
+        unitRow(
+          289,
+          "Dark Reaper Squad",
+          profiles([[271, "Dark Reaper", 3, 7]]),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(346, 289, {
+          name: "Melta missiles",
+          alternative: 1,
+          whole_unit: true,
+        }),
+        offeredOption(347, 289, {
+          name: "Anti-Plant missiles",
+          alternative: 1,
+          whole_unit: true,
+        }),
+        offeredOption(348, 289, {
+          name: "Plasma missiles",
+          alternative: 1,
+          whole_unit: true,
+        }),
+      ],
+      entryOptions: [
+        optionPrice(155, 289, 346, 5, PER_MODEL_UPGRADE),
+        optionPrice(156, 289, 347, 5, PER_MODEL_UPGRADE),
+        optionPrice(157, 289, 348, 5, PER_MODEL_UPGRADE),
+      ],
+    }),
+  ],
+  [
+    98,
+    offerCatalogue(98, 980, {
+      entries: [entry(911, 980, 1, PER_MODEL, 10)],
+      units: [unitRow(911, "Counted", profiles([[9111, "Trooper", 5, 10]]))],
+      weapons: [
+        { id: 9811, name: "Flamer" },
+        { id: 9812, name: "Frag Grenade" },
+        { id: 9813, name: "Laspistol" },
+      ],
+      unitOptions: [
+        offeredOption(9112, 911, { weapon_id: 9811 }),
+        offeredOption(9114, 911, { weapon_id: 9812, whole_unit: true }),
+        offeredOption(9115, 911, {
+          weapon_id: 9813,
+          whole_unit: true,
+          quantity: 2,
+        }),
+      ],
+      entryOptions: [
+        optionPrice(9113, 911, 9112, 3, PER_MODEL),
+        optionPrice(9116, 911, 9114, 2, PER_MODEL_UPGRADE),
+        optionPrice(9117, 911, 9115, 0, PER_ENTRY),
+      ],
+    }),
+  ],
+  [
+    1,
+    offerCatalogue(1, 10, {
+      entries: [entry(193, 10, 1, PER_ENTRY, 100)],
+      units: [
+        unitRow(
+          193,
+          "Command HQ",
+          profiles([
+            [196, "Colonel", 1, 1],
+            [198, "Guardsman", 4, 4],
+          ]),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(241, 193, {
+          name: "Battle Standard",
+          option_group: "special",
+          note: 'One Guardsman may carry the army\'s <a href="/wargear/cards#Battle_Standard">Battle Standard</a>.',
+        }),
+      ],
+    }),
+  ],
+]);
+
+function offerUnit(listId: number, entryId: number, key: string): UnitTaken {
+  const unit = unitToAdd(
+    offerCatalogues,
+    listOf({ armyListId: listId }),
+    entryId,
+    undefined,
+    key,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+function counting(unit: UnitTaken, label: string, value: number): UnitTaken {
+  const field = countFields(offerCatalogues, unit).find(
+    (candidate) => candidate.label === label,
+  );
+  if (!field) {
+    throw new Error(`no ${label} field`);
+  }
+  return reconcileOptions(offerCatalogues, withCount(unit, field, value));
+}
+
+const taking = (unit: UnitTaken, optionId: number, count?: number) => {
+  const taken = takeOption(offerCatalogues, unit, optionId);
+  return count === undefined
+    ? taken
+    : withOptionCount(offerCatalogues, taken, optionId, count);
+};
+
+const offerPrice = (unit: UnitTaken) =>
+  priceList(offerCatalogues, [unit]).units[0];
+
+const linesOf = (unit: UnitTaken) =>
+  takenLines(offerCatalogues, unit, offerPrice(unit)).map((line) => [
+    line.label,
+    line.price,
+  ]);
+
+const fieldsOf = (unit: UnitTaken) =>
+  optionFields(offerCatalogues, unit).map((field) => [
+    field.label,
+    field.min,
+    field.max,
+    field.value,
+  ]);
+
+const heldOptions = (unit: UnitTaken) =>
+  unit.options.map((taken) => [
+    taken.unitOptionId,
+    taken.models ?? taken.vehicles ?? taken.levels ?? null,
+  ]);
+
+const servitors = () =>
+  counting(offerUnit(12, 231, "servitors"), "Servitor", 5);
+
+const optionCases: ListEditorCase[] = [
+  {
+    id: "LE-22",
+    label: "Mastery Levels on the Ancestor Lord",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = offerUnit(7, 41, "lord");
+      const panel = optionPanel(offerCatalogues, lord);
+      expect(
+        problems,
+        "panel",
+        panel?.groups.map((group) => [
+          group.label,
+          group.options.map((option) => [
+            option.name,
+            option.cost,
+            option.action,
+          ]),
+        ]),
+        [["Special", [["Mastery Level", "+25pts per Mastery Level", false]]]],
+      );
+      expect(
+        problems,
+        "sentence",
+        masteryLine(offerCatalogues, lord),
+        "25pts per Mastery Level.",
+      );
+      expect(problems, "0: total", offerPrice(lord).total, 113);
+      expect(problems, "0: lines", linesOf(lord), []);
+      expect(problems, "0: field", fieldsOf(lord), [
+        ["Mastery Levels", 0, 4, 0],
+      ]);
+      const two = withOptionCount(offerCatalogues, lord, 102, 2);
+      expect(problems, "2: held", two.options, [
+        { unitOptionId: 102, levels: 2 },
+      ]);
+      expect(problems, "2: total", offerPrice(two).total, 163);
+      expect(problems, "2: lines", linesOf(two), [
+        ["Mastery Level ×2", "50pts"],
+      ]);
+      expect(problems, "2: field", fieldsOf(two), [
+        ["Mastery Levels", 0, 4, 2],
+      ]);
+      const five = withOptionCount(offerCatalogues, two, 102, 5);
+      expect(problems, "5: held", heldOptions(five), [[102, 4]]);
+      expect(problems, "5: total", offerPrice(five).total, 213);
+      expect(
+        problems,
+        "back to 0",
+        withOptionCount(offerCatalogues, five, 102, 0).options,
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-23",
+    label: "Teleport's surcharge on the Grey Knights Terminator Squad",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = taking(offerUnit(3, 63, "knights"), 116);
+      const prices = priceList(offerCatalogues, [squad]);
+      expect(problems, "held", squad.options, [{ unitOptionId: 116 }]);
+      expect(problems, "lines", linesOf(squad), [["Teleport", "175pts"]]);
+      expect(problems, "fields", fieldsOf(squad), []);
+      expect(problems, "total", prices.total, 525);
+      const document = toSaveDocument(
+        listOf({ armyListId: 3 }),
+        [squad],
+        [],
+        prices,
+        offerCatalogues,
+        (ref) => choiceName(offerCatalogues, ref),
+      );
+      expect(
+        problems,
+        "snapshot",
+        document.choices.find((choice) => choice.kind === "unit_option")
+          ?.snapshot,
+        { name: "Teleport", price: 175 },
+      );
+      expect(
+        problems,
+        "panel price",
+        optionPanel(offerCatalogues, squad)?.groups[0]?.options[0]?.cost,
+        "+50% of the unit's points",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-24",
+    label: "the Servitor Bodyguard's pistols, model by model",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const five = servitors();
+      expect(problems, "five", offerPrice(five).total, 45);
+      expect(
+        problems,
+        "panel",
+        optionPanel(offerCatalogues, five)?.groups.map((group) => [
+          group.label,
+          group.options.map((option) => [option.name, option.cost]),
+        ]),
+        [
+          [
+            "Wargear",
+            [
+              ["Hand Flamer", "7pts per model"],
+              ["Laspistol", "1pt per model"],
+              ["Plasma Pistol", "5pts per model"],
+            ],
+          ],
+        ],
+      );
+      const one = taking(five, 290);
+      expect(problems, "taken at 1", heldOptions(one), [[290, 1]]);
+      const armed = taking(taking(five, 290, 2), 291, 3);
+      expect(problems, "held", heldOptions(armed), [
+        [290, 2],
+        [291, 3],
+      ]);
+      expect(problems, "total", offerPrice(armed).total, 62);
+      expect(problems, "lines", linesOf(armed), [
+        ["Hand Flamer ×2", "14pts"],
+        ["Laspistol ×3", "3pts"],
+      ]);
+      expect(
+        problems,
+        "Plasma Pistol's most",
+        optionMost(offerCatalogues, armed, 292),
+        0,
+      );
+      expect(
+        problems,
+        "Plasma Pistol not taken",
+        heldOptions(taking(armed, 292)),
+        heldOptions(armed),
+      );
+      expect(
+        problems,
+        "Hand Flamer's most",
+        optionMost(offerCatalogues, armed, 290),
+        2,
+      );
+      expect(problems, "fields", fieldsOf(armed), [
+        ["Hand Flamer", 1, 2, 2],
+        ["Laspistol", 1, 3, 3],
+      ]);
+      expect(
+        problems,
+        "Hand Flamer held at 2",
+        heldOptions(withOptionCount(offerCatalogues, armed, 290, 4)),
+        heldOptions(armed),
+      );
+      const four = counting(armed, "Servitor", 4);
+      expect(problems, "four: held", heldOptions(four), [
+        [290, 2],
+        [291, 2],
+      ]);
+      expect(problems, "four: total", offerPrice(four).total, 52);
+      return problems;
+    },
+  },
+  {
+    id: "LE-25",
+    label: "the Dark Reaper Squad's missiles, for the whole unit",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = offerUnit(13, 289, "reapers");
+      expect(problems, "three", offerPrice(squad).total, 201);
+      const melta = taking(squad, 346);
+      expect(problems, "Melta: held", melta.options, [{ unitOptionId: 346 }]);
+      expect(problems, "Melta: total", offerPrice(melta).total, 216);
+      expect(problems, "Melta: lines", linesOf(melta), [
+        ["Melta missiles", "15pts"],
+      ]);
+      expect(problems, "Melta: fields", fieldsOf(melta), []);
+      const plasma = taking(melta, 348);
+      expect(problems, "Plasma: held", plasma.options, [{ unitOptionId: 348 }]);
+      expect(problems, "Plasma: total", offerPrice(plasma).total, 216);
+      expect(problems, "Plasma: lines", linesOf(plasma), [
+        ["Plasma missiles", "15pts"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-26",
+    label: "the Tarantula's weapon pairs",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const list12 = listOf({ armyListId: 12 });
+      const summary = (unit: UnitTaken) =>
+        summaryLine(
+          list12,
+          priceList(offerCatalogues, [unit]),
+          [],
+          listChoicesToMake(offerCatalogues, [unit]),
+        );
+      const one = offerUnit(12, 233, "tarantula");
+      expect(problems, "one: total", offerPrice(one).total, 20);
+      expect(
+        problems,
+        "one: block",
+        toMakeLine(offerCatalogues, one),
+        "1 weapon not yet chosen.",
+      );
+      expect(
+        problems,
+        "one: summary",
+        summary(one),
+        "20 of 600 points. 1 choice not yet made.",
+      );
+      const bare = counting(one, "Vehicles", 3);
+      expect(
+        problems,
+        "three, none armed: block",
+        toMakeLine(offerCatalogues, bare),
+        "3 weapons not yet chosen.",
+      );
+      expect(
+        problems,
+        "three, none armed: summary",
+        summary(bare),
+        "60 of 600 points. 3 choices not yet made.",
+      );
+      const lascannon = taking(bare, 294, 2);
+      expect(problems, "Lascannon: held", lascannon.options, [
+        { unitOptionId: 294, vehicles: 2 },
+      ]);
+      expect(problems, "Lascannon: total", offerPrice(lascannon).total, 170);
+      expect(problems, "Lascannon: lines", linesOf(lascannon), [
+        ["Twin Lascannon ×2", "110pts"],
+      ]);
+      expect(
+        problems,
+        "Lascannon: block",
+        toMakeLine(offerCatalogues, lascannon),
+        "1 weapon not yet chosen.",
+      );
+      const armed = taking(lascannon, 298);
+      expect(problems, "armed: held", armed.options, [
+        { unitOptionId: 294, vehicles: 2 },
+        { unitOptionId: 298, vehicles: 1 },
+      ]);
+      expect(problems, "armed: total", offerPrice(armed).total, 200);
+      expect(
+        problems,
+        "armed: block",
+        toMakeLine(offerCatalogues, armed),
+        null,
+      );
+      expect(problems, "armed: summary", summary(armed), "200 of 600 points");
+      expect(
+        problems,
+        "armed: a third pair's most",
+        optionMost(offerCatalogues, armed, 295),
+        0,
+      );
+      expect(problems, "armed: fields", fieldsOf(armed), [
+        ["Twin Lascannon", 1, 2, 2],
+        ["Twin Heavy Bolters", 1, 1, 1],
+      ]);
+      const two = counting(armed, "Vehicles", 2);
+      expect(problems, "two: held", two.options, [
+        { unitOptionId: 294, vehicles: 2 },
+      ]);
+      expect(problems, "two: total", offerPrice(two).total, 150);
+      return problems;
+    },
+  },
+  {
+    id: "LE-27",
+    label: "an option any model may take, with no alternative",
+    source: "made-up fixture",
+    run: () => {
+      const problems: string[] = [];
+      const squad = offerUnit(98, 911, "counted");
+      expect(problems, "not taken: fields", fieldsOf(squad), []);
+      const one = taking(squad, 9112);
+      expect(problems, "one: held", heldOptions(one), [[9112, 1]]);
+      expect(problems, "one: field", fieldsOf(one), [["Flamer", 1, 5, 1]]);
+      expect(problems, "one: lines", linesOf(one), [["Flamer", "3pts"]]);
+      const four = withOptionCount(offerCatalogues, one, 9112, 4);
+      expect(problems, "four: lines", linesOf(four), [["Flamer ×4", "12pts"]]);
+      expect(problems, "four: total", offerPrice(four).total, 62);
+      expect(
+        problems,
+        "held at the profile's count",
+        heldOptions(withOptionCount(offerCatalogues, four, 9112, 9)),
+        [[9112, 5]],
+      );
+      const eight = counting(four, "Trooper", 8);
+      expect(problems, "eight: field", fieldsOf(eight), [["Flamer", 1, 8, 4]]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-28",
+    label: "option 241's note with its links off and on",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const guard = offerCatalogues.get(1);
+      const option = guard?.unitOptions.find((each) => each.id === 241);
+      if (!guard || !option) {
+        return ["the fixture holds no option 241"];
+      }
+      const sentence = equipmentOption(guard, option);
+      const markup = (links: boolean) =>
+        renderToStaticMarkup(
+          createElement(OptionSentence, {
+            option: sentence,
+            previous: null,
+            members: [sentence],
+            profiles: guard.units[0].unit_profiles,
+            unitId: 193,
+            links,
+          }),
+        );
+      const note = (html: string) =>
+        /<span class="dynamic-content compact">(.*)<\/span>/.exec(html)?.[1];
+      expect(
+        problems,
+        "links off",
+        note(markup(false)),
+        "One Guardsman may carry the army's Battle Standard.",
+      );
+      expect(
+        problems,
+        "links on",
+        note(markup(true)),
+        'One Guardsman may carry the army\'s <a href="/wargear/cards#Battle_Standard">Battle Standard</a>.',
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-29",
+    label: "a loaded unit's options are put into panel order (LB-149)",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const loaded: UnitTaken = {
+        ...servitors(),
+        options: [
+          { unitOptionId: 291, models: 3 },
+          { unitOptionId: 290, models: 2 },
+        ],
+      };
+      const ordered = inPanelOrder(offerCatalogues, loaded);
+      expect(problems, "ordered", heldOptions(ordered), [
+        [290, 2],
+        [291, 3],
+      ]);
+      expect(problems, "lines", linesOf(ordered), [
+        ["Hand Flamer ×2", "14pts"],
+        ["Laspistol ×3", "3pts"],
+      ]);
+      expect(problems, "lines as loaded", linesOf(loaded), linesOf(ordered));
+      const four = counting(ordered, "Servitor", 4);
+      expect(problems, "four: held", heldOptions(four), [
+        [290, 2],
+        [291, 2],
+      ]);
+      expect(problems, "four: total", offerPrice(four).total, 52);
+      expect(
+        problems,
+        "without the ordering",
+        heldOptions(counting(loaded, "Servitor", 4)),
+        [
+          [291, 3],
+          [290, 1],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-30",
+    label: "a whole-unit option's line counts what is given",
+    source: "made-up fixture",
+    run: () => {
+      const problems: string[] = [];
+      const squad = taking(taking(offerUnit(98, 911, "counted"), 9114), 9115);
+      expect(problems, "five: lines", linesOf(squad), [
+        ["Frag Grenade ×5", "10pts"],
+        ["Laspistol ×10", "Free"],
+      ]);
+      expect(problems, "five: fields", fieldsOf(squad), []);
+      expect(problems, "eight: lines", linesOf(counting(squad, "Trooper", 8)), [
+        ["Frag Grenade ×8", "16pts"],
+        ["Laspistol ×16", "Free"],
+      ]);
+      const reapers = taking(offerUnit(13, 289, "reapers"), 346);
+      expect(problems, "a stored name takes no count", linesOf(reapers), [
+        ["Melta missiles", "15pts"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-31",
+    label: "a group of alternatives in the panel, in the grades' form (LB-151)",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const choices = (unit: UnitTaken) =>
+        optionPanel(offerCatalogues, unit)?.groups.flatMap((group) =>
+          group.options.map((offered) => [offered.id, offered.choice]),
+        );
+      expect(problems, "Servitors", choices(servitors()), [
+        [290, "first"],
+        [291, "member"],
+        [292, "member"],
+      ]);
+      expect(
+        problems,
+        "no alternatives",
+        choices(offerUnit(98, 911, "counted")),
+        [
+          [9112, null],
+          [9114, null],
+          [9115, null],
+        ],
+      );
+      const panel = optionPanel(offerCatalogues, servitors());
+      const rows = panel?.groups[0].options ?? [];
+      const markup = (index: number, part?: "lead" | "rest") =>
+        panel && rows[index]
+          ? renderToStaticMarkup(
+              createElement(OptionSentence, {
+                option: rows[index].option,
+                previous: rows[index].previous,
+                members: rows[index].members,
+                profiles: panel.profiles,
+                unitId: panel.unitId,
+                links: false,
+                part,
+              }),
+            )
+          : "";
+      expect(
+        problems,
+        "the lead alone",
+        markup(0, "lead"),
+        "<strong>Any model</strong> \u2013 one of",
+      );
+      expect(
+        problems,
+        "the first row",
+        markup(0, "rest"),
+        "equipped with Hand Flamer. ",
+      );
+      expect(
+        problems,
+        "the second row, whole",
+        markup(1).startsWith(
+          '<span class="font-subtitle">\u2014or\u2014 </span>',
+        ),
+        true,
+      );
+      expect(
+        problems,
+        "the second row",
+        markup(1, "rest"),
+        "equipped with Laspistol. ",
+      );
+      return problems;
+    },
+  },
+];
 
 export const listEditorCases: ListEditorCase[] = [
   {
@@ -760,4 +1565,5 @@ export const listEditorCases: ListEditorCase[] = [
     },
   },
   ...optionNameCases,
+  ...optionCases,
 ];

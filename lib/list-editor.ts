@@ -1,19 +1,57 @@
+import {
+  type EquipmentOption,
+  type SentenceProfile,
+  hasLead,
+  sharesLead,
+} from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
 import { magazineInitials } from "@/lib/magazine";
-import { formatAllowance, formatPoints } from "@/lib/points";
+import {
+  type OptionGroup,
+  optionNeighbours,
+  optionOrder,
+} from "@/lib/option-order";
+import {
+  type CatalogueOption,
+  equipmentOption,
+  optionName,
+} from "@/lib/option-words";
+import { formatAllowance, formatOptionCost, formatPoints } from "@/lib/points";
 import {
   type ListPrice,
+  type OptionTaken,
+  type PriceLine,
+  type RowRef,
   type UnitPrice,
   type UnitTaken,
+  grantsSomething,
+  opensSection,
   priceList,
+  priceRow,
   smallestSelection,
 } from "@/lib/pricing";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;
+type Entry = Catalogue["entries"][number];
 
+const BASIS_PER_ENTRY = 1;
 const BASIS_SEE_DATAFAX = 4;
 const BASIS_PER_MODEL_UPGRADE = 5;
+const BASIS_PER_MASTERY_LEVEL = 6;
+
+const PANEL_GROUPS: [OptionGroup, string][] = [
+  ["wargear", "Wargear"],
+  ["special", "Special"],
+];
+
+const OPTION_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
+  "option",
+  "mastery",
+  "upgrade",
+  "card_grant",
+  "surcharge",
+]);
 
 export const NO_PRICE = "No price held";
 
@@ -51,6 +89,38 @@ export type CountField = {
   min: number;
   max: number | null;
   value: number;
+};
+
+export type OfferedOption = {
+  id: number;
+  name: string;
+  cost: string | null;
+  action: boolean;
+  choice: "first" | "member" | null;
+  option: EquipmentOption;
+  previous: EquipmentOption | null;
+  members: EquipmentOption[];
+};
+
+export type OptionPanel = {
+  unitId: number;
+  profiles: SentenceProfile[];
+  groups: { key: OptionGroup; label: string; options: OfferedOption[] }[];
+};
+
+export type OptionField = {
+  optionId: number;
+  label: string;
+  min: number;
+  max: number | null;
+  value: number;
+};
+
+export type TakenLine = {
+  optionId: number;
+  name: string;
+  label: string;
+  price: string;
 };
 
 const sum = (values: number[]) =>
@@ -328,16 +398,27 @@ export function listTotal(prices: ListPrice, gone: GoneRow[]): number {
   );
 }
 
+const choicesLine = (count: number) =>
+  `${count} ${count === 1 ? "choice" : "choices"} not yet made`;
+
 export function summaryLine(
   list: SavedList,
   prices: ListPrice,
   gone: GoneRow[],
+  toMake = 0,
 ): string {
   const unpriced = prices.units.filter((price) => !price.complete).length;
   const line = `${listTotal(prices, gone).toLocaleString("en-GB")} of ${list.pointsLimit.toLocaleString("en-GB")} points`;
-  return unpriced === 0
+  const sentences = [
+    line,
+    ...(unpriced === 0
+      ? []
+      : [`${unpriced} ${unpriced === 1 ? "unit" : "units"} not priced`]),
+    ...(toMake === 0 ? [] : [choicesLine(toMake)]),
+  ];
+  return sentences.length === 1
     ? line
-    : `${line}. ${unpriced} ${unpriced === 1 ? "unit" : "units"} not priced.`;
+    : sentences.map((sentence) => `${sentence}.`).join(" ");
 }
 
 export function profileName(catalogues: Catalogues, profileId: number): string {
@@ -346,6 +427,543 @@ export function profileName(catalogues: Catalogues, profileId: number): string {
       const profile = unit.unit_profiles.find((row) => row.id === profileId);
       if (profile) {
         return profile.name;
+      }
+    }
+  }
+  return "";
+}
+
+type OptionKind = "whole" | "models" | "vehicles" | "levels";
+
+type Held = { catalogue: Catalogue; entry: Entry; options: CatalogueOption[] };
+
+function heldOf(catalogues: Catalogues, unit: UnitTaken): Held | null {
+  const catalogue = catalogues.get(unit.listId);
+  const entry = entryOf(catalogues, unit);
+  return catalogue && entry
+    ? {
+        catalogue,
+        entry,
+        options: catalogue.unitOptions.filter(
+          (option) => option.unit_id === entry.unit_id,
+        ),
+      }
+    : null;
+}
+
+const alternatives = (a: CatalogueOption, b: CatalogueOption) =>
+  a.alternative > 0 &&
+  a.alternative === b.alternative &&
+  a.option_group === b.option_group &&
+  a.optional === b.optional;
+
+function isOffered(held: Held, option: CatalogueOption): boolean {
+  if (
+    opensSection(option) ||
+    option.option_group === "support" ||
+    option.per_half
+  ) {
+    return false;
+  }
+  const row = (member: CatalogueOption) =>
+    priceRow(held.catalogue, held.entry.id, member.id);
+  if (option.optional) {
+    return row(option) !== undefined || grantsSomething(option);
+  }
+  return (
+    option.alternative > 0 &&
+    held.options
+      .filter((member) => alternatives(option, member))
+      .every((member) => {
+        const price = row(member);
+        return (
+          price !== undefined &&
+          (price.points_percent !== null || Boolean(price.points))
+        );
+      })
+  );
+}
+
+function offeredByGroup(held: Held): Record<OptionGroup, EquipmentOption[]> {
+  const offered = new Set(
+    held.options
+      .filter((option) => isOffered(held, option))
+      .map((option) => option.id),
+  );
+  const ordered = optionOrder(
+    held.options.map((option) => equipmentOption(held.catalogue, option)),
+  );
+  const kept = (group: OptionGroup) =>
+    ordered[group].filter((option) => offered.has(option.id));
+  return {
+    wargear: kept("wargear"),
+    special: kept("special"),
+    support: kept("support"),
+  };
+}
+
+function offered(held: Held): CatalogueOption[] {
+  const groups = offeredByGroup(held);
+  return PANEL_GROUPS.flatMap(([group]) => groups[group]).flatMap(({ id }) =>
+    held.options.filter((option) => option.id === id),
+  );
+}
+
+function kindOf(held: Held, option: CatalogueOption): OptionKind {
+  const row = priceRow(held.catalogue, held.entry.id, option.id);
+  if (row?.points_basis_id === BASIS_PER_MASTERY_LEVEL) {
+    return "levels";
+  }
+  if (
+    !option.optional &&
+    held.entry.points_basis_id === BASIS_PER_ENTRY &&
+    held.entry.squadron_max !== null
+  ) {
+    return "vehicles";
+  }
+  return option.whole_unit || (row?.points_percent ?? null) !== null
+    ? "whole"
+    : "models";
+}
+
+const modelsOpen = (unit: UnitTaken, option: CatalogueOption) =>
+  option.unit_profile_id !== null
+    ? (unit.models[option.unit_profile_id] ?? 0)
+    : Math.max(sum(Object.values(unit.models)), 1);
+
+function modelsCap(unit: UnitTaken, option: CatalogueOption): number {
+  const open = modelsOpen(unit, option);
+  if (option.models_max === null) {
+    return open;
+  }
+  return Math.min(
+    open,
+    option.models_per === null
+      ? option.models_max
+      : option.models_max * Math.max(Math.floor(open / option.models_per), 1),
+  );
+}
+
+const countOf = (unit: UnitTaken, taken: OptionTaken, kind: OptionKind) =>
+  kind === "models"
+    ? (taken.models ?? 1)
+    : kind === "vehicles"
+      ? (taken.vehicles ?? unit.vehicles ?? 1)
+      : kind === "levels"
+        ? (taken.levels ?? 1)
+        : 1;
+
+const counted = (
+  taken: OptionTaken,
+  kind: OptionKind,
+  count: number,
+): OptionTaken =>
+  kind === "models"
+    ? { ...taken, models: count }
+    : kind === "vehicles"
+      ? { ...taken, vehicles: count }
+      : kind === "levels"
+        ? { ...taken, levels: count }
+        : taken;
+
+function mostOf(held: Held, unit: UnitTaken, option: CatalogueOption): number {
+  const kind = kindOf(held, option);
+  if (kind === "levels") {
+    return held.entry.mastery_level_max ?? Number.POSITIVE_INFINITY;
+  }
+  if (kind === "whole") {
+    return 1;
+  }
+  const room =
+    kind === "vehicles" ? (unit.vehicles ?? 1) : modelsOpen(unit, option);
+  const others = sum(
+    unit.options.map((taken) => {
+      const other = held.options.find(
+        (candidate) => candidate.id === taken.unitOptionId,
+      );
+      if (!other || other.id === option.id || !alternatives(option, other)) {
+        return 0;
+      }
+      const otherKind = kindOf(held, other);
+      return otherKind === "whole" ? room : countOf(unit, taken, otherKind);
+    }),
+  );
+  return Math.max(
+    Math.min(
+      kind === "vehicles" ? room : modelsCap(unit, option),
+      room - others,
+    ),
+    0,
+  );
+}
+
+const optionIn = (held: Held | null, optionId: number) =>
+  held?.options.find((option) => option.id === optionId);
+
+export function optionMost(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+): number {
+  const held = heldOf(catalogues, unit);
+  const option = optionIn(held, optionId);
+  return held && option ? mostOf(held, unit, option) : 0;
+}
+
+export function optionPanel(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): OptionPanel | null {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return null;
+  }
+  const byGroup = offeredByGroup(held);
+  const profiles = profilesOf(catalogues, unit);
+  const basisName = (id: number | null) =>
+    held.catalogue.pointsBases.find((basis) => basis.id === id) ?? null;
+  const groups = PANEL_GROUPS.map(([key, label]) => ({
+    key,
+    label,
+    options: byGroup[key].flatMap((option): OfferedOption[] => {
+      const source = optionIn(held, option.id);
+      if (!source) {
+        return [];
+      }
+      const row = priceRow(held.catalogue, held.entry.id, option.id);
+      const { previous, members } = optionNeighbours(byGroup[key], option);
+      const choice =
+        members.length > 1 &&
+        hasLead(profiles, members[0]) &&
+        members.every((member) => sharesLead(profiles, members[0], member))
+          ? members[0] === option
+            ? ("first" as const)
+            : ("member" as const)
+          : null;
+      return [
+        {
+          id: option.id,
+          name: optionName(held.catalogue, source),
+          cost: row
+            ? formatOptionCost({
+                points: row.points,
+                points_percent: row.points_percent,
+                points_bases: basisName(row.points_basis_id),
+              })
+            : null,
+          action: kindOf(held, source) !== "levels",
+          choice,
+          option,
+          previous,
+          members,
+        },
+      ];
+    }),
+  })).filter((group) => group.options.length > 0);
+  return groups.length === 0
+    ? null
+    : {
+        unitId: held.entry.unit_id,
+        profiles,
+        groups,
+      };
+}
+
+export function inPanelOrder(catalogues: Catalogues, unit: UnitTaken) {
+  const held = heldOf(catalogues, unit);
+  if (!held || unit.options.length < 2) {
+    return unit;
+  }
+  const order = offered(held).map((option) => option.id);
+  const rank = (taken: OptionTaken) => {
+    const index = order.indexOf(taken.unitOptionId);
+    return index === -1 ? order.length : index;
+  };
+  return {
+    ...unit,
+    options: [...unit.options].sort((a, b) => rank(a) - rank(b)),
+  };
+}
+
+export function reconcileOptions(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  if (!held || unit.options.length === 0) {
+    return unit;
+  }
+  const kept: OptionTaken[] = [];
+  for (const taken of unit.options) {
+    const option = optionIn(held, taken.unitOptionId);
+    const kind = option && kindOf(held, option);
+    if (!option || !kind || kind === "whole" || !isOffered(held, option)) {
+      kept.push(taken);
+      continue;
+    }
+    const count = Math.min(
+      countOf(unit, taken, kind),
+      mostOf(held, { ...unit, options: kept }, option),
+    );
+    if (count >= 1) {
+      kept.push(counted(taken, kind, count));
+    }
+  }
+  return { ...unit, options: kept };
+}
+
+export function takeOption(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const option = optionIn(held, optionId);
+  if (
+    !held ||
+    !option ||
+    unit.options.some((taken) => taken.unitOptionId === optionId)
+  ) {
+    return unit;
+  }
+  const kind = kindOf(held, option);
+  if (kind === "whole") {
+    return {
+      ...unit,
+      options: [
+        ...unit.options.filter((taken) => {
+          const other = optionIn(held, taken.unitOptionId);
+          return !other || !alternatives(option, other);
+        }),
+        { unitOptionId: optionId },
+      ],
+    };
+  }
+  return mostOf(held, unit, option) < 1
+    ? unit
+    : {
+        ...unit,
+        options: [
+          ...unit.options,
+          counted({ unitOptionId: optionId }, kind, 1),
+        ],
+      };
+}
+
+export const removeOption = (unit: UnitTaken, optionId: number): UnitTaken => ({
+  ...unit,
+  options: unit.options.filter((taken) => taken.unitOptionId !== optionId),
+});
+
+export function withOptionCount(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+  value: number,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const option = optionIn(held, optionId);
+  const kind = held && option && kindOf(held, option);
+  if (!held || !option || !kind || kind === "whole") {
+    return unit;
+  }
+  const least = kind === "levels" ? 0 : 1;
+  const whole = Number.isFinite(value) ? Math.round(value) : least;
+  const count = Math.min(
+    Math.max(whole, least),
+    Math.max(mostOf(held, unit, option), least),
+  );
+  if (count === 0) {
+    return removeOption(unit, optionId);
+  }
+  const taken = unit.options.some((each) => each.unitOptionId === optionId);
+  if (!taken) {
+    return kind === "levels"
+      ? {
+          ...unit,
+          options: [...unit.options, { unitOptionId: optionId, levels: count }],
+        }
+      : unit;
+  }
+  return {
+    ...unit,
+    options: unit.options.map((each) =>
+      each.unitOptionId === optionId ? counted(each, kind, count) : each,
+    ),
+  };
+}
+
+export function optionFields(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): OptionField[] {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return [];
+  }
+  return offered(held).flatMap((option): OptionField[] => {
+    const kind = kindOf(held, option);
+    const taken = unit.options.find((each) => each.unitOptionId === option.id);
+    const most = mostOf(held, unit, option);
+    if (kind === "levels") {
+      return [
+        {
+          optionId: option.id,
+          label: "Mastery Levels",
+          min: 0,
+          max: Number.isFinite(most) ? most : null,
+          value: taken ? countOf(unit, taken, kind) : 0,
+        },
+      ];
+    }
+    const open =
+      kind === "vehicles"
+        ? (unit.vehicles ?? 1)
+        : kind === "models"
+          ? modelsCap(unit, option)
+          : 1;
+    return taken && open > 1
+      ? [
+          {
+            optionId: option.id,
+            label: optionName(held.catalogue, option),
+            min: 1,
+            max: Math.max(most, 1),
+            value: countOf(unit, taken, kind),
+          },
+        ]
+      : [];
+  });
+}
+
+export function takenLines(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  price: UnitPrice | undefined,
+): TakenLine[] {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return [];
+  }
+  return offered(held).flatMap((option): TakenLine[] => {
+    const taken = unit.options.find((each) => each.unitOptionId === option.id);
+    if (!taken) {
+      return [];
+    }
+    const kind = kindOf(held, option);
+    const row = priceRow(held.catalogue, held.entry.id, option.id);
+    const given =
+      option.weapon_id !== null ||
+      option.armour_id !== null ||
+      option.wargear_card_id !== null;
+    const count =
+      kind === "whole"
+        ? given && (row?.points_percent ?? null) === null
+          ? modelsOpen(unit, option) * (option.quantity ?? 1)
+          : 1
+        : countOf(unit, taken, kind);
+    const name = optionName(held.catalogue, option);
+    const lines = (price?.lines ?? []).filter(
+      (line) =>
+        OPTION_LINE_KEYS.has(line.key) &&
+        line.rows.some(
+          (row) => row.table === "unit_options" && row.id === option.id,
+        ),
+    );
+    return [
+      {
+        optionId: option.id,
+        name,
+        label: count > 1 ? `${name} ×${count}` : name,
+        price:
+          lines.length === 0
+            ? NO_PRICE
+            : formatPoints(sum(lines.map((line) => line.amount))),
+      },
+    ];
+  });
+}
+
+function toMake(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): { count: number; weapons: boolean } {
+  const held = heldOf(catalogues, unit);
+  const compulsory = held
+    ? offered(held).filter((option) => !option.optional)
+    : [];
+  const firsts = compulsory.filter(
+    (option, index) =>
+      compulsory.findIndex((other) => alternatives(option, other)) === index,
+  );
+  let count = 0;
+  let weapons = true;
+  for (const first of firsts) {
+    const members = compulsory.filter((other) => alternatives(first, other));
+    const battery = held !== null && kindOf(held, first) === "vehicles";
+    const chosen = unit.options.filter((taken) =>
+      members.some((member) => member.id === taken.unitOptionId),
+    );
+    const left = battery
+      ? Math.max(
+          (unit.vehicles ?? 1) -
+            sum(chosen.map((taken) => countOf(unit, taken, "vehicles"))),
+          0,
+        )
+      : chosen.length > 0
+        ? 0
+        : 1;
+    count += left;
+    if (left > 0 && members.some((member) => member.weapon_id === null)) {
+      weapons = false;
+    }
+  }
+  return { count, weapons };
+}
+
+export const choicesToMake = (catalogues: Catalogues, unit: UnitTaken) =>
+  toMake(catalogues, unit).count;
+
+export const listChoicesToMake = (catalogues: Catalogues, units: UnitTaken[]) =>
+  sum(units.map((unit) => choicesToMake(catalogues, unit)));
+
+export function toMakeLine(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): string | null {
+  const { count, weapons } = toMake(catalogues, unit);
+  if (count === 0) {
+    return null;
+  }
+  return weapons
+    ? `${count} ${count === 1 ? "weapon" : "weapons"} not yet chosen.`
+    : `${choicesLine(count)}.`;
+}
+
+export function masteryLine(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): string | null {
+  const held = heldOf(catalogues, unit);
+  const points = held
+    ? offered(held)
+        .map((option) => priceRow(held.catalogue, held.entry.id, option.id))
+        .find((row) => row?.points_basis_id === BASIS_PER_MASTERY_LEVEL)?.points
+    : undefined;
+  return points === undefined || points === null
+    ? null
+    : `${formatPoints(points)} per Mastery Level.`;
+}
+
+export function choiceName(catalogues: Catalogues, ref: RowRef): string {
+  if (ref.table === "unit_profiles") {
+    return profileName(catalogues, ref.id);
+  }
+  if (ref.table === "unit_options") {
+    for (const catalogue of catalogues.values()) {
+      const option = catalogue.unitOptions.find((row) => row.id === ref.id);
+      if (option) {
+        return optionName(catalogue, option);
       }
     }
   }

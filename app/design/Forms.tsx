@@ -63,7 +63,7 @@ export const Forms: React.FC = (): React.JSX.Element => (
     <Entry
       title="Button"
       source="components/Controls.tsx &middot; BUTTON_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS"
-      note="44px high with a 4px black border, in Plex as written rather than in capitals. Primary is black and secondary white, in both schemes. While a call waits the button is disabled at 60% opacity and its words change, so Send code reads Sending code. Focus draws a 4px light-yellow outline, as on the filter field."
+      note="44px high with a 4px black border, in Plex as written rather than in capitals. Primary is black and secondary white, in both schemes. While a call waits the button is disabled at 60% opacity and its words change, so Send code reads Sending code. Focus takes the browser's own ring, drawn when the button is reached by keyboard."
     >
       <DualScheme>
         <div className="flex flex-wrap gap-4">
@@ -83,7 +83,7 @@ export const Forms: React.FC = (): React.JSX.Element => (
     <Entry
       title="Text button"
       source="components/Controls.tsx &middot; TEXT_BUTTON_CLASS"
-      note="A button set as an underlined link, for the lesser actions beside a primary button. It keeps the 44px height, the focus outline and the disabled state."
+      note="A button set as an underlined link, for the lesser actions beside a primary button. It keeps the 44px height and the disabled state."
     >
       <DualScheme>
         <div className="flex flex-wrap gap-4">

@@ -161,7 +161,7 @@ const BLANK: ChoiceColumns = {
 
 const LINE_KEYS: Record<ChoiceKind, PriceLine["key"][]> = {
   profile_count: ["models"],
-  unit_option: ["option", "mastery", "upgrade", "card_grant"],
+  unit_option: ["option", "mastery", "upgrade", "card_grant", "surcharge"],
   wargear_item: ["item"],
   datafax_weapon: ["datafax_weapon"],
   wargear_card: ["wargear_card"],

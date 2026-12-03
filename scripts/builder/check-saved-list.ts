@@ -23,7 +23,6 @@ const OWN_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
   "datafax",
   "substitution_credit",
   "ride_replaced",
-  "surcharge",
 ]);
 
 const OPTION_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
@@ -31,6 +30,7 @@ const OPTION_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
   "mastery",
   "upgrade",
   "card_grant",
+  "surcharge",
 ]);
 
 function runPartA(): number {

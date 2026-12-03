@@ -166,7 +166,7 @@ function finish(unitKey: string, draft: Draft): UnitPrice {
   };
 }
 
-function priceRow(
+export function priceRow(
   catalogue: Catalogue,
   entryId: number,
   unitOptionId: number,
@@ -180,10 +180,10 @@ function priceRow(
 const unitOf = (catalogue: Catalogue, entry: Entry): Unit | undefined =>
   catalogue.units.find((unit) => unit.id === entry.unit_id);
 
-const opensSection = (option: UnitOption) =>
+export const opensSection = (option: UnitOption) =>
   option.unit_option_categories.length > 0;
 
-const grantsSomething = (option: UnitOption) =>
+export const grantsSomething = (option: UnitOption) =>
   option.weapon_id !== null ||
   option.armour_id !== null ||
   option.wargear_card_id !== null ||
@@ -1053,7 +1053,12 @@ export function applySurcharge(
       key: "surcharge",
       amount: rounded ? Math.round(raw) : raw,
       quantity: rate,
-      rows: [ref("army_list_entry_options", row.id)],
+      rows: [
+        ref("army_list_entry_options", row.id),
+        ...(row.unit_option_id === null
+          ? []
+          : [ref("unit_options", row.unit_option_id)]),
+      ],
     });
   }
   const unpriced = [
