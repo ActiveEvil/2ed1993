@@ -1,6 +1,6 @@
 "use client";
 
-import { ChipButton } from "@/components/Chip";
+import { ChipButton, MINUS } from "@/components/Chip";
 import {
   FIELD_CLASS,
   FIELD_LABEL_CLASS,
@@ -26,6 +26,7 @@ import {
   type BandGroup,
   type CountField,
   type GoneChoice,
+  MUST_TAKE_ONE_OF,
   type OfferedLine,
   bandGroups,
   choiceName,
@@ -33,15 +34,13 @@ import {
   inPanelOrder,
   isGoneChoice,
   listChoicesToMake,
-  masteryLine,
   modelsLine,
-  optionFields,
-  optionMost,
   optionPanel,
   orderForSaving,
   priceLabel,
   reconcileOptions,
   removeOption,
+  stepOption,
   summaryLine,
   takeOption,
   takenLines,
@@ -49,7 +48,6 @@ import {
   unitName,
   unitToAdd,
   withCount,
-  withOptionCount,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
 import { type UnitPrice, type UnitTaken, priceList } from "@/lib/pricing";
@@ -213,10 +211,8 @@ const UnitBlock: React.FC<{
 
   const name = unitName(catalogues, unit);
   const fields = countFields(catalogues, unit);
-  const optionCounts = optionFields(catalogues, unit);
   const models = modelsLine(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
-  const mastery = masteryLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
 
   return (
@@ -246,13 +242,37 @@ const UnitBlock: React.FC<{
           <span className="min-w-0">{line.label}</span>
           <span className={LEADER_CLASS} aria-hidden="true" />
           <span className={FIGURE_CLASS}>{line.price}</span>
-          <ChipButton
-            glyph={TIMES}
-            label={`Remove ${line.name}`}
-            onClick={() =>
-              onChange(unit.key, (held) => removeOption(held, line.optionId))
-            }
-          />
+          {line.stepped ? (
+            <span className="flex shrink-0 items-baseline gap-x-6">
+              <ChipButton
+                glyph={MINUS}
+                label={`One fewer ${line.name}`}
+                onClick={() =>
+                  onChange(unit.key, (held) =>
+                    stepOption(catalogues, held, line.optionId, -1),
+                  )
+                }
+              />
+              <ChipButton
+                glyph="+"
+                label={`One more ${line.name}`}
+                disabled={!line.more}
+                onClick={() =>
+                  onChange(unit.key, (held) =>
+                    stepOption(catalogues, held, line.optionId, 1),
+                  )
+                }
+              />
+            </span>
+          ) : (
+            <ChipButton
+              glyph={TIMES}
+              label={`Remove ${line.name}`}
+              onClick={() =>
+                onChange(unit.key, (held) => removeOption(held, line.optionId))
+              }
+            />
+          )}
         </div>
       ))}
       {toMake && <p className="text-lg">{toMake}</p>}
@@ -273,8 +293,7 @@ const UnitBlock: React.FC<{
           <p className="text-lg">{GONE_NOTE}</p>
         </div>
       ))}
-      {mastery && <p className="text-lg">{mastery}</p>}
-      {(fields.length > 0 || optionCounts.length > 0) && (
+      {fields.length > 0 && (
         <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2">
           {fields.map((field) => (
             <CountInput
@@ -282,18 +301,6 @@ const UnitBlock: React.FC<{
               id={`${unit.key}-${field.profileId ?? field.kind}`}
               field={field}
               onCount={(value) => onCount(unit, field, value)}
-            />
-          ))}
-          {optionCounts.map((field) => (
-            <CountInput
-              key={`option-${field.optionId}`}
-              id={`${unit.key}-option-${field.optionId}`}
-              field={field}
-              onCount={(value) =>
-                onChange(unit.key, (held) =>
-                  withOptionCount(catalogues, held, field.optionId, value),
-                )
-              }
             />
           ))}
         </div>
@@ -322,9 +329,6 @@ const UnitBlock: React.FC<{
                 <p className={FIELD_LABEL_CLASS}>{group.label}</p>
                 <ul className="flex flex-col gap-1">
                   {group.options.flatMap((offered) => {
-                    const taken = unit.options.some(
-                      (each) => each.unitOptionId === offered.id,
-                    );
                     const sentence = {
                       option: offered.option,
                       previous: offered.previous,
@@ -332,12 +336,17 @@ const UnitBlock: React.FC<{
                       profiles: panel.profiles,
                       unitId: panel.unitId,
                       links: false,
+                      stop: false,
                     };
                     return [
                       ...(offered.choice === "first"
                         ? [
                             <li key={`lead-${offered.id}`} className="text-lg">
-                              <OptionSentence {...sentence} part="lead" />
+                              {offered.byName ? (
+                                MUST_TAKE_ONE_OF
+                              ) : (
+                                <OptionSentence {...sentence} part="lead" />
+                              )}
                             </li>,
                           ]
                         : []),
@@ -346,10 +355,14 @@ const UnitBlock: React.FC<{
                         className={clsx(LINE_CLASS, offered.choice && "pl-6")}
                       >
                         <div className="min-w-0">
-                          <OptionSentence
-                            {...sentence}
-                            part={offered.choice ? "rest" : undefined}
-                          />
+                          {offered.byName ? (
+                            offered.name
+                          ) : (
+                            <OptionSentence
+                              {...sentence}
+                              part={offered.choice ? "rest" : undefined}
+                            />
+                          )}
                         </div>
                         {offered.cost === null ? (
                           <span className="grow" />
@@ -359,23 +372,18 @@ const UnitBlock: React.FC<{
                             <span className={FIGURE_CLASS}>{offered.cost}</span>
                           </>
                         )}
-                        {offered.action && (
-                          <ChipButton
-                            glyph={taken ? TIMES : "+"}
-                            label={`${taken ? "Remove" : "Add"} ${offered.name}`}
-                            disabled={
-                              !taken &&
-                              optionMost(catalogues, unit, offered.id) < 1
-                            }
-                            onClick={() =>
-                              onChange(unit.key, (held) =>
-                                taken
-                                  ? removeOption(held, offered.id)
-                                  : takeOption(catalogues, held, offered.id),
-                              )
-                            }
-                          />
-                        )}
+                        <ChipButton
+                          glyph={offered.taken ? TIMES : "+"}
+                          label={`${offered.taken ? "Remove" : "Add"} ${offered.name}`}
+                          disabled={!offered.taken && !offered.open}
+                          onClick={() =>
+                            onChange(unit.key, (held) =>
+                              offered.taken
+                                ? removeOption(held, offered.id)
+                                : takeOption(catalogues, held, offered.id),
+                            )
+                          }
+                        />
                       </li>,
                     ];
                   })}

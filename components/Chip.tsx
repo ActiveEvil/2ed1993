@@ -6,6 +6,8 @@ export const CHIP_CLASS =
   "[tbody:target_&]:border-black [.highlight-target:target_&]:border-black " +
   "after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']";
 
+export const MINUS = "\u2212";
+
 export const CHIP_BUTTON_CLASS =
   "relative inline-flex shrink-0 justify-center items-center size-5 " +
   "border-2 border-foreground font-subtitle text-xs leading-none " +

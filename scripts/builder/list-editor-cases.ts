@@ -2,28 +2,27 @@ import { OptionSentence } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
 import {
   type BandGroup,
+  MUST_TAKE_ONE_OF,
   bandGroups,
   choiceName,
   countFields,
   inPanelOrder,
   listChoicesToMake,
   listTotal,
-  masteryLine,
   modelsLine,
   offeredLines,
-  optionFields,
   optionMost,
   optionPanel,
   orderForSaving,
   priceLabel,
   reconcileOptions,
+  stepOption,
   summaryLine,
   takeOption,
   takenLines,
   toMakeLine,
   unitToAdd,
   withCount,
-  withOptionCount,
 } from "@/lib/list-editor";
 import { equipmentOption, optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
@@ -665,12 +664,23 @@ function counting(unit: UnitTaken, label: string, value: number): UnitTaken {
   return reconcileOptions(offerCatalogues, withCount(unit, field, value));
 }
 
-const taking = (unit: UnitTaken, optionId: number, count?: number) => {
-  const taken = takeOption(offerCatalogues, unit, optionId);
-  return count === undefined
-    ? taken
-    : withOptionCount(offerCatalogues, taken, optionId, count);
-};
+const stepping = (
+  unit: UnitTaken,
+  optionId: number,
+  by: 1 | -1,
+  times = 1,
+): UnitTaken =>
+  times < 1
+    ? unit
+    : stepping(
+        stepOption(offerCatalogues, unit, optionId, by),
+        optionId,
+        by,
+        times - 1,
+      );
+
+const taking = (unit: UnitTaken, optionId: number, count = 1) =>
+  stepping(takeOption(offerCatalogues, unit, optionId), optionId, 1, count - 1);
 
 const offerPrice = (unit: UnitTaken) =>
   priceList(offerCatalogues, [unit]).units[0];
@@ -681,13 +691,17 @@ const linesOf = (unit: UnitTaken) =>
     line.price,
   ]);
 
-const fieldsOf = (unit: UnitTaken) =>
-  optionFields(offerCatalogues, unit).map((field) => [
-    field.label,
-    field.min,
-    field.max,
-    field.value,
+const steppersOf = (unit: UnitTaken) =>
+  takenLines(offerCatalogues, unit, offerPrice(unit)).map((line) => [
+    line.label,
+    line.stepped,
+    line.more,
   ]);
+
+const panelOf = (unit: UnitTaken) =>
+  optionPanel(offerCatalogues, unit)?.groups.flatMap((group) =>
+    group.options.map((offered) => [offered.name, offered.taken, offered.open]),
+  );
 
 const heldOptions = (unit: UnitTaken) =>
   unit.options.map((taken) => [
@@ -715,23 +729,21 @@ const optionCases: ListEditorCase[] = [
           group.options.map((option) => [
             option.name,
             option.cost,
-            option.action,
+            option.open,
           ]),
         ]),
-        [["Special", [["Mastery Level", "+25pts per Mastery Level", false]]]],
-      );
-      expect(
-        problems,
-        "sentence",
-        masteryLine(offerCatalogues, lord),
-        "25pts per Mastery Level.",
+        [["Special", [["Mastery Level", "+25pts per Mastery Level", true]]]],
       );
       expect(problems, "0: total", offerPrice(lord).total, 113);
       expect(problems, "0: lines", linesOf(lord), []);
-      expect(problems, "0: field", fieldsOf(lord), [
-        ["Mastery Levels", 0, 4, 0],
+      const one = taking(lord, 102);
+      expect(problems, "1: held", one.options, [
+        { unitOptionId: 102, levels: 1 },
       ]);
-      const two = withOptionCount(offerCatalogues, lord, 102, 2);
+      expect(problems, "1: line", steppersOf(one), [
+        ["Mastery Level", true, true],
+      ]);
+      const two = stepping(one, 102, 1);
       expect(problems, "2: held", two.options, [
         { unitOptionId: 102, levels: 2 },
       ]);
@@ -739,18 +751,19 @@ const optionCases: ListEditorCase[] = [
       expect(problems, "2: lines", linesOf(two), [
         ["Mastery Level ×2", "50pts"],
       ]);
-      expect(problems, "2: field", fieldsOf(two), [
-        ["Mastery Levels", 0, 4, 2],
-      ]);
-      const five = withOptionCount(offerCatalogues, two, 102, 5);
+      const five = stepping(two, 102, 1, 3);
       expect(problems, "5: held", heldOptions(five), [[102, 4]]);
       expect(problems, "5: total", offerPrice(five).total, 213);
-      expect(
-        problems,
-        "back to 0",
-        withOptionCount(offerCatalogues, five, 102, 0).options,
-        [],
-      );
+      expect(problems, "5: line", steppersOf(five), [
+        ["Mastery Level ×4", true, false],
+      ]);
+      expect(problems, "5: panel", panelOf(five), [
+        ["Mastery Level", true, false],
+      ]);
+      expect(problems, "down to 1", heldOptions(stepping(five, 102, -1, 3)), [
+        [102, 1],
+      ]);
+      expect(problems, "back to 0", stepping(five, 102, -1, 4).options, []);
       return problems;
     },
   },
@@ -764,7 +777,7 @@ const optionCases: ListEditorCase[] = [
       const prices = priceList(offerCatalogues, [squad]);
       expect(problems, "held", squad.options, [{ unitOptionId: 116 }]);
       expect(problems, "lines", linesOf(squad), [["Teleport", "175pts"]]);
-      expect(problems, "fields", fieldsOf(squad), []);
+      expect(problems, "line", steppersOf(squad), [["Teleport", false, false]]);
       expect(problems, "total", prices.total, 525);
       const document = toSaveDocument(
         listOf({ armyListId: 3 }),
@@ -834,27 +847,41 @@ const optionCases: ListEditorCase[] = [
         optionMost(offerCatalogues, armed, 292),
         0,
       );
+      const third = taking(armed, 292);
       expect(
         problems,
-        "Plasma Pistol not taken",
-        heldOptions(taking(armed, 292)),
-        heldOptions(armed),
+        "Plasma Pistol taken from the last",
+        heldOptions(third),
+        [
+          [290, 2],
+          [291, 2],
+          [292, 1],
+        ],
       );
+      expect(problems, "third: total", offerPrice(third).total, 66);
+      expect(problems, "third: lines", linesOf(third), [
+        ["Hand Flamer ×2", "14pts"],
+        ["Laspistol ×2", "2pts"],
+        ["Plasma Pistol", "5pts"],
+      ]);
       expect(
         problems,
         "Hand Flamer's most",
         optionMost(offerCatalogues, armed, 290),
         2,
       );
-      expect(problems, "fields", fieldsOf(armed), [
-        ["Hand Flamer", 1, 2, 2],
-        ["Laspistol", 1, 3, 3],
+      expect(problems, "steppers", steppersOf(armed), [
+        ["Hand Flamer ×2", true, true],
+        ["Laspistol ×3", true, true],
       ]);
       expect(
         problems,
-        "Hand Flamer held at 2",
-        heldOptions(withOptionCount(offerCatalogues, armed, 290, 4)),
-        heldOptions(armed),
+        "a third Hand Flamer from the Laspistols",
+        heldOptions(stepping(armed, 290, 1)),
+        [
+          [290, 3],
+          [291, 2],
+        ],
       );
       const four = counting(armed, "Servitor", 4);
       expect(problems, "four: held", heldOptions(four), [
@@ -879,7 +906,9 @@ const optionCases: ListEditorCase[] = [
       expect(problems, "Melta: lines", linesOf(melta), [
         ["Melta missiles", "15pts"],
       ]);
-      expect(problems, "Melta: fields", fieldsOf(melta), []);
+      expect(problems, "Melta: line", steppersOf(melta), [
+        ["Melta missiles", false, false],
+      ]);
       const plasma = taking(melta, 348);
       expect(problems, "Plasma: held", plasma.options, [{ unitOptionId: 348 }]);
       expect(problems, "Plasma: total", offerPrice(plasma).total, 216);
@@ -963,9 +992,9 @@ const optionCases: ListEditorCase[] = [
         optionMost(offerCatalogues, armed, 295),
         0,
       );
-      expect(problems, "armed: fields", fieldsOf(armed), [
-        ["Twin Lascannon", 1, 2, 2],
-        ["Twin Heavy Bolters", 1, 1, 1],
+      expect(problems, "armed: steppers", steppersOf(armed), [
+        ["Twin Lascannon ×2", true, true],
+        ["Twin Heavy Bolters", true, true],
       ]);
       const two = counting(armed, "Vehicles", 2);
       expect(problems, "two: held", two.options, [
@@ -982,22 +1011,26 @@ const optionCases: ListEditorCase[] = [
     run: () => {
       const problems: string[] = [];
       const squad = offerUnit(98, 911, "counted");
-      expect(problems, "not taken: fields", fieldsOf(squad), []);
       const one = taking(squad, 9112);
       expect(problems, "one: held", heldOptions(one), [[9112, 1]]);
-      expect(problems, "one: field", fieldsOf(one), [["Flamer", 1, 5, 1]]);
+      expect(problems, "one: line", steppersOf(one), [["Flamer", true, true]]);
       expect(problems, "one: lines", linesOf(one), [["Flamer", "3pts"]]);
-      const four = withOptionCount(offerCatalogues, one, 9112, 4);
+      const four = stepping(one, 9112, 1, 3);
       expect(problems, "four: lines", linesOf(four), [["Flamer ×4", "12pts"]]);
       expect(problems, "four: total", offerPrice(four).total, 62);
       expect(
         problems,
         "held at the profile's count",
-        heldOptions(withOptionCount(offerCatalogues, four, 9112, 9)),
+        heldOptions(stepping(four, 9112, 1, 5)),
         [[9112, 5]],
       );
+      expect(problems, "at its most", steppersOf(stepping(four, 9112, 1)), [
+        ["Flamer ×5", true, false],
+      ]);
       const eight = counting(four, "Trooper", 8);
-      expect(problems, "eight: field", fieldsOf(eight), [["Flamer", 1, 8, 4]]);
+      expect(problems, "eight: line", steppersOf(eight), [
+        ["Flamer ×4", true, true],
+      ]);
       return problems;
     },
   },
@@ -1093,7 +1126,10 @@ const optionCases: ListEditorCase[] = [
         ["Frag Grenade ×5", "10pts"],
         ["Laspistol ×10", "Free"],
       ]);
-      expect(problems, "five: fields", fieldsOf(squad), []);
+      expect(problems, "five: steppers", steppersOf(squad), [
+        ["Frag Grenade ×5", false, false],
+        ["Laspistol ×10", false, false],
+      ]);
       expect(problems, "eight: lines", linesOf(counting(squad, "Trooper", 8)), [
         ["Frag Grenade ×8", "16pts"],
         ["Laspistol ×16", "Free"],
@@ -1132,7 +1168,7 @@ const optionCases: ListEditorCase[] = [
       );
       const panel = optionPanel(offerCatalogues, servitors());
       const rows = panel?.groups[0].options ?? [];
-      const markup = (index: number, part?: "lead" | "rest") =>
+      const markup = (index: number, part?: "lead" | "rest", stop = true) =>
         panel && rows[index]
           ? renderToStaticMarkup(
               createElement(OptionSentence, {
@@ -1143,6 +1179,7 @@ const optionCases: ListEditorCase[] = [
                 unitId: panel.unitId,
                 links: false,
                 part,
+                stop,
               }),
             )
           : "";
@@ -1171,6 +1208,169 @@ const optionCases: ListEditorCase[] = [
         "the second row",
         markup(1, "rest"),
         "equipped with Laspistol. ",
+      );
+      expect(
+        problems,
+        "the second row with no closing stop",
+        markup(1, "rest", false),
+        "equipped with Laspistol",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-32",
+    label: "a full group of alternatives moves one across (LB-156)",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const three = counting(offerUnit(12, 231, "servitors"), "Servitor", 3);
+      const open = taking(three, 290);
+      expect(
+        problems,
+        "not full: nothing moves",
+        heldOptions(taking(open, 291)),
+        [
+          [290, 1],
+          [291, 1],
+        ],
+      );
+      const full = taking(taking(three, 290, 2), 291);
+      expect(problems, "full: held", heldOptions(full), [
+        [290, 2],
+        [291, 1],
+      ]);
+      expect(problems, "full: panel", panelOf(full), [
+        ["Hand Flamer", true, true],
+        ["Laspistol", true, true],
+        ["Plasma Pistol", false, true],
+      ]);
+      const first = taking(full, 292);
+      expect(problems, "one off the last taken", heldOptions(first), [
+        [290, 2],
+        [292, 1],
+      ]);
+      const second = stepping(first, 292, 1);
+      expect(problems, "then off the one left", heldOptions(second), [
+        [290, 1],
+        [292, 2],
+      ]);
+      const third = stepping(second, 292, 1);
+      expect(problems, "then the last of it", heldOptions(third), [[292, 3]]);
+      expect(problems, "all three: line", steppersOf(third), [
+        ["Plasma Pistol ×3", true, false],
+      ]);
+      expect(
+        problems,
+        "all three: no more",
+        heldOptions(stepping(third, 292, 1)),
+        [[292, 3]],
+      );
+      const single = taking(
+        counting(offerUnit(12, 231, "servitors"), "Servitor", 1),
+        290,
+      );
+      expect(problems, "one Servitor: line", steppersOf(single), [
+        ["Hand Flamer", false, false],
+      ]);
+      expect(
+        problems,
+        "one Servitor: a change of one for another",
+        heldOptions(taking(taking(single, 291), 292)),
+        [[292, 1]],
+      );
+      const loaded = inPanelOrder(offerCatalogues, {
+        ...three,
+        options: [
+          { unitOptionId: 291, models: 1 },
+          { unitOptionId: 290, models: 2 },
+        ],
+      });
+      expect(
+        problems,
+        "after a reload: off the lowest in the block",
+        heldOptions(taking(loaded, 292)),
+        [
+          [290, 2],
+          [292, 1],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-33",
+    label: "a count steps down on its line, and at one the line goes (LB-153)",
+    source: "made-up fixture",
+    run: () => {
+      const problems: string[] = [];
+      const squad = offerUnit(98, 911, "counted");
+      const two = taking(squad, 9112, 2);
+      expect(problems, "two", heldOptions(two), [[9112, 2]]);
+      const one = stepping(two, 9112, -1);
+      expect(problems, "one", heldOptions(one), [[9112, 1]]);
+      expect(problems, "one: lines", linesOf(one), [["Flamer", "3pts"]]);
+      expect(problems, "none", stepping(one, 9112, -1).options, []);
+      expect(problems, "not taken", stepping(squad, 9112, -1).options, []);
+      const grenades = taking(squad, 9114);
+      expect(
+        problems,
+        "a whole-unit option is not stepped up",
+        heldOptions(stepping(grenades, 9114, 1)),
+        [[9114, null]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-34",
+    label: "the Tarantula's weapons under one head, by name (LB-155)",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const one = offerUnit(12, 233, "tarantula");
+      expect(
+        problems,
+        "panel",
+        optionPanel(offerCatalogues, one)?.groups.flatMap((group) =>
+          group.options.map((offered) => [
+            offered.name,
+            offered.cost,
+            offered.choice,
+            offered.byName,
+          ]),
+        ),
+        [
+          ["Twin Lascannon", "55pts", "first", true],
+          ["Multimelta", "65pts", "member", true],
+          ["Twin Missile Launchers (Super Krak)", "55pts", "member", true],
+          ["Twin Autocannon", "35pts", "member", true],
+          ["Twin Heavy Bolters", "30pts", "member", true],
+        ],
+      );
+      expect(problems, "head", MUST_TAKE_ONE_OF, "Must take one of");
+      expect(
+        problems,
+        "the Servitors' group is not by name",
+        optionPanel(offerCatalogues, servitors())?.groups[0].options.map(
+          (offered) => offered.byName,
+        ),
+        [false, false, false],
+      );
+      const lascannon = taking(one, 294);
+      expect(problems, "one: line", steppersOf(lascannon), [
+        ["Twin Lascannon", false, false],
+      ]);
+      const autocannon = taking(lascannon, 297);
+      expect(problems, "one: changed at a press", autocannon.options, [
+        { unitOptionId: 297, vehicles: 1 },
+      ]);
+      expect(problems, "one: total", offerPrice(autocannon).total, 55);
+      expect(
+        problems,
+        "one: nothing left to choose",
+        toMakeLine(offerCatalogues, autocannon),
+        null,
       );
       return problems;
     },

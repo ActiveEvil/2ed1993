@@ -191,6 +191,7 @@ export const OptionSentence: React.FC<{
   categoryHref?: (category: string) => string | null;
   links?: boolean;
   part?: "lead" | "rest";
+  stop?: boolean;
 }> = ({
   option,
   previous,
@@ -202,6 +203,7 @@ export const OptionSentence: React.FC<{
   categoryHref,
   links = true,
   part,
+  stop = true,
 }): React.JSX.Element => {
   const continuation =
     option.alternative !== 0 && previous?.alternative === option.alternative;
@@ -376,7 +378,10 @@ export const OptionSentence: React.FC<{
           {named(option.replaces_armour.name, armourHref)}
         </>
       )}
-      {structured && !replacesOnly && ". "}
+      {structured &&
+        !replacesOnly &&
+        (stop || Boolean(cost) || (note !== null && !blockNote)) &&
+        ". "}
       {note && !blockNote && (
         <span
           className="dynamic-content compact"
