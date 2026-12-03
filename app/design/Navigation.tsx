@@ -2,7 +2,8 @@
 
 import { Entry, Group, LABEL } from "./Shared";
 import { FactionCard } from "@/components/Cards";
-import { CHIP_CLASS, Chip, ChipButton, MINUS } from "@/components/Chip";
+import { CHIP_CLASS, Chip } from "@/components/Chip";
+import { ChipButton, MINUS } from "@/components/ChipButton";
 import { JumpBar } from "@/components/JumpBar";
 import { Logo } from "@/components/Logos";
 import { RowFilter } from "@/components/RowFilter";
@@ -140,8 +141,8 @@ export const Navigation: React.FC = (): React.JSX.Element => (
 
     <Entry
       title="ChipButton"
-      source="components/Chip.tsx &middot; CHIP_BUTTON_CLASS"
-      note="A button in the Chip's box for one action on a line. The glyph is aria-hidden and the button carries the spoken label. A transparent ::after takes the tap target to 44px both ways; disabled, it drops to 60% opacity. A counted line takes − and + in place of ×, set gap-x-6 apart so the two tap targets do not meet."
+      source="components/ChipButton.tsx &middot; CHIP_BUTTON_CLASS"
+      note="A button in the Chip's box for one action on a line. The glyph is aria-hidden and the button carries the spoken label. A transparent ::after takes the tap target to 44px both ways; disabled, it drops to 60% opacity. A counted line takes − and + in place of ×, set gap-x-6 apart so the two tap targets do not meet. Given hold, a button repeats while it is held."
     >
       <div className="flex flex-wrap gap-x-8 gap-y-4 py-3">
         <ChipButton glyph="+" label="Add Power Sword" onClick={() => {}} />

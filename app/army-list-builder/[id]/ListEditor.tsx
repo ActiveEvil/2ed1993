@@ -1,8 +1,7 @@
 "use client";
 
-import { ChipButton, MINUS } from "@/components/Chip";
+import { ChipButton, MINUS } from "@/components/ChipButton";
 import {
-  FIELD_CLASS,
   FIELD_LABEL_CLASS,
   NOTE_CLASS,
   Note,
@@ -24,13 +23,13 @@ import {
 } from "@/lib/list-draft";
 import {
   type BandGroup,
-  type CountField,
+  type CountLine,
   type GoneChoice,
   MUST_TAKE_ONE_OF,
   type OfferedLine,
   bandGroups,
   choiceName,
-  countFields,
+  countLines,
   inPanelOrder,
   isGoneChoice,
   listChoicesToMake,
@@ -38,8 +37,8 @@ import {
   optionPanel,
   orderForSaving,
   priceLabel,
-  reconcileOptions,
   removeOption,
+  stepCount,
   stepOption,
   summaryLine,
   takeOption,
@@ -47,7 +46,6 @@ import {
   toMakeLine,
   unitName,
   unitToAdd,
-  withCount,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
 import { type UnitPrice, type UnitTaken, priceList } from "@/lib/pricing";
@@ -69,47 +67,12 @@ const HEAD_CLASS = "flex flex-wrap items-baseline gap-x-3 text-lg";
 const LEADER_CLASS =
   "grow shrink-0 basis-8 border-b-2 border-dotted border-leader-ink";
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
-const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 text-lg";
+const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
+const PLAIN_CLASS = "py-2 text-lg";
 const GONE_NOTE = "No longer in the army list.";
 
 const whyOff = (line: OfferedLine) =>
   line.disabled && `${line.disabled.option} is off.`;
-
-const CountInput: React.FC<{
-  id: string;
-  field: Pick<CountField, "label" | "min" | "max" | "value">;
-  onCount: (value: number) => void;
-}> = ({ id, field, onCount }): React.JSX.Element => {
-  const [draft, setDraft] = useState<string | null>(null);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className={FIELD_LABEL_CLASS}>
-        {field.label}
-      </label>
-      <div className="w-24">
-        <input
-          id={id}
-          type="number"
-          inputMode="numeric"
-          min={field.min}
-          max={field.max ?? undefined}
-          step={1}
-          value={draft ?? field.value}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            if (event.target.value.trim() !== "") {
-              const value = Number(event.target.value);
-              if (Number.isFinite(value)) onCount(value);
-            }
-          }}
-          onBlur={() => setDraft(null)}
-          className={FIELD_CLASS}
-        />
-      </div>
-    </div>
-  );
-};
 
 const PickerLine: React.FC<{
   name: string;
@@ -164,7 +127,7 @@ const PickerLine: React.FC<{
         />
       )}
     </div>
-    {why && <p className="text-lg">{why}</p>}
+    {why && <p className={PLAIN_CLASS}>{why}</p>}
   </li>
 );
 
@@ -177,7 +140,6 @@ const UnitBlock: React.FC<{
   saved: number | undefined;
   updated: boolean;
   goneChoices: GoneChoice[];
-  onCount: (unit: UnitTaken, field: CountField, value: number) => void;
   onChange: Change;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
@@ -188,7 +150,6 @@ const UnitBlock: React.FC<{
   saved,
   updated,
   goneChoices,
-  onCount,
   onChange,
   onRemoveUnit,
   onRemoveGone,
@@ -210,14 +171,45 @@ const UnitBlock: React.FC<{
   };
 
   const name = unitName(catalogues, unit);
-  const fields = countFields(catalogues, unit);
+  const counts = countLines(catalogues, unit);
   const models = modelsLine(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
 
+  const countLine = (line: CountLine) => (
+    <div key={line.key} className={LINE_CLASS}>
+      <span className="min-w-0">{line.label}</span>
+      <span className="grow" />
+      <span className="flex shrink-0 items-baseline gap-x-6">
+        <ChipButton
+          glyph={MINUS}
+          label={`One fewer ${line.name}`}
+          disabled={!line.fewer}
+          hold
+          onClick={() =>
+            onChange(unit.key, (held) =>
+              stepCount(catalogues, held, line.key, -1),
+            )
+          }
+        />
+        <ChipButton
+          glyph="+"
+          label={`One more ${line.name}`}
+          disabled={!line.more}
+          hold
+          onClick={() =>
+            onChange(unit.key, (held) =>
+              stepCount(catalogues, held, line.key, 1),
+            )
+          }
+        />
+      </span>
+    </div>
+  );
+
   return (
     <>
-      <div className={HEAD_CLASS}>
+      <div className={clsx(HEAD_CLASS, "pb-2")}>
         <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
           {name}
         </h3>
@@ -235,8 +227,12 @@ const UnitBlock: React.FC<{
           Remove
         </button>
       </div>
-      {models && <p className="text-lg">{models}</p>}
-      {updated && <p className="text-lg">Updated since the list was saved.</p>}
+      {counts.filter((line) => line.entry).map(countLine)}
+      {models && <p className={PLAIN_CLASS}>{models}</p>}
+      {counts.filter((line) => !line.entry).map(countLine)}
+      {updated && (
+        <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
+      )}
       {takenLines(catalogues, unit, price).map((line) => (
         <div key={line.optionId} className={LINE_CLASS}>
           <span className="min-w-0">{line.label}</span>
@@ -247,9 +243,15 @@ const UnitBlock: React.FC<{
               <ChipButton
                 glyph={MINUS}
                 label={`One fewer ${line.name}`}
+                hold={line.holdFewer}
                 onClick={() =>
                   onChange(unit.key, (held) =>
                     stepOption(catalogues, held, line.optionId, -1),
+                  )
+                }
+                onHold={() =>
+                  onChange(unit.key, (held) =>
+                    stepOption(catalogues, held, line.optionId, -1, true),
                   )
                 }
               />
@@ -257,9 +259,15 @@ const UnitBlock: React.FC<{
                 glyph="+"
                 label={`One more ${line.name}`}
                 disabled={!line.more}
+                hold={line.holdMore}
                 onClick={() =>
                   onChange(unit.key, (held) =>
                     stepOption(catalogues, held, line.optionId, 1),
+                  )
+                }
+                onHold={() =>
+                  onChange(unit.key, (held) =>
+                    stepOption(catalogues, held, line.optionId, 1, true),
                   )
                 }
               />
@@ -275,10 +283,10 @@ const UnitBlock: React.FC<{
           )}
         </div>
       ))}
-      {toMake && <p className="text-lg">{toMake}</p>}
+      {toMake && <p className={PLAIN_CLASS}>{toMake}</p>}
       {goneChoices.map((row) => (
         <div key={row.choiceId} className="flex flex-col gap-1">
-          <div className={HEAD_CLASS}>
+          <div className={clsx(HEAD_CLASS, "py-2")}>
             <span className="min-w-0">{row.snapshot.name}</span>
             <span className={LEADER_CLASS} aria-hidden="true" />
             <span className={FIGURE_CLASS}>
@@ -290,21 +298,9 @@ const UnitBlock: React.FC<{
               onClick={() => onRemoveGone(row)}
             />
           </div>
-          <p className="text-lg">{GONE_NOTE}</p>
+          <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
         </div>
       ))}
-      {fields.length > 0 && (
-        <div className="flex flex-wrap gap-x-6 gap-y-2 mt-2">
-          {fields.map((field) => (
-            <CountInput
-              key={field.profileId ?? field.kind}
-              id={`${unit.key}-${field.profileId ?? field.kind}`}
-              field={field}
-              onCount={(value) => onCount(unit, field, value)}
-            />
-          ))}
-        </div>
-      )}
       {panel &&
         (open ? (
           <div className="flex flex-col gap-2 mt-2">
@@ -341,7 +337,10 @@ const UnitBlock: React.FC<{
                     return [
                       ...(offered.choice === "first"
                         ? [
-                            <li key={`lead-${offered.id}`} className="text-lg">
+                            <li
+                              key={`lead-${offered.id}`}
+                              className={PLAIN_CLASS}
+                            >
                               {offered.byName ? (
                                 MUST_TAKE_ONE_OF
                               ) : (
@@ -414,7 +413,6 @@ const Band: React.FC<{
   updated: ReadonlySet<string>;
   goneChoices: GoneChoice[];
   onAdd: (entryId: number, grade?: number) => void;
-  onCount: (unit: UnitTaken, field: CountField, value: number) => void;
   onChange: Change;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
@@ -426,7 +424,6 @@ const Band: React.FC<{
   updated,
   goneChoices,
   onAdd,
-  onCount,
   onChange,
   onRemoveUnit,
   onRemoveGone,
@@ -457,7 +454,6 @@ const Band: React.FC<{
         saved={was.get(unit.key)}
         updated={updated.has(unit.key)}
         goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
-        onCount={onCount}
         onChange={onChange}
         onRemoveUnit={onRemoveUnit}
         onRemoveGone={onRemoveGone}
@@ -465,7 +461,7 @@ const Band: React.FC<{
     )),
     ...group.gone.map((row) => (
       <>
-        <div className={HEAD_CLASS}>
+        <div className={clsx(HEAD_CLASS, "pb-2")}>
           <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
             {row.snapshot.name}
           </h3>
@@ -481,7 +477,7 @@ const Band: React.FC<{
             Remove
           </button>
         </div>
-        <p className="text-lg">{GONE_NOTE}</p>
+        <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
       </>
     )),
   ];
@@ -688,14 +684,6 @@ export const ListEditor: React.FC<{
     changed();
   };
 
-  const count = (unit: UnitTaken, field: CountField, value: number) => {
-    const next = reconcileOptions(catalogues, withCount(unit, field, value));
-    setUnits((held) =>
-      held.map((candidate) => (candidate.key === unit.key ? next : candidate)),
-    );
-    changed();
-  };
-
   const change: Change = (key, next) => {
     setUnits((held) =>
       held.map((unit) => (unit.key === key ? next(unit) : unit)),
@@ -828,7 +816,6 @@ export const ListEditor: React.FC<{
           updated={updated}
           goneChoices={goneChoices}
           onAdd={add}
-          onCount={count}
           onChange={change}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}

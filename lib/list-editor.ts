@@ -92,6 +92,15 @@ export type CountField = {
   value: number;
 };
 
+export type CountLine = {
+  key: string;
+  entry: boolean;
+  name: string;
+  label: string;
+  fewer: boolean;
+  more: boolean;
+};
+
 export type OfferedOption = {
   id: number;
   name: string;
@@ -118,6 +127,8 @@ export type TakenLine = {
   price: string;
   stepped: boolean;
   more: boolean;
+  holdFewer: boolean;
+  holdMore: boolean;
 };
 
 const sum = (values: number[]) =>
@@ -317,54 +328,83 @@ export function bandGroups(
 export const orderForSaving = (groups: BandGroup[]): UnitTaken[] =>
   groups.flatMap((group) => group.units);
 
-export function modelsLine(
-  catalogues: Catalogues,
-  unit: UnitTaken,
-): string | null {
-  if (entryOf(catalogues, unit)?.points_basis_id === BASIS_SEE_DATAFAX) {
-    return null;
-  }
-  const line = profilesOf(catalogues, unit)
-    .filter((profile) => (unit.models[profile.id] ?? 0) > 0)
-    .map((profile) => `${profile.name} ×${unit.models[profile.id]}`)
-    .join(", ");
-  return line === "" ? null : line;
-}
-
 export function countFields(
   catalogues: Catalogues,
   unit: UnitTaken,
 ): CountField[] {
   const entry = entryOf(catalogues, unit);
-  const fields = profilesOf(catalogues, unit)
+  const bought: CountField[] =
+    entry && entry.squadron_max !== null
+      ? [
+          {
+            kind: "vehicles",
+            label: unitName(catalogues, unit),
+            min: 1,
+            max: entry.squadron_max,
+            value: unit.vehicles ?? 1,
+          },
+        ]
+      : [];
+  return [
+    ...bought,
+    ...profilesOf(catalogues, unit)
+      .filter(
+        (profile) =>
+          profile.id in unit.models &&
+          (profile.models_max === null ||
+            profile.models_max > profile.models_min),
+      )
+      .map((profile): CountField => ({
+        kind: "profile",
+        profileId: profile.id,
+        label: profile.name,
+        min:
+          profile.id === unit.grade
+            ? Math.max(profile.models_min, 1)
+            : profile.models_min,
+        max: profile.models_max,
+        value: unit.models[profile.id] ?? 0,
+      })),
+  ];
+}
+
+export function modelsLine(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): string | null {
+  const entry = entryOf(catalogues, unit);
+  if (entry?.points_basis_id === BASIS_SEE_DATAFAX) {
+    return null;
+  }
+  const stepped = new Set(
+    countFields(catalogues, unit).map((field) => field.profileId),
+  );
+  const each = entry && entry.squadron_max !== null ? (unit.vehicles ?? 1) : 1;
+  const line = profilesOf(catalogues, unit)
     .filter(
       (profile) =>
-        profile.id in unit.models &&
-        (profile.models_max === null ||
-          profile.models_max > profile.models_min),
+        !stepped.has(profile.id) && (unit.models[profile.id] ?? 0) > 0,
     )
-    .map((profile): CountField => ({
-      kind: "profile",
-      profileId: profile.id,
-      label: profile.name,
-      min:
-        profile.id === unit.grade
-          ? Math.max(profile.models_min, 1)
-          : profile.models_min,
-      max: profile.models_max,
-      value: unit.models[profile.id] ?? 0,
-    }));
-  if (entry && entry.squadron_max !== null) {
-    fields.push({
-      kind: "vehicles",
-      label: "Vehicles",
-      min: 1,
-      max: entry.squadron_max,
-      value: unit.vehicles ?? 1,
-    });
-  }
-  return fields;
+    .map((profile) => `${profile.name} ×${unit.models[profile.id] * each}`)
+    .join(", ");
+  return line === "" ? null : line;
 }
+
+const fieldKey = (field: CountField) =>
+  field.profileId === undefined ? field.kind : String(field.profileId);
+
+export const countLines = (
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): CountLine[] =>
+  countFields(catalogues, unit).map((field) => ({
+    key: fieldKey(field),
+    entry: field.kind === "vehicles",
+    name: field.label,
+    label: `${field.label} ×${field.value}`,
+    fewer: field.value > field.min,
+    more: field.max === null || field.value < field.max,
+  }));
 
 export function withCount(
   unit: UnitTaken,
@@ -379,6 +419,20 @@ export function withCount(
   return field.kind === "profile" && field.profileId !== undefined
     ? { ...unit, models: { ...unit.models, [field.profileId]: clamped } }
     : { ...unit, vehicles: clamped };
+}
+
+export function stepCount(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  key: string,
+  by: 1 | -1,
+): UnitTaken {
+  const field = countFields(catalogues, unit).find(
+    (candidate) => fieldKey(candidate) === key,
+  );
+  return field
+    ? reconcileOptions(catalogues, withCount(unit, field, field.value + by))
+    : unit;
 }
 
 export function listTotal(prices: ListPrice, gone: GoneRow[]): number {
@@ -783,6 +837,7 @@ export function stepOption(
   unit: UnitTaken,
   optionId: number,
   by: 1 | -1,
+  holding = false,
 ): UnitTaken {
   const held = heldOf(catalogues, unit);
   const option = optionIn(held, optionId);
@@ -793,7 +848,9 @@ export function stepOption(
   const taken = unit.options.find((each) => each.unitOptionId === optionId);
   const count = !taken ? 0 : kind === "whole" ? 1 : countOf(unit, taken, kind);
   if (by < 0) {
-    return taken ? withOptionCount(unit, optionId, kind, count - 1) : unit;
+    return taken && !(holding && count <= 1)
+      ? withOptionCount(unit, optionId, kind, count - 1)
+      : unit;
   }
   if (kind === "whole") {
     return taken
@@ -811,6 +868,9 @@ export function stepOption(
   }
   if (count < mostOf(held, unit, option)) {
     return withOptionCount(unit, optionId, kind, count + 1);
+  }
+  if (holding) {
+    return unit;
   }
   const donor = donorOf(held, unit, option);
   const from = donor && optionIn(held, donor.unitOptionId);
@@ -885,6 +945,8 @@ export function takenLines(
             : formatPoints(sum(lines.map((line) => line.amount))),
         stepped: kind !== "whole" && capOf(held, unit, option) > 1,
         more: kind !== "whole" && canStepUp(held, unit, option),
+        holdFewer: kind !== "whole" && count > 1,
+        holdMore: kind !== "whole" && count < mostOf(held, unit, option),
       },
     ];
   });

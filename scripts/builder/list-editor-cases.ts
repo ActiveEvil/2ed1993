@@ -6,6 +6,7 @@ import {
   bandGroups,
   choiceName,
   countFields,
+  countLines,
   inPanelOrder,
   listChoicesToMake,
   listTotal,
@@ -16,6 +17,7 @@ import {
   orderForSaving,
   priceLabel,
   reconcileOptions,
+  stepCount,
   stepOption,
   summaryLine,
   takeOption,
@@ -203,10 +205,22 @@ const catalogue = {
 const madeUp = {
   list: { id: 99 },
   bands: [{ id: 9, category: "Squads", position: 1 }],
-  entries: [entry(901, 9, 1, 2, 10), entry(902, 9, 2, 2, 10)],
+  entries: [
+    entry(901, 9, 1, 2, 10),
+    entry(902, 9, 2, 2, 10),
+    entry(903, 9, 3, 2, 10),
+  ],
   units: [
     unitRow(901, "Counted", profiles([[9011, "Trooper", 5, 10]])),
     unitRow(902, "Open", profiles([[9021, "Trooper", 1, null]])),
+    unitRow(
+      903,
+      "Led",
+      profiles([
+        [9031, "Leader", 1, 1],
+        [9032, "Trooper", 0, 4],
+      ]),
+    ),
   ],
   entryOptions: [],
   unitOptions: [],
@@ -513,7 +527,7 @@ const offerCatalogues = new Map([
       ],
       units: [
         unitRow(231, "Servitor Bodyguard", profiles([[244, "Servitor", 1, 5]])),
-        unitRow(233, "Tarantula", profiles([[246, "Tarantula", 1, 1]])),
+        unitRow(233, "Tarantula", profiles([[246, "Servitor", 1, 1]])),
       ],
       weapons: [
         { id: 1290, name: "Hand Flamer" },
@@ -946,7 +960,7 @@ const optionCases: ListEditorCase[] = [
         summary(one),
         "20 of 600 points. 1 choice not yet made.",
       );
-      const bare = counting(one, "Vehicles", 3);
+      const bare = counting(one, "Tarantula", 3);
       expect(
         problems,
         "three, none armed: block",
@@ -996,7 +1010,7 @@ const optionCases: ListEditorCase[] = [
         ["Twin Lascannon ×2", true, true],
         ["Twin Heavy Bolters", true, true],
       ]);
-      const two = counting(armed, "Vehicles", 2);
+      const two = counting(armed, "Tarantula", 2);
       expect(problems, "two: held", two.options, [
         { unitOptionId: 294, vehicles: 2 },
       ]);
@@ -1375,6 +1389,208 @@ const optionCases: ListEditorCase[] = [
       return problems;
     },
   },
+  {
+    id: "LE-35",
+    label: "a count of models on a line of its own (LB-158, LB-159)",
+    source: "made-up fixture; list 1 and list 12 rows read 3 December 2026",
+    run: () => {
+      const problems: string[] = [];
+      const made = listOf({ armyListId: 99 });
+      const view = (from: typeof catalogues, unit: UnitTaken) =>
+        countLines(from, unit).map((line) => [
+          line.label,
+          line.fewer,
+          line.more,
+        ]);
+      const counted = unitToAdd(madeUpCatalogues, made, 901, undefined, "c");
+      const open = unitToAdd(madeUpCatalogues, made, 902, undefined, "o");
+      const led = unitToAdd(madeUpCatalogues, made, 903, undefined, "l");
+      if (!counted || !open || !led) {
+        return ["the fixture gave no unit to add"];
+      }
+      expect(problems, "at the least", view(madeUpCatalogues, counted), [
+        ["Trooper ×5", false, true],
+      ]);
+      expect(
+        problems,
+        "no plain line where every profile is stepped",
+        modelsLine(madeUpCatalogues, counted),
+        null,
+      );
+      const key = countLines(madeUpCatalogues, counted)[0].key;
+      const up = (unit: UnitTaken, times: number): UnitTaken =>
+        times < 1
+          ? unit
+          : up(stepCount(madeUpCatalogues, unit, key, 1), times - 1);
+      expect(problems, "one more", view(madeUpCatalogues, up(counted, 1)), [
+        ["Trooper ×6", true, true],
+      ]);
+      expect(problems, "at the most", view(madeUpCatalogues, up(counted, 9)), [
+        ["Trooper ×10", true, false],
+      ]);
+      expect(
+        problems,
+        "not below the least",
+        stepCount(madeUpCatalogues, counted, key, -1).models,
+        { 9011: 5 },
+      );
+      expect(problems, "no upper limit", view(madeUpCatalogues, open), [
+        ["Trooper ×1", false, true],
+      ]);
+      expect(problems, "from none: line", view(madeUpCatalogues, led), [
+        ["Trooper ×0", false, true],
+      ]);
+      expect(
+        problems,
+        "from none: the fixed profile above",
+        modelsLine(madeUpCatalogues, led),
+        "Leader ×1",
+      );
+      expect(
+        problems,
+        "from none: one more",
+        view(
+          madeUpCatalogues,
+          stepCount(
+            madeUpCatalogues,
+            led,
+            countLines(madeUpCatalogues, led)[0].key,
+            1,
+          ),
+        ),
+        [["Trooper ×1", true, true]],
+      );
+      expect(problems, "the Sentinel", view(catalogues, add(204, "s")), [
+        ["Sentinel ×1", false, true],
+      ]);
+      expect(problems, "three Sentinels", view(catalogues, withSentinels(3)), [
+        ["Sentinel ×3", true, false],
+      ]);
+      const squad = servitors();
+      expect(
+        problems,
+        "the Servitors",
+        countLines(offerCatalogues, squad).map((line) => line.label),
+        ["Servitor ×5"],
+      );
+      const armed = taking(squad, 290, 5);
+      expect(
+        problems,
+        "lowering trims the options",
+        heldOptions(
+          stepCount(
+            offerCatalogues,
+            armed,
+            countLines(offerCatalogues, armed)[0].key,
+            -1,
+          ),
+        ),
+        [[290, 4]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-36",
+    label: "the Tarantula's crew follows its number (LB-159, LB-160)",
+    source: "list 12 rows read 3 December 2026; Codex Space Wolves p61",
+    run: () => {
+      const problems: string[] = [];
+      const one = offerUnit(12, 233, "tarantula");
+      const view = (unit: UnitTaken) => [
+        modelsLine(offerCatalogues, unit),
+        ...countLines(offerCatalogues, unit).map((line) => line.label),
+      ];
+      expect(problems, "one", view(one), ["Servitor ×1", "Tarantula ×1"]);
+      const three = counting(one, "Tarantula", 3);
+      expect(problems, "three", view(three), ["Servitor ×3", "Tarantula ×3"]);
+      expect(
+        problems,
+        "three: held",
+        [three.models, three.vehicles],
+        [{ 246: 1 }, 3],
+      );
+      expect(
+        problems,
+        "three: at the most",
+        countLines(offerCatalogues, three).map((line) => [
+          line.entry,
+          line.fewer,
+          line.more,
+        ]),
+        [[true, true, false]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-37",
+    label: "a hold stops at one and at a full group (LB-158)",
+    source: OFFER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const holds = (unit: UnitTaken) =>
+        takenLines(offerCatalogues, unit, offerPrice(unit)).map((line) => [
+          line.label,
+          line.holdFewer,
+          line.holdMore,
+        ]);
+      const holding = (unit: UnitTaken, optionId: number, by: 1 | -1) =>
+        stepOption(offerCatalogues, unit, optionId, by, true);
+      const three = counting(offerUnit(12, 231, "servitors"), "Servitor", 3);
+      const two = taking(three, 290, 2);
+      expect(problems, "two of three: flags", holds(two), [
+        ["Hand Flamer ×2", true, true],
+      ]);
+      const one = holding(two, 290, -1);
+      expect(problems, "held down to one", heldOptions(one), [[290, 1]]);
+      expect(problems, "at one: flags", holds(one), [
+        ["Hand Flamer", false, true],
+      ]);
+      expect(
+        problems,
+        "a hold does not remove the line",
+        heldOptions(holding(one, 290, -1)),
+        [[290, 1]],
+      );
+      expect(
+        problems,
+        "a fresh press does",
+        heldOptions(stepping(one, 290, -1)),
+        [],
+      );
+      const full = taking(two, 291);
+      expect(problems, "full: flags", holds(full), [
+        ["Hand Flamer ×2", true, false],
+        ["Laspistol", false, false],
+      ]);
+      expect(
+        problems,
+        "a hold does not move one across",
+        heldOptions(holding(full, 291, 1)),
+        [
+          [290, 2],
+          [291, 1],
+        ],
+      );
+      expect(
+        problems,
+        "a fresh press does",
+        heldOptions(stepping(full, 291, 1)),
+        [
+          [290, 1],
+          [291, 2],
+        ],
+      );
+      expect(
+        problems,
+        "a hold fills a group that is not full",
+        heldOptions(holding(holding(taking(three, 290), 290, 1), 290, 1)),
+        [[290, 3]],
+      );
+      return problems;
+    },
+  },
 ];
 
 export const listEditorCases: ListEditorCase[] = [
@@ -1495,7 +1711,7 @@ export const listEditorCases: ListEditorCase[] = [
           field.max,
           field.value,
         ]),
-        [["Vehicles", 1, 3, 1]],
+        [["Sentinel", 1, 3, 1]],
       );
       const two = withSentinels(2);
       expect(problems, "two: vehicles", two.vehicles, 2);
