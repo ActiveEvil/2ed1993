@@ -2135,6 +2135,7 @@ export type Database = {
       }
       saved_list_choices: {
         Row: {
+          alternative: number | null
           created_at: string
           datafax_weapon_ammunition_id: number | null
           datafax_weapon_id: number | null
@@ -2152,6 +2153,7 @@ export type Database = {
           unit_id: string
           unit_option_id: number | null
           unit_profile_id: number | null
+          unit_profile_weapon_id: number | null
           updated_at: string | null
           vehicle_card_id: number | null
           vehicles: number | null
@@ -2162,6 +2164,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          alternative?: number | null
           created_at?: string
           datafax_weapon_ammunition_id?: number | null
           datafax_weapon_id?: number | null
@@ -2179,6 +2182,7 @@ export type Database = {
           unit_id: string
           unit_option_id?: number | null
           unit_profile_id?: number | null
+          unit_profile_weapon_id?: number | null
           updated_at?: string | null
           vehicle_card_id?: number | null
           vehicles?: number | null
@@ -2188,6 +2192,7 @@ export type Database = {
           weapons?: number | null
         }
         Update: {
+          alternative?: number | null
           created_at?: string
           datafax_weapon_ammunition_id?: number | null
           datafax_weapon_id?: number | null
@@ -2205,6 +2210,7 @@ export type Database = {
           unit_id?: string
           unit_option_id?: number | null
           unit_profile_id?: number | null
+          unit_profile_weapon_id?: number | null
           updated_at?: string | null
           vehicle_card_id?: number | null
           vehicles?: number | null
@@ -2911,6 +2917,7 @@ export type Database = {
           alternative: number
           bs: string | null
           created_at: string
+          default_alternative: number
           i: string | null
           id: number
           ld: string | null
@@ -2936,6 +2943,7 @@ export type Database = {
           alternative?: number
           bs?: string | null
           created_at?: string
+          default_alternative?: number
           i?: string | null
           id?: number
           ld?: string | null
@@ -2960,6 +2968,7 @@ export type Database = {
           alternative?: number
           bs?: string | null
           created_at?: string
+          default_alternative?: number
           i?: string | null
           id?: number
           ld?: string | null
