@@ -119,7 +119,7 @@ const loadItems = (client: Client, listId: number) =>
   client
     .from("wargear_items")
     .select(
-      "id, wargear_category_id, position, points, weapon_id, armour_id, unit_id, special_rule_id, affiliation_id, wargear_categories!inner()",
+      "id, wargear_category_id, position, points, restriction, weapon_id, armour_id, unit_id, special_rule_id, affiliation_id, wargear_categories!inner()",
     )
     .eq("wargear_categories.army_list_id", listId)
     .order("position");
@@ -185,6 +185,13 @@ const loadUnitOptions = (client: Client, unitIds: number[]) =>
 
 const loadWeapons = (client: Client, weaponIds: number[]) =>
   client.from("weapons").select("id, name").in("id", weaponIds).order("id");
+
+const loadSpecialRules = (client: Client, ruleIds: number[]) =>
+  client
+    .from("unit_special_rules")
+    .select("id, name")
+    .in("id", ruleIds)
+    .order("id");
 
 const loadWargearCards = (client: Client) =>
   client.from("wargear_cards").select("id, name, points").order("id");
@@ -283,22 +290,31 @@ export async function loadCatalogue(client: Client, listId: number) {
     unitOptions.error,
   );
 
-  const weaponIds = distinct(
-    (unitOptions.data ?? []).flatMap((option) => [
+  const weaponIds = distinct([
+    ...(unitOptions.data ?? []).flatMap((option) => [
       option.weapon_id,
       option.replaces_weapon_id,
     ]),
+    ...(items.data ?? []).map((item) => item.weapon_id),
+    ...(itemComponents.data ?? []).map((component) => component.weapon_id),
+  ]);
+  const ruleIds = distinct(
+    (items.data ?? []).map((item) => item.special_rule_id),
   );
 
-  const [weapons, wargearCards, vehicleCards] = await Promise.all([
-    loadWeapons(client, weaponIds),
-    loadWargearCards(client),
-    loadVehicleCards(client),
-  ]);
+  const [weapons, specialRules, wargearCards, vehicleCards] = await Promise.all(
+    [
+      loadWeapons(client, weaponIds),
+      loadSpecialRules(client, ruleIds),
+      loadWargearCards(client),
+      loadVehicleCards(client),
+    ],
+  );
 
   assertNoQueryErrors(
     CONTEXT,
     weapons.error,
+    specialRules.error,
     wargearCards.error,
     vehicleCards.error,
   );
@@ -327,6 +343,7 @@ export async function loadCatalogue(client: Client, listId: number) {
     datafaxWeapons: datafaxWeapons.data ?? [],
     unitOptions: unitOptions.data ?? [],
     weapons: weapons.data ?? [],
+    specialRules: specialRules.data ?? [],
     wargearCards: wargearCards.data ?? [],
     vehicleCards: vehicleCards.data ?? [],
     armour: armour.data ?? [],

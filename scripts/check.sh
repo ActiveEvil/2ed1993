@@ -24,3 +24,4 @@ step saved    $TSX $ENV scripts/builder/check-saved-list.ts
 step editor   $TSX scripts/builder/check-list-editor.ts
 step draft    $TSX scripts/builder/check-list-draft.ts
 step words    $TSX $ENV scripts/builder/check-option-words.tsx
+step items    $TSX $ENV scripts/builder/check-item-words.tsx

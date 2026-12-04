@@ -15,6 +15,13 @@ import {
   SectionHeading,
 } from "@/components/Heading";
 import { Highlighter, HighlighterLink } from "@/components/Highlighter";
+import {
+  ItemWords,
+  datafaxHref,
+  itemParts,
+  itemTarget,
+  ruleAnchor,
+} from "@/components/ItemWords";
 import { JumpBar } from "@/components/JumpBar";
 import { Logo } from "@/components/Logos";
 import { Panel } from "@/components/Panel";
@@ -26,13 +33,8 @@ import {
   ruleName,
   unitHasEquipment,
 } from "@/components/UnitEquipment";
-import { allowances, number, plural } from "@/lib/allowance";
-import {
-  deckCardAnchorId,
-  generateAnchorId,
-  ruleHref,
-  wargearCardHref,
-} from "@/lib/anchors";
+import { allowances } from "@/lib/allowance";
+import { generateAnchorId } from "@/lib/anchors";
 import { publishedLabel } from "@/lib/dates";
 import { loadList } from "@/lib/list-page";
 import { splitExtensions } from "@/lib/magazine";
@@ -48,7 +50,6 @@ import { clsx } from "clsx";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Metadata } from "next/types";
-import { Fragment } from "react";
 
 export const revalidate = 3600;
 
@@ -61,7 +62,6 @@ type List = NonNullable<Awaited<ReturnType<typeof loadList>>["data"]>;
 type RawEntry = List["unit_categories"][number]["army_list_entries"][number];
 type RawItem = List["wargear_categories"][number]["wargear_items"][number];
 type ItemRule = NonNullable<RawItem["special_rule"]>;
-type ItemComponent = RawItem["wargear_item_components"][number];
 type RawOption = RawEntry["army_list_entry_options"][number];
 type Allowances = ReturnType<typeof allowances>;
 
@@ -95,22 +95,6 @@ const MOUNT_SCOPES: Readonly<Record<string, string>> = {
   characters_and_squads: "Mount for any character or squad.",
 };
 
-const datafaxHref = (unit: {
-  name: string;
-  factions: { slug: string; parent: { slug: string } | null } | null;
-  unit_types: { name: string };
-  datafaxes: { origin: string } | null;
-}): string | null => {
-  const page =
-    unit.unit_types.name === "Fortification"
-      ? "fortifications"
-      : (unit.factions?.parent?.slug ?? unit.factions?.slug);
-
-  return unit.datafaxes && page
-    ? `/datafaxes/${page}#${deckCardAnchorId(unit.name, unit.datafaxes.origin)}`
-    : null;
-};
-
 const mountLine = (scope: string | null): string | null =>
   scope === null ? null : (MOUNT_SCOPES[scope] ?? null);
 
@@ -122,54 +106,6 @@ const range = (min: number, max: number | null): string =>
     : max === min
       ? String(min)
       : `${min}–${max}`;
-
-const ruleAnchor = (rule: ItemRule): string =>
-  rule.anchor ?? generateAnchorId(rule.name);
-
-const ruleTarget = (rule: ItemRule): { name: string; href: string } => ({
-  name: rule.name,
-  href: rule.rules ? ruleHref(rule.rules, rule.anchor) : `#${ruleAnchor(rule)}`,
-});
-
-const componentTarget = (
-  component: ItemComponent,
-): { name: string; href: string } | null =>
-  component.weapons
-    ? {
-        name: component.weapons.name,
-        href: `/wargear/weapons#${generateAnchorId(component.weapons.name)}`,
-      }
-    : component.armour
-      ? {
-          name: component.armour.name,
-          href: `/wargear/armour#${generateAnchorId(component.armour.name)}`,
-        }
-      : component.card
-        ? {
-            name: component.card.name,
-            href: wargearCardHref(component.card),
-          }
-        : null;
-
-const itemParts = (item: RawItem) =>
-  item.wargear_item_components.flatMap((component) => {
-    const target = componentTarget(component);
-
-    if (!target) {
-      return [];
-    }
-
-    const many = component.quantity > 1;
-
-    return [
-      {
-        id: component.id,
-        href: target.href,
-        count: many ? `${number(component.quantity)} ` : "",
-        name: many ? plural(target.name) : target.name,
-      },
-    ];
-  });
 
 const shortestName = (names: readonly string[]): string | null =>
   names.reduce<string | null>(
@@ -1004,24 +940,7 @@ export default async function Page(props: {
                         <p>{section.note}</p>
                         <ul>
                           {section.wargear_items.map((item) => {
-                            const target = item.armour
-                              ? {
-                                  name: item.armour.name,
-                                  href: `/wargear/armour#${generateAnchorId(item.armour.name)}`,
-                                }
-                              : item.weapons
-                                ? {
-                                    name: item.weapons.name,
-                                    href: `/wargear/weapons#${generateAnchorId(item.weapons.name)}`,
-                                  }
-                                : item.units
-                                  ? {
-                                      name: item.units.name,
-                                      href: datafaxHref(item.units),
-                                    }
-                                  : item.special_rule
-                                    ? ruleTarget(item.special_rule)
-                                    : null;
+                            const target = itemTarget(item);
 
                             if (!target) {
                               return null;
@@ -1061,43 +980,7 @@ export default async function Page(props: {
                                 }
                                 className="flex items-baseline gap-2 text-lg"
                               >
-                                {target.href === null ? (
-                                  <span className="whitespace-nowrap">
-                                    {target.name}
-                                  </span>
-                                ) : (
-                                  <Link
-                                    href={target.href}
-                                    className="whitespace-nowrap underline underline-offset-4"
-                                  >
-                                    {target.name}
-                                  </Link>
-                                )}
-                                {(parts.length > 0 || item.restriction) && (
-                                  <span className="text-sm">
-                                    (
-                                    {parts.map((part, index) => (
-                                      <Fragment key={part.id}>
-                                        {index === 0
-                                          ? "with "
-                                          : index === parts.length - 1
-                                            ? " and "
-                                            : ", "}
-                                        {part.count}
-                                        <Link
-                                          href={part.href}
-                                          className="underline underline-offset-4"
-                                        >
-                                          {part.name}
-                                        </Link>
-                                      </Fragment>
-                                    ))}
-                                    {parts.length > 0 &&
-                                      item.restriction &&
-                                      "; "}
-                                    {item.restriction})
-                                  </span>
-                                )}
+                                <ItemWords item={item} />
                                 <span
                                   className="flex-1 border-b-2 border-dotted border-leader-ink"
                                   aria-hidden="true"

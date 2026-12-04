@@ -33,6 +33,7 @@
   ],
   "design_components": [
     {"key": "components/FilterField.tsx", "reason": "rendered through RowFilter in the JumpBar specimen"},
+    {"key": "components/ItemWords.tsx", "reason": "the words of the list page's Equipment row; the row's form stays in the page"},
     {"key": "components/Lightbox.tsx", "reason": "rendered through Gallery, ruled 7 October"},
     {"key": "components/OptionSentence.tsx", "reason": "rendered through UnitEquipment in the Army list entry specimen"},
     {"key": "components/OpenableFigure.tsx", "reason": "rendered through ImageWithCredit, ruled 7 October"}

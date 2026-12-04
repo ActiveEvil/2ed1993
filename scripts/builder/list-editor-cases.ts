@@ -1,5 +1,7 @@
+import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
+import { itemName, wordedItem } from "@/lib/item-words";
 import {
   type BandGroup,
   MUST_TAKE_ONE_OF,
@@ -395,6 +397,167 @@ const optionNameCases: ListEditorCase[] = NAMES.map(
         return [`the fixture holds no option ${optionId}`];
       }
       expect(problems, "name", optionName(named, option), want);
+      return problems;
+    },
+  }),
+);
+
+const ITEMS_SOURCE =
+  "code brief part 4b pass 2a, item rows read 4 December 2026; ids other than the items' and the Targeter's are made up";
+
+const itemRow = (id: number, rest: object = {}) => ({
+  id,
+  restriction: null,
+  weapon_id: null,
+  armour_id: null,
+  unit_id: null,
+  special_rule_id: null,
+  ...rest,
+});
+
+const partRow = (
+  id: number,
+  wargear_item_id: number,
+  position: number,
+  rest: object,
+) => ({
+  id,
+  wargear_item_id,
+  position,
+  quantity: 1,
+  weapon_id: null,
+  armour_id: null,
+  wargear_card_id: null,
+  ...rest,
+});
+
+const worded = {
+  weapons: [
+    { id: 861, name: "Power Fist" },
+    { id: 862, name: "Cyclone Missile Launcher" },
+    { id: 863, name: "Chain-Axe" },
+    { id: 864, name: "Power Maul" },
+    { id: 865, name: "Storm Bolter" },
+    { id: 866, name: "Death Spinner Monofilament Gun" },
+    { id: 867, name: "Missile Launcher" },
+  ],
+  armour: [
+    { id: 871, name: "Flak Armour" },
+    { id: 872, name: "Terminator Armour" },
+    { id: 873, name: "Suppression Shield" },
+  ],
+  wargearCards: [{ id: 8, name: "Targeter", points: null }],
+  specialRules: [
+    { id: 881, name: "Crazed" },
+    { id: 882, name: "Warp Spider Jump Generator" },
+    { id: 883, name: "Dark Reaper Range Finder" },
+  ],
+  items: [
+    itemRow(62, { weapon_id: 861 }),
+    itemRow(1, { armour_id: 871 }),
+    itemRow(379, { special_rule_id: 881, restriction: "Not Ratlings" }),
+    itemRow(80, {
+      weapon_id: 862,
+      restriction: "Carried as well as the Storm Bolter",
+    }),
+    itemRow(258, { weapon_id: 863, restriction: "World Eaters only" }),
+    itemRow(184, { weapon_id: 864 }),
+    itemRow(103, { armour_id: 872 }),
+    itemRow(457, { special_rule_id: 882 }),
+    itemRow(454, {
+      special_rule_id: 883,
+      restriction: "Frag and Krak missiles",
+    }),
+  ],
+  itemComponents: [
+    partRow(891, 184, 0, { armour_id: 873 }),
+    partRow(892, 103, 0, { weapon_id: 865 }),
+    partRow(893, 103, 1, { wargear_card_id: 8 }),
+    partRow(894, 103, 2, { weapon_id: 861 }),
+    partRow(895, 457, 0, { weapon_id: 866, quantity: 2 }),
+    partRow(896, 454, 0, { weapon_id: 867 }),
+  ],
+} as unknown as Catalogue;
+
+const ITEMS: [
+  id: string,
+  item: number,
+  what: string,
+  name: string,
+  bracket: string | null,
+][] = [
+  ["LE-41", 62, "Assault Weapons, list 5", "Power Fist", null],
+  ["LE-42", 1, "Armour, list 3", "Flak Armour", null],
+  ["LE-43", 379, "Veteran Abilities, list 1", "Crazed", "(Not Ratlings)"],
+  [
+    "LE-44",
+    80,
+    "Terminator Heavy Weapons, list 5",
+    "Cyclone Missile Launcher",
+    "(Carried as well as the Storm Bolter)",
+  ],
+  [
+    "LE-45",
+    258,
+    "Assault Weapons, list 11",
+    "Chain-Axe",
+    "(World Eaters only)",
+  ],
+  [
+    "LE-46",
+    184,
+    "Adeptus Arbites Assault Weapons, list 3",
+    "Power Maul",
+    "(with Suppression Shield)",
+  ],
+  [
+    "LE-47",
+    103,
+    "Armour, list 5",
+    "Terminator Armour",
+    "(with Storm Bolter, Targeter and Power Fist)",
+  ],
+  [
+    "LE-48",
+    457,
+    "Exarch Wargear, list 13",
+    "Warp Spider Jump Generator",
+    "(with two Death Spinner Monofilament Guns)",
+  ],
+  [
+    "LE-49",
+    454,
+    "Exarch Wargear, list 13",
+    "Dark Reaper Range Finder",
+    "(with Missile Launcher; Frag and Krak missiles)",
+  ],
+];
+
+const bracketOf = (markup: string): string | null => {
+  const bracket = /<span class="text-sm">(.*?)<\/span>/.exec(markup);
+  return bracket ? bracket[1].replace(/<[^>]*>/g, "") : null;
+};
+
+const itemCases: ListEditorCase[] = ITEMS.map(
+  ([id, itemId, what, name, bracket]) => ({
+    id,
+    label: `Item ${itemId} is named (${what})`,
+    source: ITEMS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const item = worded.items.find((each) => each.id === itemId);
+      if (!item) {
+        return [`the fixture holds no item ${itemId}`];
+      }
+      const markup = renderToStaticMarkup(
+        createElement(ItemWords, {
+          item: wordedItem(worded, item),
+          links: false,
+        }),
+      );
+      expect(problems, "name", itemName(worded, item), name);
+      expect(problems, "bracket", bracketOf(markup), bracket);
+      expect(problems, "no link", markup.includes("<a "), false);
       return problems;
     },
   }),
@@ -2253,4 +2416,5 @@ export const listEditorCases: ListEditorCase[] = [
   },
   ...optionNameCases,
   ...optionCases,
+  ...itemCases,
 ];
