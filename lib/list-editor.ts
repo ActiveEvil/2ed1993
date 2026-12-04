@@ -2,6 +2,7 @@ import {
   type EquipmentOption,
   type SentenceProfile,
   hasLead,
+  leadsAnyOf,
   sharesLead,
 } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
@@ -29,6 +30,7 @@ import {
   priceList,
   priceRow,
   smallestSelection,
+  upgradeTarget,
 } from "@/lib/pricing";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 
@@ -36,9 +38,18 @@ type Catalogues = ReadonlyMap<number, Catalogue>;
 type Entry = Catalogue["entries"][number];
 
 const BASIS_PER_ENTRY = 1;
+const BASIS_PER_MODEL = 2;
+const BASIS_PER_BASE = 3;
 const BASIS_SEE_DATAFAX = 4;
 const BASIS_PER_MODEL_UPGRADE = 5;
 const BASIS_PER_MASTERY_LEVEL = 6;
+
+const UPGRADE_BASES: ReadonlySet<number | null> = new Set([
+  BASIS_PER_ENTRY,
+  BASIS_PER_MODEL,
+  BASIS_PER_BASE,
+  BASIS_PER_MODEL_UPGRADE,
+]);
 
 const PANEL_GROUPS: [OptionGroup, string][] = [
   ["wargear", "Wargear"],
@@ -108,6 +119,7 @@ export type OfferedOption = {
   taken: boolean;
   open: boolean;
   choice: "first" | "member" | null;
+  run: "first" | "member" | null;
   byName: boolean;
   option: EquipmentOption;
   previous: EquipmentOption | null;
@@ -270,6 +282,8 @@ export function bandGroups(
       ""
     );
   };
+  const placeOf = (unit: UnitTaken) =>
+    entryOf(catalogues, unit)?.position ?? Number.MAX_SAFE_INTEGER;
   const goneUnits = gone.filter(isGoneUnit);
   const names = new Set(bands.map((band) => band.category));
   const strays = [
@@ -287,11 +301,19 @@ export function bandGroups(
     name: string,
     lines: OfferedLine[],
   ): BandGroup => {
-    const live = units.filter((unit) =>
-      bandId !== null && unit.listId === list.armyListId
-        ? entryOf(catalogues, unit)?.unit_category_id === bandId
-        : bandNameOf(unit) === name,
-    );
+    const live = units
+      .filter((unit) =>
+        bandId !== null && unit.listId === list.armyListId
+          ? entryOf(catalogues, unit)?.unit_category_id === bandId
+          : bandNameOf(unit) === name,
+      )
+      .sort(
+        (a, b) =>
+          Number(a.listId !== list.armyListId) -
+            Number(b.listId !== list.armyListId) ||
+          a.listId - b.listId ||
+          placeOf(a) - placeOf(b),
+      );
     const lost = goneUnits.filter((row) => row.snapshot.band === name);
     const count = live.length + lost.length;
     const points =
@@ -694,6 +716,28 @@ export function optionMost(
   return held && option ? mostOf(held, unit, option) : 0;
 }
 
+function inRuns(
+  profiles: SentenceProfile[],
+  rows: OfferedOption[],
+): OfferedOption[] {
+  const fits = (row: OfferedOption) =>
+    row.choice === null && leadsAnyOf(profiles, row.option);
+  const joined = (a?: OfferedOption, b?: OfferedOption) =>
+    a !== undefined &&
+    b !== undefined &&
+    fits(a) &&
+    fits(b) &&
+    sharesLead(profiles, a.option, b.option);
+  return rows.map((row, index) => ({
+    ...row,
+    run: joined(rows[index - 1], row)
+      ? "member"
+      : joined(row, rows[index + 1])
+        ? "first"
+        : null,
+  }));
+}
+
 export function optionPanel(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -715,6 +759,7 @@ export function optionPanel(
         return [];
       }
       const row = priceRow(held.catalogue, held.entry.id, option.id);
+      const target = row ? null : upgradeTarget(held.catalogue, option.id);
       const { previous, members } = optionNeighbours(byGroup[key], option);
       const byName =
         members.length > 1 && members.every((member) => !member.optional);
@@ -736,7 +781,13 @@ export function optionPanel(
                 points_percent: row.points_percent,
                 points_bases: basisName(row.points_basis_id),
               })
-            : null,
+            : target && UPGRADE_BASES.has(target.points_basis_id)
+              ? formatOptionCost({
+                  points: target.points,
+                  points_percent: null,
+                  points_bases: basisName(target.points_basis_id),
+                })
+              : null,
           taken: unit.options.some((each) => each.unitOptionId === option.id),
           open: canStepUp(held, unit, source),
           choice: byName
@@ -744,6 +795,7 @@ export function optionPanel(
               ? ("first" as const)
               : ("member" as const)
             : choice,
+          run: null,
           byName,
           option,
           previous,
@@ -751,7 +803,9 @@ export function optionPanel(
         },
       ];
     }),
-  })).filter((group) => group.options.length > 0);
+  }))
+    .filter((group) => group.options.length > 0)
+    .map((group) => ({ ...group, options: inRuns(profiles, group.options) }));
   return groups.length === 0
     ? null
     : {

@@ -569,6 +569,99 @@ const offerCatalogues = new Map([
     }),
   ],
   [
+    97,
+    offerCatalogue(97, 970, {
+      entries: [entry(921, 970, 1, PER_MODEL, 10)],
+      units: [
+        unitRow(
+          921,
+          "Runs",
+          profiles([
+            [9211, "Trooper", 5, 10],
+            [9212, "Leader", 1, 1],
+          ]),
+        ),
+      ],
+      weapons: [{ id: 9821, name: "Axe" }],
+      unitOptions: [
+        offeredOption(9201, 921, { weapon_id: 9821, unit_profile_id: 9211 }),
+        offeredOption(9202, 921, { weapon_id: 9821, unit_profile_id: 9211 }),
+        offeredOption(9203, 921, {
+          weapon_id: 9821,
+          unit_profile_id: 9211,
+          models_max: 1,
+        }),
+        offeredOption(9204, 921, {
+          weapon_id: 9821,
+          unit_profile_id: 9211,
+          models_max: 1,
+        }),
+        offeredOption(9205, 921, { weapon_id: 9821, unit_profile_id: 9212 }),
+        offeredOption(9206, 921, { weapon_id: 9821, unit_profile_id: 9212 }),
+        offeredOption(9207, 921, {
+          weapon_id: 9821,
+          whole_unit: true,
+          alternative: 1,
+        }),
+        offeredOption(9208, 921, {
+          weapon_id: 9821,
+          whole_unit: true,
+          alternative: 1,
+        }),
+        offeredOption(9209, 921, { weapon_id: 9821, whole_unit: true }),
+        offeredOption(9210, 921, {
+          whole_unit: true,
+          note: "May ride.",
+        }),
+        offeredOption(9213, 921, { weapon_id: 9821 }),
+      ],
+      entryOptions: [optionPrice(9214, 921, 9210, 40, PER_ENTRY)],
+    }),
+  ],
+  [
+    96,
+    offerCatalogue(96, 960, {
+      entries: [
+        entry(931, 960, 1, PER_MODEL, 10),
+        entry(932, 960, 2, PER_MODEL_UPGRADE, 10),
+        entry(933, 960, 3, PER_ENTRY, 20),
+        entry(934, 960, 4, 4, null),
+      ],
+      units: [
+        unitRow(
+          931,
+          "Squad",
+          profiles([
+            [9311, "Sergeant", 1, 1],
+            [9312, "Trooper", 4, 9],
+          ]),
+        ),
+        unitRow(932, "Veteran", profiles([[9321, "Veteran", 1, 1]])),
+        unitRow(933, "Boss", profiles([[9331, "Boss", 1, 1]])),
+        unitRow(934, "Driver", profiles([[9341, "Driver", 1, 1]])),
+      ],
+      unitOptions: [
+        offeredOption(9301, 931, {
+          unit_profile_id: 9311,
+          to_unit_profile_id: 9321,
+        }),
+        offeredOption(9302, 931, {
+          unit_profile_id: 9311,
+          to_unit_profile_id: 9331,
+        }),
+        offeredOption(9303, 931, {
+          unit_profile_id: 9311,
+          to_unit_profile_id: 9341,
+        }),
+        offeredOption(9304, 931, {
+          unit_profile_id: 9311,
+          to_unit_profile_id: 9321,
+        }),
+      ],
+      entryOptions: [optionPrice(9305, 931, 9304, 3, PER_ENTRY)],
+    }),
+  ],
+  [
     13,
     offerCatalogue(13, 130, {
       entries: [entry(289, 130, 1, PER_MODEL, 67)],
@@ -1587,6 +1680,184 @@ const optionCases: ListEditorCase[] = [
         "a hold fills a group that is not full",
         heldOptions(holding(holding(taking(three, 290), 290, 1), 290, 1)),
         [[290, 3]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-38",
+    label: 'neighbouring rows that share a lead stand under "any of" (LB-163)',
+    source: "LB-163, 3 December 2026; a made-up unit",
+    run: () => {
+      const problems: string[] = [];
+      const heads = (unit: UnitTaken) =>
+        optionPanel(offerCatalogues, unit)?.groups.flatMap((group) =>
+          group.options.map((offered) => [
+            offered.id,
+            offered.choice,
+            offered.run,
+          ]),
+        );
+      expect(problems, "runs", heads(offerUnit(97, 921, "runs")), [
+        [9201, null, "first"],
+        [9202, null, "member"],
+        [9203, null, null],
+        [9204, null, null],
+        [9205, null, null],
+        [9206, null, null],
+        [9207, "first", null],
+        [9208, "member", null],
+        [9209, null, "first"],
+        [9210, null, "member"],
+        [9213, null, null],
+      ]);
+      expect(problems, "the counted unit", heads(offerUnit(98, 911, "c")), [
+        [9112, null, null],
+        [9114, null, "first"],
+        [9115, null, "member"],
+      ]);
+      expect(
+        problems,
+        "alternatives take no run",
+        heads(servitors())?.map(([, , run]) => run),
+        [null, null, null],
+      );
+      const panel = optionPanel(offerCatalogues, offerUnit(97, 921, "runs"));
+      const rows = panel?.groups[0].options ?? [];
+      const markup = (
+        index: number,
+        part?: "lead" | "rest",
+        of?: "one" | "any",
+      ) =>
+        panel && rows[index]
+          ? renderToStaticMarkup(
+              createElement(OptionSentence, {
+                option: rows[index].option,
+                previous: rows[index].previous,
+                members: rows[index].members,
+                profiles: panel.profiles,
+                unitId: panel.unitId,
+                links: false,
+                stop: false,
+                part,
+                of,
+              }),
+            )
+          : "";
+      expect(
+        problems,
+        "a head for any model",
+        markup(0, "lead", "any"),
+        "<strong>Trooper, any model</strong> \u2013 any of",
+      );
+      expect(
+        problems,
+        "a row under it",
+        markup(1, "rest"),
+        "equipped with Axe",
+      );
+      expect(
+        problems,
+        "a head for the whole unit",
+        markup(8, "lead", "any"),
+        "<strong>The whole unit</strong> \u2013 any of",
+      );
+      expect(
+        problems,
+        "a row of a note alone",
+        markup(9, "rest"),
+        '<span class="dynamic-content compact">May ride.</span>',
+      );
+      expect(
+        problems,
+        "the head of alternatives is unchanged",
+        markup(6, "lead"),
+        "<strong>The whole unit</strong> \u2013 one of",
+      );
+      expect(
+        problems,
+        "a limited lead keeps its sentence",
+        markup(2),
+        "<strong>Trooper</strong><strong>, up to 1 model</strong> \u2013 equipped with Axe",
+      );
+      expect(
+        problems,
+        "a profile alone keeps its sentence",
+        markup(4),
+        "<strong>Leader</strong> \u2013 equipped with Axe",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-39",
+    label: "an upgrade with no price row shows its own entry's price",
+    source:
+      "Thomas, 4 December 2026; options 22, 264 and 466 read live; a made-up unit",
+    run: () => {
+      const problems: string[] = [];
+      const squad = offerUnit(96, 931, "squad");
+      const costs = (unit: UnitTaken) =>
+        optionPanel(offerCatalogues, unit)?.groups.flatMap((group) =>
+          group.options.map((offered) => [offered.id, offered.cost]),
+        );
+      expect(problems, "costs", costs(squad), [
+        [9301, "+10pts per model"],
+        [9302, "20pts"],
+        [9303, null],
+        [9304, "3pts"],
+      ]);
+      const veteran = taking(squad, 9301);
+      expect(
+        problems,
+        "the taken line",
+        takenLines(offerCatalogues, veteran, offerPrice(veteran)).map(
+          (line) => [line.optionId, line.price],
+        ),
+        [[9301, "10pts"]],
+      );
+      expect(problems, "the total", offerPrice(veteran).total, 60);
+      return problems;
+    },
+  },
+  {
+    id: "LE-40",
+    label: "a band's units stand in the army list's order (LB-165)",
+    source: "LB-165, 4 December 2026",
+    run: () => {
+      const problems: string[] = [];
+      const units = [
+        add(203, "russ"),
+        add(204, "sentinel"),
+        add(1, "squad"),
+        add(194, "command"),
+        add(1, "second squad"),
+        add(193, "hq", 196),
+      ];
+      const groups = groupsOf(units);
+      expect(
+        problems,
+        "bands",
+        groups.map((group) => [
+          group.name,
+          group.units.map((unit) => unit.key),
+        ]),
+        [
+          ["Command", ["hq", "command"]],
+          ["Battle Line", ["squad", "second squad", "russ", "sentinel"]],
+        ],
+      );
+      expect(
+        problems,
+        "saved in the same order",
+        orderForSaving(groups).map((unit) => unit.key),
+        ["hq", "command", "squad", "second squad", "russ", "sentinel"],
+      );
+      expect(
+        problems,
+        "the units as held are not moved",
+        units.map((unit) => unit.key),
+        ["russ", "sentinel", "squad", "command", "second squad", "hq"],
       );
       return problems;
     },

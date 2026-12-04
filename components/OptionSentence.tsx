@@ -180,6 +180,17 @@ export const sharesLead = (
   a.profile?.name === b.profile?.name &&
   scopeOf(profiles, a) === scopeOf(profiles, b);
 
+const ANY_OF_SCOPES: ReadonlySet<string | null> = new Set([
+  "The whole unit",
+  "Any model",
+  "any model",
+]);
+
+export const leadsAnyOf = (
+  profiles: SentenceProfile[],
+  option: EquipmentOption,
+): boolean => ANY_OF_SCOPES.has(scopeOf(profiles, option));
+
 export const OptionSentence: React.FC<{
   option: EquipmentOption;
   previous: EquipmentOption | null;
@@ -191,6 +202,7 @@ export const OptionSentence: React.FC<{
   categoryHref?: (category: string) => string | null;
   links?: boolean;
   part?: "lead" | "rest";
+  of?: "one" | "any";
   stop?: boolean;
 }> = ({
   option,
@@ -203,6 +215,7 @@ export const OptionSentence: React.FC<{
   categoryHref,
   links = true,
   part,
+  of = "one",
   stop = true,
 }): React.JSX.Element => {
   const continuation =
@@ -272,7 +285,7 @@ export const OptionSentence: React.FC<{
           {leadProfile && scope && ", "}
           {scope}
         </strong>
-        {` ${DASH} one of`}
+        {` ${DASH} ${of} of`}
       </>
     );
   }

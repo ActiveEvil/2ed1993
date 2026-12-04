@@ -334,8 +334,10 @@ const UnitBlock: React.FC<{
                       links: false,
                       stop: false,
                     };
+                    const under =
+                      offered.choice !== null || offered.run !== null;
                     return [
-                      ...(offered.choice === "first"
+                      ...(offered.choice === "first" || offered.run === "first"
                         ? [
                             <li
                               key={`lead-${offered.id}`}
@@ -344,14 +346,18 @@ const UnitBlock: React.FC<{
                               {offered.byName ? (
                                 MUST_TAKE_ONE_OF
                               ) : (
-                                <OptionSentence {...sentence} part="lead" />
+                                <OptionSentence
+                                  {...sentence}
+                                  part="lead"
+                                  of={offered.run ? "any" : "one"}
+                                />
                               )}
                             </li>,
                           ]
                         : []),
                       <li
                         key={offered.id}
-                        className={clsx(LINE_CLASS, offered.choice && "pl-6")}
+                        className={clsx(LINE_CLASS, under && "pl-6")}
                       >
                         <div className="min-w-0">
                           {offered.byName ? (
@@ -359,7 +365,7 @@ const UnitBlock: React.FC<{
                           ) : (
                             <OptionSentence
                               {...sentence}
-                              part={offered.choice ? "rest" : undefined}
+                              part={under ? "rest" : undefined}
                             />
                           )}
                         </div>
