@@ -623,6 +623,7 @@ type Rule = {
   mode: "stepped" | "uniform" | "pooled";
   each: number;
   holders: number;
+  models: number;
 };
 
 const sectionsOf = (catalogue: Catalogue, option: CatalogueOption) =>
@@ -1022,18 +1023,32 @@ export function optionMost(
   return held && option ? mostOf(held, unit, option) : 0;
 }
 
+const repeats = (opening: Opening, section: Section) =>
+  opening.option.grant_mode === "take_any" &&
+  !opening.option.whole_unit &&
+  !section.distinct_items &&
+  section.limit_scope === "model" &&
+  (opening.character !== null || opening.models === 1) &&
+  !opening.sections.some(
+    (part) =>
+      part.section.id === section.id &&
+      part.items.every((item) => item.special_rule_id !== null),
+  );
+
 function ruleOf(unit: UnitTaken, opening: Opening, section: Section): Rule {
   const { option, character } = opening;
   const scope = section.limit_scope;
   if (scope === "unit") {
-    return { holder: "unit", mode: "uniform", each: 1, holders: 1 };
+    return { holder: "unit", mode: "uniform", each: 1, holders: 1, models: 1 };
   }
   if (scope === "team" || scope === "crew" || option.grant_mode === "crew") {
+    const each = option.quantity ?? 1;
     return {
       holder: scope === "team" || scope === "crew" ? scope : "model",
       mode: "pooled",
-      each: option.quantity ?? 1,
+      each,
       holders: 1,
+      models: each,
     };
   }
   if (option.whole_unit) {
@@ -1042,14 +1057,20 @@ function ruleOf(unit: UnitTaken, opening: Opening, section: Section): Rule {
       mode: "uniform",
       each: 1,
       holders: character ? 1 : modelsOpen(unit, option),
+      models: 1,
     };
   }
-  return {
-    holder: "model",
-    mode: "stepped",
-    each: character ? 1 : capFrom(opening.models, option),
-    holders: 1,
-  };
+  if (repeats(opening, section)) {
+    return {
+      holder: "model",
+      mode: "stepped",
+      each: section.limit_max ?? Number.POSITIVE_INFINITY,
+      holders: 1,
+      models: 1,
+    };
+  }
+  const each = character ? 1 : capFrom(opening.models, option);
+  return { holder: "model", mode: "stepped", each, holders: 1, models: each };
 }
 
 const slotOf = (opening: Opening, itemId: number): ItemSlot => ({
@@ -1105,7 +1126,7 @@ function allowed(
     if (
       limit !== null &&
       some.length > 0 &&
-      total(some) > some[0].rule.each * limit
+      total(some) > some[0].rule.models * limit
     ) {
       return false;
     }
@@ -1114,7 +1135,7 @@ function allowed(
     counted.length === 0 ||
     !readsQuantity(catalogue, opening.option) ||
     total(counted) <=
-      Math.max(...counted.map(({ rule }) => rule.each)) *
+      Math.max(...counted.map(({ rule }) => rule.models)) *
         (opening.option.quantity ?? 0)
   );
 }
@@ -1236,7 +1257,7 @@ function movedItems(
         taken,
       );
       if (to) {
-        put(taken, to, 1);
+        put(taken, to, taken.holders);
       }
       continue;
     }
@@ -1258,8 +1279,9 @@ function movedItems(
           own.filter((opening) => opening.option.unit_profile_id === null),
           taken,
         );
-      if (to) {
-        put(taken, to, taken.holders);
+      const part = to && partOf(to, taken.itemId);
+      if (to && part) {
+        put(taken, to, repeats(to, part.section) ? taken.holders : 1);
       }
       continue;
     }
@@ -1475,7 +1497,11 @@ export function optionPanel(
             return {
               slot,
               name: itemName(catalogue, item),
-              item: wordedItem(catalogue, item),
+              item: catalogue.itemEligibility.some(
+                (row) => row.wargear_item_id === item.id,
+              )
+                ? { ...wordedItem(catalogue, item), restriction: null }
+                : wordedItem(catalogue, item),
               price: item.points === null ? null : formatPoints(item.points),
               taken: unit.items.some((taken) => isSlot(taken, slot)),
               open: stepItem(catalogues, unit, slot, 1) !== unit,

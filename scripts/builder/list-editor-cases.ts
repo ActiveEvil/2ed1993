@@ -2378,8 +2378,14 @@ const sectionCatalogues = new Map([
         sectionItem(353, 10, 2, { weapon_id: 1353 }),
         sectionItem(354, 10, 6, { weapon_id: 1354 }),
         sectionItem(372, 72, 3, { weapon_id: 1372 }),
-        sectionItem(379, 73, 25, { special_rule_id: 1379 }),
-        sectionItem(380, 73, 50, { special_rule_id: 1379 }),
+        sectionItem(379, 73, 25, {
+          special_rule_id: 1379,
+          restriction: "Not Ratlings",
+        }),
+        sectionItem(380, 73, 50, {
+          special_rule_id: 1379,
+          restriction: "Ratlings only",
+        }),
         sectionItem(381, 73, 25, { special_rule_id: 1381 }),
         sectionItem(367, 13, 16, { weapon_id: 1367 }),
         sectionItem(368, 13, 10, { weapon_id: 1368 }),
@@ -2429,6 +2435,24 @@ const sectionCatalogues = new Map([
           quantity: 1,
           ...opening(10),
         }),
+      ],
+    }),
+  ],
+  [
+    6,
+    sectionCatalogue(6, 60, {
+      entries: [entry(223, 60, 1, PER_ENTRY, 60)],
+      units: [unitRow(223, "Exarch", profiles([[9223, "Exarch", 1, 1]]))],
+      specialRules: [{ id: 1114, name: "Rule 114" }],
+      sections: [sectionRow(84, "Exarch Wargear", "model", 1)],
+      items: [
+        sectionItem(454, 84, 50, {
+          special_rule_id: 1114,
+          restriction: "Frag and Krak missiles",
+        }),
+      ],
+      unitOptions: [
+        offeredOption(333, 223, { grant_mode: "take_any", ...opening(84) }),
       ],
     }),
   ],
@@ -2510,6 +2534,11 @@ const offeredRow = (unit: UnitTaken, key: string) =>
 
 const itemLinesOf = (unit: UnitTaken) =>
   itemLines(sectionCatalogues, unit).map((line) => [line.label, line.price]);
+
+const restrictions = (unit: UnitTaken, key: string) =>
+  offeredRow(unit, key)?.sections.flatMap((section) =>
+    section.items.map((item) => [item.slot.itemId, item.item.restriction]),
+  );
 
 const sectionTotal = (unit: UnitTaken) =>
   priceList(sectionCatalogues, [unit]).units[0].total;
@@ -3086,6 +3115,111 @@ const sectionCases: ListEditorCase[] = [
           [12, 1],
           [null, 4],
         ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-66",
+    label: "the Veteran Sergeant takes a second Power Fist (LB-187)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const veteran = upgraded(sectionUnit(5, 11, "tactical"), 22);
+      const fist = slot(62, 21, 12);
+      const two = steppingItem(takingItems(veteran, fist), fist, 1);
+      expect(
+        problems,
+        "items",
+        two.items.map((taken) => [taken.itemId, taken.holders]),
+        [[62, 2]],
+      );
+      expect(problems, "lines", itemLinesOf(two), [
+        ["Veteran Sergeant \u2013 Power Fist \u00d72", "20pts"],
+      ]);
+      const line = itemLines(sectionCatalogues, two)[0];
+      expect(
+        problems,
+        "steps",
+        [line?.stepped, line?.more, line?.holdFewer],
+        [true, true, true],
+      );
+      const armour = slot(103, 21, 12);
+      const armoured = takingItems(veteran, armour);
+      expect(
+        problems,
+        "Terminator Armour once",
+        stepItem(sectionCatalogues, armoured, armour, 1) === armoured,
+        true,
+      );
+      expect(
+        problems,
+        "Terminator Armour's line",
+        itemLines(sectionCatalogues, armoured).map((each) => [
+          each.label,
+          each.stepped,
+        ]),
+        [["Veteran Sergeant \u2013 Terminator Armour", false]],
+      );
+      const sergeant = slot(62, 12, 9);
+      const squad = takingItems(sectionUnit(5, 11, "tactical"), sergeant);
+      expect(
+        problems,
+        "the Sergeant's own row stays at one",
+        stepItem(sectionCatalogues, squad, sergeant, 1) === squad,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-67",
+    label: "a second Power Fist does not go back to the squad (LB-186, LB-187)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const veteran = upgraded(sectionUnit(5, 12, "assault"), 41);
+      const fist = slot(62, 21, 12);
+      const two = steppingItem(takingItems(veteran, fist), fist, 1);
+      const dropped = dropOption(sectionCatalogues, two, 41);
+      expect(problems, "moved back", dropped.items, [
+        { itemId: 62, holder: "model", holders: 1, viaOptionId: 34 },
+      ]);
+      expect(problems, "lines", itemLinesOf(dropped), [
+        ["Power Fist", "10pts"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-68",
+    label: "no restriction where eligibility rows decide (LB-188)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "Ratling Sniper Squad",
+        restrictions(sectionUnit(1, 184, "ratlings"), "399"),
+        [
+          [380, null],
+          [381, null],
+        ],
+      );
+      expect(
+        problems,
+        "Storm Trooper Squad",
+        restrictions(sectionUnit(1, 185, "troopers"), "400"),
+        [
+          [379, null],
+          [381, null],
+        ],
+      );
+      expect(
+        problems,
+        "Exarch",
+        restrictions(sectionUnit(6, 223, "exarch"), "333"),
+        [[454, "Frag and Krak missiles"]],
       );
       return problems;
     },
