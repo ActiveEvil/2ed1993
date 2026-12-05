@@ -1,4 +1,6 @@
+import type { WordedItem } from "@/components/ItemWords";
 import {
+  DASH,
   type EquipmentOption,
   type SentenceProfile,
   hasLead,
@@ -6,6 +8,7 @@ import {
   sharesLead,
 } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
+import { type CatalogueItem, itemName, wordedItem } from "@/lib/item-words";
 import { magazineInitials } from "@/lib/magazine";
 import {
   type OptionGroup,
@@ -19,6 +22,7 @@ import {
 } from "@/lib/option-words";
 import { formatAllowance, formatOptionCost, formatPoints } from "@/lib/points";
 import {
+  type ItemTaken,
   type ListPrice,
   type OptionTaken,
   type PriceLine,
@@ -36,6 +40,7 @@ import type { GoneRow, SavedList } from "@/lib/saved-list";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;
 type Entry = Catalogue["entries"][number];
+type Section = Catalogue["sections"][number];
 
 const BASIS_PER_ENTRY = 1;
 const BASIS_PER_MODEL = 2;
@@ -55,6 +60,12 @@ const PANEL_GROUPS: [OptionGroup, string][] = [
   ["wargear", "Wargear"],
   ["special", "Special"],
 ];
+
+const QUANTITY_MODES: ReadonlySet<string | null> = new Set([
+  "add",
+  "replace",
+  "crew",
+]);
 
 const OPTION_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
   "option",
@@ -112,8 +123,26 @@ export type CountLine = {
   more: boolean;
 };
 
+export type ItemSlot = {
+  itemId: number;
+  viaOptionId: number;
+  profileId?: number;
+};
+
+export type OfferedItem = {
+  slot: ItemSlot;
+  name: string;
+  item: WordedItem;
+  price: string | null;
+  taken: boolean;
+  open: boolean;
+};
+
+export type OfferedSection = { id: number; name: string; items: OfferedItem[] };
+
 export type OfferedOption = {
   id: number;
+  key: string;
   name: string;
   cost: string | null;
   taken: boolean;
@@ -124,6 +153,8 @@ export type OfferedOption = {
   option: EquipmentOption;
   previous: EquipmentOption | null;
   members: EquipmentOption[];
+  sections: OfferedSection[];
+  character: { profiles: SentenceProfile[]; unitId: number } | null;
 };
 
 export type OptionPanel = {
@@ -134,6 +165,18 @@ export type OptionPanel = {
 
 export type TakenLine = {
   optionId: number;
+  name: string;
+  label: string;
+  price: string;
+  stepped: boolean;
+  more: boolean;
+  holdFewer: boolean;
+  holdMore: boolean;
+};
+
+export type ItemLine = {
+  key: string;
+  slot: ItemSlot;
   name: string;
   label: string;
   price: string;
@@ -453,7 +496,10 @@ export function stepCount(
     (candidate) => fieldKey(candidate) === key,
   );
   return field
-    ? reconcileOptions(catalogues, withCount(unit, field, field.value + by))
+    ? reconcileItems(
+        catalogues,
+        reconcileOptions(catalogues, withCount(unit, field, field.value + by)),
+      )
     : unit;
 }
 
@@ -557,10 +603,149 @@ function isOffered(held: Held, option: CatalogueOption): boolean {
   );
 }
 
-function offeredByGroup(held: Held): Record<OptionGroup, EquipmentOption[]> {
+type Character = {
+  upgradeId: number;
+  fromProfileId: number | null;
+  profileId: number;
+  unitId: number;
+};
+
+type Opening = {
+  option: CatalogueOption;
+  profileId: number | undefined;
+  character: Character | null;
+  models: number;
+  sections: { section: Section; items: CatalogueItem[] }[];
+};
+
+type Rule = {
+  holder: ItemTaken["holder"];
+  mode: "stepped" | "uniform" | "pooled";
+  each: number;
+  holders: number;
+};
+
+const sectionsOf = (catalogue: Catalogue, option: CatalogueOption) =>
+  [...option.unit_option_categories]
+    .sort((a, b) => a.position - b.position)
+    .flatMap(({ wargear_category_id }) =>
+      catalogue.sections.filter(
+        (section) => section.id === wargear_category_id,
+      ),
+    );
+
+const sectionItems = (catalogue: Catalogue, section: Section) =>
+  catalogue.items.filter((item) => item.wargear_category_id === section.id);
+
+const ofAbilities = (catalogue: Catalogue, section: Section) => {
+  const items = sectionItems(catalogue, section);
+  return (
+    items.length > 0 && items.every((item) => item.special_rule_id !== null)
+  );
+};
+
+const readsQuantity = (catalogue: Catalogue, option: CatalogueOption) =>
+  option.quantity !== null &&
+  (QUANTITY_MODES.has(option.grant_mode) ||
+    (option.grant_mode === "take_any" &&
+      sectionsOf(catalogue, option).every((section) =>
+        ofAbilities(catalogue, section),
+      )));
+
+function itemOffered(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  unitId: number,
+  item: CatalogueItem,
+): boolean {
+  if (
+    (item.affiliation_id !== null &&
+      item.affiliation_id !== unit.affiliationId) ||
+    itemName(catalogue, item) === ""
+  ) {
+    return false;
+  }
+  const typeId =
+    catalogue.units.find((row) => row.id === unitId)?.unit_type_id ?? null;
+  const rows = catalogue.itemEligibility.filter(
+    (row) => row.wargear_item_id === item.id,
+  );
+  const names = (row: (typeof rows)[number]) =>
+    row.unit_id === unitId ||
+    (row.unit_type_id !== null && row.unit_type_id === typeId);
+  const only = rows.filter((row) => !row.excluded);
+  return (
+    (only.length === 0 || only.some(names)) &&
+    !rows.some((row) => row.excluded && names(row))
+  );
+}
+
+function openingOf(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  option: CatalogueOption,
+  unitId: number,
+  profileId: number | undefined,
+  character: Character | null,
+  excluded: ReadonlySet<number> = new Set(),
+): Opening | null {
+  if (
+    !opensSection(option) ||
+    option.option_group === "support" ||
+    option.per_half
+  ) {
+    return null;
+  }
+  const sections = sectionsOf(catalogue, option)
+    .filter((section) => !excluded.has(section.id))
+    .map((section) => ({
+      section,
+      items: sectionItems(catalogue, section)
+        .filter((item) => itemOffered(catalogue, unit, unitId, item))
+        .sort((a, b) => a.position - b.position),
+    }))
+    .filter((part) => part.items.length > 0);
+  return sections.length === 0
+    ? null
+    : {
+        option,
+        profileId,
+        character,
+        models: modelsOpen(unit, option),
+        sections,
+      };
+}
+
+function ownOpening(
+  held: Held,
+  unit: UnitTaken,
+  option: CatalogueOption,
+): Opening | null {
+  const models = openerModels(held, unit, option);
+  const opening =
+    option.whole_unit || models > 0
+      ? openingOf(
+          held.catalogue,
+          unit,
+          option,
+          held.entry.unit_id,
+          option.unit_profile_id ?? undefined,
+          null,
+        )
+      : null;
+  return opening && { ...opening, models };
+}
+
+function offeredByGroup(
+  held: Held,
+  unit: UnitTaken,
+): Record<OptionGroup, EquipmentOption[]> {
   const offered = new Set(
     held.options
-      .filter((option) => isOffered(held, option))
+      .filter(
+        (option) =>
+          isOffered(held, option) || ownOpening(held, unit, option) !== null,
+      )
       .map((option) => option.id),
   );
   const ordered = optionOrder(
@@ -575,11 +760,130 @@ function offeredByGroup(held: Held): Record<OptionGroup, EquipmentOption[]> {
   };
 }
 
-function offered(held: Held): CatalogueOption[] {
-  const groups = offeredByGroup(held);
+function inGroups(
+  options: CatalogueOption[],
+  groups: Record<OptionGroup, EquipmentOption[]>,
+): CatalogueOption[] {
   return PANEL_GROUPS.flatMap(([group]) => groups[group]).flatMap(({ id }) =>
-    held.options.filter((option) => option.id === id),
+    options.filter((option) => option.id === id),
   );
+}
+
+const offered = (held: Held, unit: UnitTaken): CatalogueOption[] =>
+  inGroups(held.options, offeredByGroup(held, unit));
+
+const panelOrder = (catalogue: Catalogue, options: CatalogueOption[]) =>
+  inGroups(
+    options,
+    optionOrder(options.map((option) => equipmentOption(catalogue, option))),
+  );
+
+function ownOpenings(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  character: Character,
+): Opening[] {
+  return panelOrder(
+    catalogue,
+    catalogue.unitOptions.filter(
+      (option) => option.unit_id === character.unitId,
+    ),
+  ).flatMap((option) => {
+    const opening = openingOf(
+      catalogue,
+      unit,
+      option,
+      character.unitId,
+      character.profileId,
+      character,
+    );
+    return opening ? [opening] : [];
+  });
+}
+
+function charactersOf(held: Held, unit: UnitTaken): Character[] {
+  return panelOrder(held.catalogue, held.options).flatMap(
+    (option): Character[] => {
+      const target =
+        option.to_unit_profile_id !== null &&
+        unit.options.some((taken) => taken.unitOptionId === option.id)
+          ? upgradeTarget(held.catalogue, option.id)
+          : null;
+      if (!target || option.to_unit_profile_id === null) {
+        return [];
+      }
+      const character = {
+        upgradeId: option.id,
+        fromProfileId: option.unit_profile_id,
+        profileId: option.to_unit_profile_id,
+        unitId: target.unit_id,
+      };
+      return ownOpenings(held.catalogue, unit, character).length > 0
+        ? [character]
+        : [];
+    },
+  );
+}
+
+function openerModels(
+  held: Held,
+  unit: UnitTaken,
+  option: CatalogueOption,
+): number {
+  const fewer = option.whole_unit
+    ? 0
+    : charactersOf(held, unit).filter(
+        (character) =>
+          option.unit_profile_id === null ||
+          option.unit_profile_id === character.fromProfileId,
+      ).length;
+  return Math.max(modelsOpen(unit, option) - fewer, 0);
+}
+
+function characterOpenings(
+  held: Held,
+  unit: UnitTaken,
+  character: Character,
+): Opening[] {
+  const { catalogue } = held;
+  const own = ownOpenings(catalogue, unit, character);
+  const opened = new Set(
+    own.flatMap((opening) =>
+      sectionsOf(catalogue, opening.option).map((section) => section.id),
+    ),
+  );
+  const shared = panelOrder(catalogue, held.options).flatMap((option) => {
+    const opening =
+      option.unit_profile_id === null &&
+      !option.whole_unit &&
+      sectionsOf(catalogue, option).every(
+        (section) => section.limit_scope === "model",
+      )
+        ? openingOf(
+            catalogue,
+            unit,
+            option,
+            character.unitId,
+            character.profileId,
+            character,
+            opened,
+          )
+        : null;
+    return opening ? [opening] : [];
+  });
+  return [...own, ...shared];
+}
+
+function openingsOf(held: Held, unit: UnitTaken): Opening[] {
+  return [
+    ...offered(held, unit).flatMap((option) => {
+      const opening = ownOpening(held, unit, option);
+      return opening ? [opening] : [];
+    }),
+    ...charactersOf(held, unit).flatMap((character) =>
+      characterOpenings(held, unit, character),
+    ),
+  ];
 }
 
 function kindOf(held: Held, option: CatalogueOption): OptionKind {
@@ -604,8 +908,10 @@ const modelsOpen = (unit: UnitTaken, option: CatalogueOption) =>
     ? (unit.models[option.unit_profile_id] ?? 0)
     : Math.max(sum(Object.values(unit.models)), 1);
 
-function modelsCap(unit: UnitTaken, option: CatalogueOption): number {
-  const open = modelsOpen(unit, option);
+const modelsCap = (unit: UnitTaken, option: CatalogueOption) =>
+  capFrom(modelsOpen(unit, option), option);
+
+function capFrom(open: number, option: CatalogueOption): number {
   if (option.models_max === null) {
     return open;
   }
@@ -716,12 +1022,419 @@ export function optionMost(
   return held && option ? mostOf(held, unit, option) : 0;
 }
 
+function ruleOf(unit: UnitTaken, opening: Opening, section: Section): Rule {
+  const { option, character } = opening;
+  const scope = section.limit_scope;
+  if (scope === "unit") {
+    return { holder: "unit", mode: "uniform", each: 1, holders: 1 };
+  }
+  if (scope === "team" || scope === "crew" || option.grant_mode === "crew") {
+    return {
+      holder: scope === "team" || scope === "crew" ? scope : "model",
+      mode: "pooled",
+      each: option.quantity ?? 1,
+      holders: 1,
+    };
+  }
+  if (option.whole_unit) {
+    return {
+      holder: "model",
+      mode: "uniform",
+      each: 1,
+      holders: character ? 1 : modelsOpen(unit, option),
+    };
+  }
+  return {
+    holder: "model",
+    mode: "stepped",
+    each: character ? 1 : capFrom(opening.models, option),
+    holders: 1,
+  };
+}
+
+const slotOf = (opening: Opening, itemId: number): ItemSlot => ({
+  itemId,
+  viaOptionId: opening.option.id,
+  ...(opening.profileId === undefined ? {} : { profileId: opening.profileId }),
+});
+
+const inSlot = (taken: ItemTaken, opening: Opening) =>
+  taken.viaOptionId === opening.option.id &&
+  taken.profileId === opening.profileId;
+
+const isSlot = (taken: ItemTaken, slot: ItemSlot) =>
+  taken.itemId === slot.itemId &&
+  taken.viaOptionId === slot.viaOptionId &&
+  taken.profileId === slot.profileId;
+
+const partOf = (opening: Opening, itemId: number) =>
+  opening.sections.find((part) =>
+    part.items.some((item) => item.id === itemId),
+  );
+
+const weightOf = (rule: Rule, taken: ItemTaken) =>
+  rule.mode === "uniform" ? 1 : taken.holders;
+
+function allowed(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  opening: Opening,
+  items: ItemTaken[],
+): boolean {
+  const rows = items.flatMap((taken) => {
+    const part = inSlot(taken, opening)
+      ? partOf(opening, taken.itemId)
+      : undefined;
+    return part
+      ? [{ taken, part, rule: ruleOf(unit, opening, part.section) }]
+      : [];
+  });
+  const total = (some: typeof rows) =>
+    sum(some.map(({ taken, rule }) => weightOf(rule, taken)));
+  const pooled = rows.filter(({ rule }) => rule.mode === "pooled");
+  const counted = rows.filter(({ rule }) => rule.mode !== "pooled");
+  if (rows.some(({ taken, rule }) => weightOf(rule, taken) > rule.each)) {
+    return false;
+  }
+  if (pooled.length > 0 && total(pooled) > (opening.option.quantity ?? 1)) {
+    return false;
+  }
+  for (const part of opening.sections) {
+    const limit = part.section.limit_max;
+    const some = counted.filter((row) => row.part === part);
+    if (
+      limit !== null &&
+      some.length > 0 &&
+      total(some) > some[0].rule.each * limit
+    ) {
+      return false;
+    }
+  }
+  return (
+    counted.length === 0 ||
+    !readsQuantity(catalogue, opening.option) ||
+    total(counted) <=
+      Math.max(...counted.map(({ rule }) => rule.each)) *
+        (opening.option.quantity ?? 0)
+  );
+}
+
+function withHolders(
+  items: ItemTaken[],
+  slot: ItemSlot,
+  holder: ItemTaken["holder"],
+  holders: number,
+): ItemTaken[] {
+  if (holders < 1) {
+    return items.filter((taken) => !isSlot(taken, slot));
+  }
+  return items.some((taken) => isSlot(taken, slot))
+    ? items.map((taken) =>
+        isSlot(taken, slot) ? { ...taken, holders } : taken,
+      )
+    : [
+        ...items,
+        {
+          itemId: slot.itemId,
+          holder,
+          ...(slot.profileId === undefined
+            ? {}
+            : { profileId: slot.profileId }),
+          holders,
+          viaOptionId: slot.viaOptionId,
+        },
+      ];
+}
+
+function clearBeside(
+  held: Held,
+  unit: UnitTaken,
+  option: CatalogueOption,
+  openersOnly: boolean,
+): UnitTaken {
+  const beside = new Set(
+    held.options
+      .filter(
+        (other) =>
+          other.id !== option.id &&
+          alternatives(option, other) &&
+          (!openersOnly || opensSection(other)),
+      )
+      .map((other) => other.id),
+  );
+  return beside.size === 0
+    ? unit
+    : {
+        ...unit,
+        options: unit.options.filter(
+          (taken) => !beside.has(taken.unitOptionId),
+        ),
+        items: unit.items.filter((taken) => !beside.has(taken.viaOptionId)),
+      };
+}
+
+function droppedProfiles(held: Held, unit: UnitTaken): Set<number> {
+  const upgrades = held.options.filter(
+    (option) =>
+      option.to_unit_profile_id !== null &&
+      upgradeTarget(held.catalogue, option.id) !== null,
+  );
+  const taken = (option: CatalogueOption) =>
+    unit.options.some((each) => each.unitOptionId === option.id);
+  const kept = new Set(
+    upgrades.filter(taken).map((option) => option.to_unit_profile_id),
+  );
+  return new Set(
+    upgrades.flatMap((option) =>
+      option.to_unit_profile_id === null ||
+      taken(option) ||
+      kept.has(option.to_unit_profile_id)
+        ? []
+        : [option.to_unit_profile_id],
+    ),
+  );
+}
+
+function movedItems(
+  held: Held,
+  unit: UnitTaken,
+  openings: Opening[],
+): ItemTaken[] {
+  const characters = charactersOf(held, unit);
+  const dropped = droppedProfiles(held, unit);
+  const own = openings.filter(
+    (opening) => opening.character === null && !opening.option.whole_unit,
+  );
+  const into = (candidates: Opening[], taken: ItemTaken) =>
+    candidates.find((opening) => partOf(opening, taken.itemId));
+  const items: ItemTaken[] = [];
+  const put = (taken: ItemTaken, opening: Opening, holders: number) => {
+    const slot = slotOf(opening, taken.itemId);
+    const same = items.findIndex((each) => isSlot(each, slot));
+    if (same === -1) {
+      items.push(...withHolders([], slot, taken.holder, holders));
+    } else {
+      items[same] = { ...items[same], holders: items[same].holders + holders };
+    }
+  };
+  for (const taken of unit.items) {
+    const via = optionIn(held, taken.viaOptionId);
+    const from = via?.unit_profile_id ?? null;
+    const character =
+      via && !via.whole_unit && from !== null && taken.profileId === from
+        ? (unit.models[from] ?? 0) <= 1
+          ? characters.find((each) => each.fromProfileId === from)
+          : undefined
+        : undefined;
+    if (character) {
+      const to = into(
+        openings.filter(
+          (opening) =>
+            opening.character?.upgradeId === character.upgradeId &&
+            opening.option.unit_id === character.unitId,
+        ),
+        taken,
+      );
+      if (to) {
+        put(taken, to, 1);
+      }
+      continue;
+    }
+    if (taken.profileId !== undefined && dropped.has(taken.profileId)) {
+      const old =
+        held.options.find(
+          (option) =>
+            option.to_unit_profile_id === taken.profileId &&
+            !unit.options.some((each) => each.unitOptionId === option.id),
+        )?.unit_profile_id ?? null;
+      const to =
+        into(
+          own.filter(
+            (opening) => old !== null && opening.option.unit_profile_id === old,
+          ),
+          taken,
+        ) ??
+        into(
+          own.filter((opening) => opening.option.unit_profile_id === null),
+          taken,
+        );
+      if (to) {
+        put(taken, to, taken.holders);
+      }
+      continue;
+    }
+    items.push(taken);
+  }
+  return items;
+}
+
+export function reconcileItems(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return unit;
+  }
+  const openings = openingsOf(held, unit);
+  const kept: ItemTaken[] = [];
+  for (const taken of movedItems(held, unit, openings)) {
+    const opening = openings.find((each) => inSlot(taken, each));
+    const part = opening && partOf(opening, taken.itemId);
+    if (!opening || !part) {
+      kept.push(taken);
+      continue;
+    }
+    const rule = ruleOf(unit, opening, part.section);
+    let holders = rule.mode === "uniform" ? rule.holders : taken.holders;
+    while (
+      holders >= 1 &&
+      !allowed(held.catalogue, unit, opening, [...kept, { ...taken, holders }])
+    ) {
+      holders = rule.mode === "uniform" ? 0 : holders - 1;
+    }
+    if (holders >= 1) {
+      kept.push({ ...taken, holders });
+    }
+  }
+  const own = new Set(
+    held.options.filter(opensSection).map((option) => option.id),
+  );
+  const via = [
+    ...new Set(
+      kept.map((taken) => taken.viaOptionId).filter((id) => own.has(id)),
+    ),
+  ];
+  return {
+    ...unit,
+    options: [
+      ...unit.options.filter(
+        (taken) =>
+          !own.has(taken.unitOptionId) || via.includes(taken.unitOptionId),
+      ),
+      ...via
+        .filter(
+          (id) => !unit.options.some((taken) => taken.unitOptionId === id),
+        )
+        .map((id) => ({ unitOptionId: id })),
+    ],
+    items: kept,
+  };
+}
+
+function locate(held: Held, unit: UnitTaken, slot: ItemSlot) {
+  for (const opening of openingsOf(held, unit)) {
+    const part =
+      opening.option.id === slot.viaOptionId &&
+      opening.profileId === slot.profileId
+        ? partOf(opening, slot.itemId)
+        : undefined;
+    if (part) {
+      return { opening, rule: ruleOf(unit, opening, part.section) };
+    }
+  }
+  return null;
+}
+
+export function stepItem(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  slot: ItemSlot,
+  by: 1 | -1,
+  holding = false,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const found = held && locate(held, unit, slot);
+  if (!held || !found) {
+    return unit;
+  }
+  const { opening, rule } = found;
+  const taken = unit.items.find((each) => isSlot(each, slot));
+  const count = taken?.holders ?? 0;
+  if (by < 0) {
+    return taken && !(holding && count <= 1)
+      ? reconcileItems(catalogues, {
+          ...unit,
+          items: withHolders(
+            unit.items,
+            slot,
+            rule.holder,
+            rule.mode === "uniform" ? 0 : count - 1,
+          ),
+        })
+      : unit;
+  }
+  const next = rule.mode === "uniform" ? rule.holders : count + 1;
+  if ((taken && rule.mode === "uniform") || next < 1) {
+    return unit;
+  }
+  const start =
+    taken || opening.character
+      ? unit
+      : clearBeside(held, unit, opening.option, false);
+  const items = withHolders(start.items, slot, rule.holder, next);
+  const settle = (chosen: ItemTaken[]) =>
+    reconcileItems(catalogues, { ...start, items: chosen });
+  if (allowed(held.catalogue, unit, opening, items)) {
+    return settle(items);
+  }
+  if (holding || rule.mode === "pooled") {
+    return unit;
+  }
+  for (const donor of [...start.items].reverse()) {
+    const part = inSlot(donor, opening)
+      ? partOf(opening, donor.itemId)
+      : undefined;
+    if (!part || isSlot(donor, slot)) {
+      continue;
+    }
+    const donorRule = ruleOf(unit, opening, part.section);
+    const moved = withHolders(
+      items,
+      donor,
+      donor.holder,
+      donorRule.mode === "uniform" ? 0 : donor.holders - 1,
+    );
+    if (allowed(held.catalogue, unit, opening, moved)) {
+      return settle(moved);
+    }
+  }
+  return unit;
+}
+
+export const takeItem = (
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  slot: ItemSlot,
+): UnitTaken =>
+  unit.items.some((taken) => isSlot(taken, slot))
+    ? unit
+    : stepItem(catalogues, unit, slot, 1);
+
+export const removeItem = (
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  slot: ItemSlot,
+): UnitTaken =>
+  reconcileItems(catalogues, {
+    ...unit,
+    items: unit.items.filter((taken) => !isSlot(taken, slot)),
+  });
+
+export const dropOption = (
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+): UnitTaken => reconcileItems(catalogues, removeOption(unit, optionId));
+
 function inRuns(
   profiles: SentenceProfile[],
   rows: OfferedOption[],
 ): OfferedOption[] {
   const fits = (row: OfferedOption) =>
-    row.choice === null && leadsAnyOf(profiles, row.option);
+    row.choice === null &&
+    row.sections.length === 0 &&
+    leadsAnyOf(profiles, row.option);
   const joined = (a?: OfferedOption, b?: OfferedOption) =>
     a !== undefined &&
     b !== undefined &&
@@ -746,10 +1459,58 @@ export function optionPanel(
   if (!held) {
     return null;
   }
-  const byGroup = offeredByGroup(held);
+  const { catalogue } = held;
+  const byGroup = offeredByGroup(held, unit);
   const profiles = profilesOf(catalogues, unit);
+  const openings = openingsOf(held, unit);
   const basisName = (id: number | null) =>
-    held.catalogue.pointsBases.find((basis) => basis.id === id) ?? null;
+    catalogue.pointsBases.find((basis) => basis.id === id) ?? null;
+  const sectionsFor = (opening?: Opening): OfferedSection[] =>
+    opening
+      ? opening.sections.map(({ section, items }) => ({
+          id: section.id,
+          name: section.category,
+          items: items.map((item) => {
+            const slot = slotOf(opening, item.id);
+            return {
+              slot,
+              name: itemName(catalogue, item),
+              item: wordedItem(catalogue, item),
+              price: item.points === null ? null : formatPoints(item.points),
+              taken: unit.items.some((taken) => isSlot(taken, slot)),
+              open: stepItem(catalogues, unit, slot, 1) !== unit,
+            };
+          }),
+        }))
+      : [];
+  const characterRows = (character: Character): OfferedOption[] => {
+    const own = [
+      ...(catalogue.units.find((row) => row.id === character.unitId)
+        ?.unit_profiles ?? []),
+    ].sort((a, b) => a.position - b.position);
+    return openings
+      .filter((opening) => opening.character?.upgradeId === character.upgradeId)
+      .map((opening) => {
+        const option = equipmentOption(catalogue, opening.option);
+        return {
+          id: opening.option.id,
+          key: `${character.upgradeId}-${opening.option.id}`,
+          name: optionName(catalogue, opening.option),
+          cost: null,
+          taken: unit.items.some((taken) => inSlot(taken, opening)),
+          open: false,
+          choice: null,
+          run: null,
+          byName: false,
+          option,
+          previous: null,
+          members: [option],
+          sections: sectionsFor(opening),
+          character: { profiles: own, unitId: character.unitId },
+        };
+      });
+  };
+  const characters = charactersOf(held, unit);
   const groups = PANEL_GROUPS.map(([key, label]) => ({
     key,
     label,
@@ -758,8 +1519,11 @@ export function optionPanel(
       if (!source) {
         return [];
       }
-      const row = priceRow(held.catalogue, held.entry.id, option.id);
-      const target = row ? null : upgradeTarget(held.catalogue, option.id);
+      const opening = openings.find(
+        (each) => each.character === null && each.option.id === option.id,
+      );
+      const row = priceRow(catalogue, held.entry.id, option.id);
+      const target = row ? null : upgradeTarget(catalogue, option.id);
       const { previous, members } = optionNeighbours(byGroup[key], option);
       const byName =
         members.length > 1 && members.every((member) => !member.optional);
@@ -774,22 +1538,25 @@ export function optionPanel(
       return [
         {
           id: option.id,
-          name: optionName(held.catalogue, source),
-          cost: row
-            ? formatOptionCost({
-                points: row.points,
-                points_percent: row.points_percent,
-                points_bases: basisName(row.points_basis_id),
-              })
-            : target && UPGRADE_BASES.has(target.points_basis_id)
+          key: String(option.id),
+          name: optionName(catalogue, source),
+          cost: opening
+            ? null
+            : row
               ? formatOptionCost({
-                  points: target.points,
-                  points_percent: null,
-                  points_bases: basisName(target.points_basis_id),
+                  points: row.points,
+                  points_percent: row.points_percent,
+                  points_bases: basisName(row.points_basis_id),
                 })
-              : null,
+              : target && UPGRADE_BASES.has(target.points_basis_id)
+                ? formatOptionCost({
+                    points: target.points,
+                    points_percent: null,
+                    points_bases: basisName(target.points_basis_id),
+                  })
+                : null,
           taken: unit.options.some((each) => each.unitOptionId === option.id),
-          open: canStepUp(held, unit, source),
+          open: opening ? false : canStepUp(held, unit, source),
           choice: byName
             ? members[0] === option
               ? ("first" as const)
@@ -800,12 +1567,22 @@ export function optionPanel(
           option,
           previous,
           members,
+          sections: sectionsFor(opening),
+          character: null,
         },
       ];
     }),
   }))
     .filter((group) => group.options.length > 0)
-    .map((group) => ({ ...group, options: inRuns(profiles, group.options) }));
+    .map((group) => ({
+      ...group,
+      options: inRuns(profiles, group.options).flatMap((row) => [
+        row,
+        ...characters
+          .filter((character) => character.upgradeId === row.id)
+          .flatMap(characterRows),
+      ]),
+    }));
   return groups.length === 0
     ? null
     : {
@@ -820,7 +1597,7 @@ export function inPanelOrder(catalogues: Catalogues, unit: UnitTaken) {
   if (!held || unit.options.length < 2) {
     return unit;
   }
-  const order = offered(held).map((option) => option.id);
+  const order = offered(held, unit).map((option) => option.id);
   const rank = (taken: OptionTaken) => {
     const index = order.indexOf(taken.unitOptionId);
     return index === -1 ? order.length : index;
@@ -886,18 +1663,14 @@ const withOptionCount = (
           ],
         };
 
-export function stepOption(
-  catalogues: Catalogues,
+function stepIn(
+  held: Held,
   unit: UnitTaken,
-  optionId: number,
+  option: CatalogueOption,
   by: 1 | -1,
-  holding = false,
+  holding: boolean,
 ): UnitTaken {
-  const held = heldOf(catalogues, unit);
-  const option = optionIn(held, optionId);
-  if (!held || !option) {
-    return unit;
-  }
+  const optionId = option.id;
   const kind = kindOf(held, option);
   const taken = unit.options.find((each) => each.unitOptionId === optionId);
   const count = !taken ? 0 : kind === "whole" ? 1 : countOf(unit, taken, kind);
@@ -945,6 +1718,26 @@ export function stepOption(
   );
 }
 
+export function stepOption(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+  by: 1 | -1,
+  holding = false,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const option = optionIn(held, optionId);
+  if (!held || !option) {
+    return unit;
+  }
+  const start =
+    by > 0 && !unit.options.some((each) => each.unitOptionId === optionId)
+      ? clearBeside(held, unit, option, true)
+      : unit;
+  const next = stepIn(held, start, option, by, holding);
+  return next === start ? unit : reconcileItems(catalogues, next);
+}
+
 export const takeOption = (
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -963,9 +1756,9 @@ export function takenLines(
   if (!held) {
     return [];
   }
-  return offered(held).flatMap((option): TakenLine[] => {
+  return offered(held, unit).flatMap((option): TakenLine[] => {
     const taken = unit.options.find((each) => each.unitOptionId === option.id);
-    if (!taken) {
+    if (!taken || opensSection(option)) {
       return [];
     }
     const kind = kindOf(held, option);
@@ -1006,23 +1799,77 @@ export function takenLines(
   });
 }
 
+export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return [];
+  }
+  return openingsOf(held, unit).flatMap((opening) =>
+    opening.sections.flatMap(({ section, items }) =>
+      items.flatMap((item): ItemLine[] => {
+        const slot = slotOf(opening, item.id);
+        const taken = unit.items.find((each) => isSlot(each, slot));
+        if (!taken) {
+          return [];
+        }
+        const rule = ruleOf(unit, opening, section);
+        const words = itemName(held.catalogue, item);
+        const name =
+          slot.profileId === undefined
+            ? words
+            : `${profileName(catalogues, slot.profileId)} ${DASH} ${words}`;
+        const stepped = rule.mode !== "uniform" && rule.each > 1;
+        return [
+          {
+            key: `${slot.viaOptionId}-${slot.profileId ?? ""}-${slot.itemId}`,
+            slot,
+            name,
+            label: taken.holders > 1 ? `${name} ×${taken.holders}` : name,
+            price:
+              item.points === null
+                ? NO_PRICE
+                : formatPoints(item.points * taken.holders),
+            stepped,
+            more: stepped && stepItem(catalogues, unit, slot, 1) !== unit,
+            holdFewer: stepped && taken.holders > 1,
+            holdMore:
+              stepped && stepItem(catalogues, unit, slot, 1, true) !== unit,
+          },
+        ];
+      }),
+    ),
+  );
+}
+
 function toMake(
   catalogues: Catalogues,
   unit: UnitTaken,
 ): { count: number; weapons: boolean } {
   const held = heldOf(catalogues, unit);
   const compulsory = held
-    ? offered(held).filter((option) => !option.optional)
+    ? offered(held, unit).filter((option) => !option.optional)
     : [];
+  const together = (a: CatalogueOption, b: CatalogueOption) =>
+    a === b || alternatives(a, b);
+  const armed = (option: CatalogueOption) =>
+    opensSection(option)
+      ? held !== null &&
+        (ownOpening(held, unit, option)?.sections ?? []).every((part) =>
+          part.items.every((item) => item.weapon_id !== null),
+        )
+      : option.weapon_id !== null;
   const firsts = compulsory.filter(
     (option, index) =>
-      compulsory.findIndex((other) => alternatives(option, other)) === index,
+      compulsory.findIndex((other) => together(option, other)) === index,
   );
   let count = 0;
   let weapons = true;
   for (const first of firsts) {
-    const members = compulsory.filter((other) => alternatives(first, other));
-    const battery = held !== null && kindOf(held, first) === "vehicles";
+    const members = compulsory.filter((other) => together(first, other));
+    const battery =
+      held !== null &&
+      !opensSection(first) &&
+      kindOf(held, first) === "vehicles";
     const chosen = unit.options.filter((taken) =>
       members.some((member) => member.id === taken.unitOptionId),
     );
@@ -1036,7 +1883,7 @@ function toMake(
         ? 0
         : 1;
     count += left;
-    if (left > 0 && members.some((member) => member.weapon_id === null)) {
+    if (left > 0 && !members.every(armed)) {
       weapons = false;
     }
   }

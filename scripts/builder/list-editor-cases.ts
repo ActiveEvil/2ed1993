@@ -4,12 +4,16 @@ import type { Catalogue } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
 import {
   type BandGroup,
+  type ItemSlot,
   MUST_TAKE_ONE_OF,
   bandGroups,
   choiceName,
+  choicesToMake,
   countFields,
   countLines,
+  dropOption,
   inPanelOrder,
+  itemLines,
   listChoicesToMake,
   listTotal,
   modelsLine,
@@ -19,9 +23,12 @@ import {
   orderForSaving,
   priceLabel,
   reconcileOptions,
+  removeItem,
   stepCount,
+  stepItem,
   stepOption,
   summaryLine,
+  takeItem,
   takeOption,
   takenLines,
   toMakeLine,
@@ -2027,6 +2034,1064 @@ const optionCases: ListEditorCase[] = [
   },
 ];
 
+const SECTIONS_SOURCE =
+  "code brief part 4b pass 2b-i, rows read 4 December 2026; ids, names and columns the brief does not give are made up";
+
+const sectionRow = (
+  id: number,
+  category: string,
+  limit_scope: string,
+  limit_max: number | null,
+) => ({
+  id,
+  category,
+  position: id,
+  limit_scope,
+  limit_max,
+  limit_min: null,
+  combination_counts_as_one: false,
+  distinct_items: false,
+});
+
+const opening = (...sections: number[]) => ({
+  unit_option_categories: sections.map((wargear_category_id, position) => ({
+    wargear_category_id,
+    position,
+  })),
+});
+
+const sectionItem = (
+  id: number,
+  wargear_category_id: number,
+  points: number | null,
+  rest: object,
+) =>
+  itemRow(id, {
+    wargear_category_id,
+    position: id,
+    points,
+    affiliation_id: null,
+    ...rest,
+  });
+
+const eligibility = (
+  wargear_item_id: number,
+  unit_id: number,
+  excluded: boolean,
+) => ({ wargear_item_id, unit_id, unit_type_id: null, excluded, position: 1 });
+
+const sectionCatalogue = (listId: number, bandId: number, rest: object) =>
+  offerCatalogue(listId, bandId, {
+    itemComponents: [],
+    itemEligibility: [],
+    specialRules: [],
+    ...rest,
+  });
+
+const sectionCatalogues = new Map([
+  [
+    5,
+    sectionCatalogue(5, 50, {
+      entries: [
+        entry(11, 50, 1, PER_ENTRY, 300, { unit_id: 6 }),
+        entry(9, 50, 2, PER_MODEL_UPGRADE, 10, { unit_id: 8 }),
+        entry(12, 50, 3, PER_ENTRY, 320, { unit_id: 17 }),
+        entry(10, 50, 4, PER_ENTRY, 325, { unit_id: 16 }),
+        entry(14, 50, 5, PER_ENTRY, 90, { unit_id: 19 }),
+      ],
+      units: [
+        unitRow(
+          6,
+          "Tactical Squad",
+          profiles([
+            [9, "Sergeant", 1, 1],
+            [10, "Space Marine", 9, 9],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          8,
+          "Veteran Sergeant",
+          profiles([[12, "Veteran Sergeant", 1, 1]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          17,
+          "Assault Squad",
+          profiles([
+            [26, "Sergeant", 1, 1],
+            [27, "Space Marine", 9, 9],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        unitRow(16, "Terminator Squad", profiles([[25, "Terminator", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(
+          19,
+          "Scout Squad",
+          profiles([
+            [30, "Sergeant", 1, 1],
+            [31, "Scout", 4, 4],
+          ]),
+          { unit_type_id: 2 },
+        ),
+      ],
+      weapons: [
+        { id: 1060, name: "Chainsword" },
+        { id: 1061, name: "Power Axe" },
+        { id: 1062, name: "Power Fist" },
+        { id: 1068, name: "Boltgun" },
+        { id: 1069, name: "Flamer" },
+        { id: 1070, name: "Grenade Launcher" },
+        { id: 1079, name: "Assault Cannon" },
+        { id: 1080, name: "Cyclone Missile Launcher" },
+        { id: 1081, name: "Heavy Flamer" },
+        { id: 1902, name: "Melta Bombs" },
+        { id: 1082, name: "Autogun" },
+        { id: 1083, name: "Boltgun" },
+        { id: 1084, name: "Chainsword" },
+        { id: 1085, name: "Needle Sniper Rifle" },
+        { id: 1086, name: "Shotgun" },
+        { id: 1087, name: "Sword" },
+        { id: 1088, name: "Axe" },
+      ],
+      armour: [{ id: 1103, name: "Terminator Armour" }],
+      sections: [
+        sectionRow(14, "Assault Weapons", "model", null),
+        sectionRow(15, "Special Weapons", "model", 1),
+        sectionRow(19, "Armour", "model", 1),
+        sectionRow(20, "Section 20", "model", null),
+        sectionRow(21, "Terminator Heavy Weapons", "model", 1),
+        sectionRow(22, "Scout Weapons", "model", null),
+      ],
+      items: [
+        sectionItem(60, 14, 2, { weapon_id: 1060 }),
+        sectionItem(61, 14, 7, { weapon_id: 1061 }),
+        sectionItem(62, 14, 10, { weapon_id: 1062 }),
+        sectionItem(68, 15, 3, { weapon_id: 1068 }),
+        sectionItem(69, 15, 9, { weapon_id: 1069 }),
+        sectionItem(70, 15, 18, { weapon_id: 1070 }),
+        sectionItem(103, 19, 49, { armour_id: 1103 }),
+        sectionItem(9020, 20, 5, { weapon_id: 1902 }),
+        sectionItem(79, 21, 45, { weapon_id: 1079 }),
+        sectionItem(80, 21, 55, { weapon_id: 1080 }),
+        sectionItem(81, 21, 25, { weapon_id: 1081 }),
+        ...(
+          [
+            [82, 1],
+            [83, 3],
+            [84, 2],
+            [85, 10],
+            [86, 2],
+            [87, 1],
+            [88, 1],
+          ] as const
+        ).map(([id, points], position) =>
+          sectionItem(id, 22, points, { weapon_id: id + 1000, position }),
+        ),
+      ],
+      itemEligibility: [eligibility(80, 16, true)],
+      unitOptions: [
+        offeredOption(12, 6, {
+          unit_profile_id: 9,
+          grant_mode: "add",
+          ...opening(14),
+        }),
+        offeredOption(22, 6, { unit_profile_id: 9, to_unit_profile_id: 12 }),
+        offeredOption(21, 8, {
+          grant_mode: "take_any",
+          ...opening(19, 14, 15, 20),
+        }),
+        offeredOption(34, 17, { grant_mode: "add", ...opening(14) }),
+        offeredOption(36, 17, {
+          unit_profile_id: 27,
+          grant_mode: "add",
+          quantity: 1,
+          models_max: 2,
+          ...opening(15),
+        }),
+        offeredOption(41, 17, { unit_profile_id: 26, to_unit_profile_id: 12 }),
+        offeredOption(31, 16, {
+          grant_mode: "replace",
+          quantity: 1,
+          models_max: 1,
+          alternative: 1,
+          ...opening(21),
+        }),
+        offeredOption(235, 16, {
+          weapon_id: 1080,
+          models_max: 1,
+          alternative: 1,
+        }),
+        offeredOption(46, 19, {
+          unit_profile_id: 30,
+          grant_mode: "add",
+          ...opening(14),
+        }),
+        offeredOption(48, 19, { grant_mode: "add", ...opening(22) }),
+        offeredOption(51, 19, {
+          unit_profile_id: 30,
+          to_unit_profile_id: 12,
+          grant_mode: "replace",
+          option_group: "special",
+        }),
+      ],
+      entryOptions: [optionPrice(55, 10, 235, 55, PER_MODEL_UPGRADE)],
+    }),
+  ],
+  [
+    2,
+    sectionCatalogue(2, 20, {
+      entries: [
+        entry(26, 20, 1, PER_ENTRY, 75, { unit_id: 29 }),
+        entry(27, 20, 2, PER_MODEL_UPGRADE, 10, { unit_id: 30 }),
+      ],
+      units: [
+        unitRow(
+          29,
+          "Command Section",
+          profiles([
+            [37, "Profile 37", 1, 1],
+            [38, "Colour-Sergeant", 1, 1],
+            [39, "Profile 39", 1, 1],
+            [40, "Profile 40", 1, 1],
+          ]),
+        ),
+        unitRow(
+          30,
+          "Veteran Sergeant",
+          profiles([[41, "Veteran Sergeant", 1, 1]]),
+        ),
+      ],
+      weapons: [{ id: 1117, name: "Chainsword" }],
+      sections: [sectionRow(27, "Assault Weapons", "model", null)],
+      items: [sectionItem(117, 27, 2, { weapon_id: 1117 })],
+      unitOptions: [
+        offeredOption(65, 29, { grant_mode: "take_any", ...opening(27) }),
+        offeredOption(86, 29, { unit_profile_id: 38, to_unit_profile_id: 41 }),
+        offeredOption(56, 30, { grant_mode: "take_any", ...opening(27) }),
+      ],
+      entryOptions: [optionPrice(14, 26, 86, 5, PER_MODEL_UPGRADE)],
+    }),
+  ],
+  [
+    3,
+    sectionCatalogue(3, 30, {
+      entries: [
+        entry(57, 30, 1, PER_ENTRY, 70, { unit_id: 60 }),
+        entry(48, 30, 2, PER_MODEL_UPGRADE, 10, { unit_id: 51 }),
+      ],
+      units: [
+        unitRow(
+          60,
+          "Arbitrator Squad",
+          profiles([
+            [80, "Leader", 1, 1],
+            [81, "Arbitrators", 4, 4],
+          ]),
+        ),
+        unitRow(
+          51,
+          "Arbitrator Champion",
+          profiles([[66, "Arbitrator Champion", 1, 1]]),
+        ),
+      ],
+      weapons: [
+        { id: 1190, name: "Boltgun" },
+        { id: 1941, name: "Shotgun" },
+        { id: 1944, name: "Power Maul" },
+      ],
+      sections: [
+        sectionRow(41, "Section 41", "model", null),
+        sectionRow(43, "Adeptus Arbites Basic Weapons", "model", 1),
+        sectionRow(44, "Section 44", "model", null),
+      ],
+      items: [
+        sectionItem(9041, 41, 1, { weapon_id: 1941 }),
+        sectionItem(190, 43, 3, { weapon_id: 1190 }),
+        sectionItem(9044, 44, 5, { weapon_id: 1944 }),
+      ],
+      unitOptions: [
+        offeredOption(127, 60, { unit_profile_id: 80, to_unit_profile_id: 66 }),
+        offeredOption(105, 51, {
+          grant_mode: "take_any",
+          ...opening(41, 43, 44),
+        }),
+      ],
+    }),
+  ],
+  [
+    1,
+    sectionCatalogue(1, 10, {
+      entries: [
+        entry(176, 10, 1, PER_ENTRY, 100),
+        entry(198, 10, 2, PER_ENTRY, 60, { unit_id: 181 }),
+        entry(184, 10, 3, PER_ENTRY, 50),
+        entry(185, 10, 4, PER_ENTRY, 80),
+        entry(1, 10, 5, PER_ENTRY, 100),
+      ],
+      units: [
+        unitRow(176, "Command HQ", profiles([[196, "Colonel", 1, 1]])),
+        unitRow(
+          181,
+          "Heavy Weapons Squad",
+          profiles([[209, "Guardsman", 6, 6]]),
+        ),
+        unitRow(
+          184,
+          "Ratling Sniper Squad",
+          profiles([[9184, "Ratling", 5, 5]]),
+        ),
+        unitRow(
+          185,
+          "Storm Trooper Squad",
+          profiles([[9185, "Storm Trooper", 5, 5]]),
+        ),
+        unitRow(
+          1,
+          "Imperial Guard Squad",
+          profiles([
+            [1, "Sergeant", 1, 1],
+            [2, "Guardsman", 9, 9],
+          ]),
+        ),
+      ],
+      weapons: [
+        { id: 1353, name: "Chainsword" },
+        { id: 1354, name: "Power Sword" },
+        { id: 1372, name: "Boltgun" },
+        { id: 1367, name: "Autocannon" },
+        { id: 1368, name: "Heavy Bolter" },
+      ],
+      specialRules: [
+        { id: 1379, name: "Crazed" },
+        { id: 1381, name: "Dead Eye Shots" },
+      ],
+      sections: [
+        sectionRow(10, "Assault Weapons", "model", null),
+        sectionRow(72, "Command Weapons", "model", null),
+        sectionRow(73, "Veteran Abilities", "unit", null),
+        sectionRow(13, "Heavy Weapons", "team", 1),
+      ],
+      items: [
+        sectionItem(353, 10, 2, { weapon_id: 1353 }),
+        sectionItem(354, 10, 6, { weapon_id: 1354 }),
+        sectionItem(372, 72, 3, { weapon_id: 1372 }),
+        sectionItem(379, 73, 25, { special_rule_id: 1379 }),
+        sectionItem(380, 73, 50, { special_rule_id: 1379 }),
+        sectionItem(381, 73, 25, { special_rule_id: 1381 }),
+        sectionItem(367, 13, 16, { weapon_id: 1367 }),
+        sectionItem(368, 13, 10, { weapon_id: 1368 }),
+      ],
+      itemEligibility: [
+        eligibility(379, 184, true),
+        eligibility(380, 184, false),
+      ],
+      unitOptions: [
+        offeredOption(237, 176, {
+          unit_profile_id: 196,
+          grant_mode: "take_any",
+          quantity: 1,
+          ...opening(10, 72),
+        }),
+        offeredOption(392, 176, {
+          whole_unit: true,
+          grant_mode: "add",
+          quantity: 1,
+          option_group: "special",
+          ...opening(73),
+        }),
+        offeredOption(255, 181, {
+          whole_unit: true,
+          grant_mode: "add",
+          quantity: 3,
+          ...opening(13),
+        }),
+        offeredOption(399, 184, {
+          whole_unit: true,
+          grant_mode: "add",
+          quantity: 1,
+          option_group: "special",
+          ...opening(73),
+        }),
+        offeredOption(400, 185, {
+          optional: false,
+          whole_unit: true,
+          grant_mode: "add",
+          quantity: 1,
+          option_group: "special",
+          ...opening(73),
+        }),
+        offeredOption(1, 1, {
+          unit_profile_id: 1,
+          grant_mode: "add_or_replace",
+          quantity: 1,
+          ...opening(10),
+        }),
+      ],
+    }),
+  ],
+  [
+    14,
+    sectionCatalogue(14, 140, {
+      entries: [entry(373, 140, 1, PER_MODEL, 11, { unit_id: 279 })],
+      units: [
+        unitRow(279, "Stormboyz Korps", profiles([[328, "Stormboyz", 5, 20]])),
+      ],
+      specialRules: [{ id: 1512, name: "Stormboy Jump Pack" }],
+      sections: [sectionRow(93, "Stormboy Wargear", "model", 1)],
+      items: [sectionItem(512, 93, 5, { special_rule_id: 1512 })],
+      unitOptions: [
+        offeredOption(465, 279, {
+          whole_unit: true,
+          grant_mode: "take_any",
+          quantity: 1,
+          ...opening(93),
+        }),
+      ],
+    }),
+  ],
+]);
+
+function sectionUnit(listId: number, entryId: number, key: string): UnitTaken {
+  const unit = unitToAdd(
+    sectionCatalogues,
+    listOf({ armyListId: listId }),
+    entryId,
+    undefined,
+    key,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const slot = (
+  itemId: number,
+  viaOptionId: number,
+  profileId?: number,
+): ItemSlot =>
+  profileId === undefined
+    ? { itemId, viaOptionId }
+    : { itemId, viaOptionId, profileId };
+
+const takingItems = (unit: UnitTaken, ...slots: ItemSlot[]) =>
+  slots.reduce((held, each) => takeItem(sectionCatalogues, held, each), unit);
+
+const steppingItem = (
+  unit: UnitTaken,
+  each: ItemSlot,
+  times: number,
+): UnitTaken =>
+  times < 1
+    ? unit
+    : steppingItem(stepItem(sectionCatalogues, unit, each, 1), each, times - 1);
+
+const upgraded = (unit: UnitTaken, optionId: number) =>
+  takeOption(sectionCatalogues, unit, optionId);
+
+const sectionRows = (unit: UnitTaken) =>
+  optionPanel(sectionCatalogues, unit)?.groups.flatMap((group) =>
+    group.options.map((offered) => [
+      offered.key,
+      offered.sections.map((section) => [
+        section.id,
+        section.items.map((item) => item.slot.itemId),
+      ]),
+    ]),
+  );
+
+const offeredRow = (unit: UnitTaken, key: string) =>
+  optionPanel(sectionCatalogues, unit)
+    ?.groups.flatMap((group) => group.options)
+    .find((offered) => offered.key === key);
+
+const itemLinesOf = (unit: UnitTaken) =>
+  itemLines(sectionCatalogues, unit).map((line) => [line.label, line.price]);
+
+const sectionTotal = (unit: UnitTaken) =>
+  priceList(sectionCatalogues, [unit]).units[0].total;
+
+const optionIds = (unit: UnitTaken) =>
+  unit.options.map((taken) => taken.unitOptionId);
+
+const sectionCases: ListEditorCase[] = [
+  {
+    id: "LE-50",
+    label: "an option that opens a section stands as a head (LB-168)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const head = offeredRow(sectionUnit(5, 11, "tactical"), "12");
+      expect(problems, "cost", head?.cost, null);
+      expect(
+        problems,
+        "items",
+        head?.sections.map((section) => [
+          section.id,
+          section.items.map((item) => [
+            item.name,
+            item.price,
+            item.taken,
+            item.open,
+          ]),
+        ]),
+        [
+          [
+            14,
+            [
+              ["Chainsword", formatPoints(2), false, true],
+              ["Power Axe", formatPoints(7), false, true],
+              ["Power Fist", formatPoints(10), false, true],
+            ],
+          ],
+        ],
+      );
+      expect(problems, "one section", head?.sections.length, 1);
+      return problems;
+    },
+  },
+  {
+    id: "LE-51",
+    label: "the Tactical Squad's Sergeant takes a Power Fist (LB-169)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const fist = takingItems(sectionUnit(5, 11, "tactical"), slot(62, 12, 9));
+      expect(problems, "items", fist.items, [
+        {
+          itemId: 62,
+          holder: "model",
+          profileId: 9,
+          holders: 1,
+          viaOptionId: 12,
+        },
+      ]);
+      expect(problems, "options", fist.options, [{ unitOptionId: 12 }]);
+      expect(problems, "lines", itemLinesOf(fist), [
+        ["Sergeant – Power Fist", "10pts"],
+      ]);
+      expect(
+        problems,
+        "no line for the opener",
+        takenLines(
+          sectionCatalogues,
+          fist,
+          priceList(sectionCatalogues, [fist]).units[0],
+        ),
+        [],
+      );
+      expect(problems, "total", sectionTotal(fist), 310);
+      return problems;
+    },
+  },
+  {
+    id: "LE-52",
+    label: "removing the last item takes the opener out",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const fist = takingItems(sectionUnit(5, 11, "tactical"), slot(62, 12, 9));
+      const bare = removeItem(sectionCatalogues, fist, slot(62, 12, 9));
+      expect(problems, "items", bare.items, []);
+      expect(problems, "options", bare.options, []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-53",
+    label: "the Veteran Sergeant's own sections (LB-166, LB-186)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const veteran = upgraded(sectionUnit(5, 11, "tactical"), 22);
+      expect(problems, "rows", sectionRows(veteran), [
+        ["22", []],
+        [
+          "22-21",
+          [
+            [19, [103]],
+            [14, [60, 61, 62]],
+            [15, [68, 69, 70]],
+            [20, [9020]],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "the character's row",
+        offeredRow(veteran, "22-21")?.character?.unitId,
+        8,
+      );
+      const armoured = takingItems(veteran, slot(103, 21, 12));
+      expect(problems, "items", armoured.items, [
+        {
+          itemId: 103,
+          holder: "model",
+          profileId: 12,
+          holders: 1,
+          viaOptionId: 21,
+        },
+      ]);
+      expect(problems, "options", optionIds(armoured), [22]);
+      expect(problems, "lines", itemLinesOf(armoured), [
+        ["Veteran Sergeant \u2013 Terminator Armour", "49pts"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-54",
+    label: "items move to the character and back (LB-186)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const fist = takingItems(sectionUnit(5, 11, "tactical"), slot(62, 12, 9));
+      const veteran = upgraded(fist, 22);
+      expect(problems, "moved across", veteran.items, [
+        {
+          itemId: 62,
+          holder: "model",
+          profileId: 12,
+          holders: 1,
+          viaOptionId: 21,
+        },
+      ]);
+      expect(problems, "moved across: line", itemLinesOf(veteran), [
+        ["Veteran Sergeant \u2013 Power Fist", "10pts"],
+      ]);
+      expect(problems, "moved across: options", optionIds(veteran), [22]);
+      const armoured = takingItems(veteran, slot(103, 21, 12));
+      const dropped = dropOption(sectionCatalogues, armoured, 22);
+      expect(problems, "moved back", dropped.items, [
+        {
+          itemId: 62,
+          holder: "model",
+          profileId: 9,
+          holders: 1,
+          viaOptionId: 12,
+        },
+      ]);
+      expect(problems, "moved back: options", optionIds(dropped), [12]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-55",
+    label:
+      "a section open to any model is not relisted where the character opens it (LB-186)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const assault = upgraded(sectionUnit(5, 12, "assault"), 41);
+      expect(
+        problems,
+        "rows",
+        optionPanel(sectionCatalogues, assault)?.groups.flatMap((group) =>
+          group.options.map((offered) => [
+            offered.key,
+            offered.sections.map((section) => section.id),
+          ]),
+        ),
+        [
+          ["34", [14]],
+          ["36", [15]],
+          ["41", []],
+          ["41-21", [19, 14, 15, 20]],
+        ],
+      );
+      const veteran = takingItems(assault, slot(62, 34, 12));
+      expect(problems, "not through 34", veteran.items, []);
+      const character = takingItems(assault, slot(62, 21, 12));
+      expect(problems, "the Veteran Sergeant's", character.items, [
+        {
+          itemId: 62,
+          holder: "model",
+          profileId: 12,
+          holders: 1,
+          viaOptionId: 21,
+        },
+      ]);
+      const squad = steppingItem(character, slot(62, 34), 10);
+      expect(
+        problems,
+        "the squad's, to nine",
+        squad.items.map((taken) => [taken.viaOptionId, taken.holders]),
+        [
+          [21, 1],
+          [34, 9],
+        ],
+      );
+      expect(problems, "lines", itemLinesOf(squad), [
+        ["Power Fist \u00d79", "90pts"],
+        ["Veteran Sergeant \u2013 Power Fist", "10pts"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-56",
+    label: "a full section moves one across, and a hold stops (LB-148)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const flamer = slot(69, 36, 27);
+      const launcher = slot(70, 36, 27);
+      const holders = (unit: UnitTaken) =>
+        unit.items.map((taken) => [taken.itemId, taken.holders]);
+      const two = steppingItem(sectionUnit(5, 12, "assault"), flamer, 2);
+      expect(problems, "two Flamers", holders(two), [[69, 2]]);
+      const moved = stepItem(sectionCatalogues, two, launcher, 1);
+      expect(problems, "one across", holders(moved), [
+        [69, 1],
+        [70, 1],
+      ]);
+      expect(
+        problems,
+        "a hold stops",
+        stepItem(sectionCatalogues, two, launcher, 1, true) === two,
+        true,
+      );
+      const back = stepItem(sectionCatalogues, moved, flamer, 1);
+      expect(problems, "and back", holders(back), [[69, 2]]);
+      expect(
+        problems,
+        "never past two",
+        [two, moved, back, steppingItem(two, flamer, 3)].map((unit) =>
+          unit.items.reduce((total, taken) => total + taken.holders, 0),
+        ),
+        [2, 2, 2, 2],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-57",
+    label:
+      "the Colour-Sergeant takes none of the Veteran Sergeant's sections (LB-170)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const before = sectionUnit(2, 26, "command");
+      const after = upgraded(before, 86);
+      expect(problems, "upgraded", optionIds(after), [86]);
+      expect(problems, "rows", sectionRows(after), sectionRows(before));
+      expect(problems, "rows as offered", sectionRows(after), [
+        ["65", [[27, [117]]]],
+        ["86", []],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-58",
+    label: "the Arbitrator Champion's sections (LB-166 · Later)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const champion = upgraded(sectionUnit(3, 57, "arbites"), 127);
+      expect(
+        problems,
+        "sections",
+        offeredRow(champion, "127-105")?.sections.map((section) => section.id),
+        [41, 43, 44],
+      );
+      expect(
+        problems,
+        "items",
+        takingItems(champion, slot(190, 105, 66)).items,
+        [
+          {
+            itemId: 190,
+            holder: "model",
+            profileId: 66,
+            holders: 1,
+            viaOptionId: 105,
+          },
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-59",
+    label: "option 237's number is not read (LB-171)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const colonel = takingItems(
+        sectionUnit(1, 176, "hq"),
+        slot(353, 237, 196),
+        slot(354, 237, 196),
+        slot(372, 237, 196),
+      );
+      expect(
+        problems,
+        "items",
+        colonel.items.map((taken) => [
+          taken.itemId,
+          taken.holders,
+          taken.profileId,
+        ]),
+        [
+          [353, 1, 196],
+          [354, 1, 196],
+          [372, 1, 196],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-60",
+    label: "one ability for the whole unit; the second replaces the first",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const hq = takingItems(
+        sectionUnit(1, 176, "hq"),
+        slot(381, 392),
+        slot(379, 392),
+      );
+      expect(problems, "items", hq.items, [
+        { itemId: 379, holder: "unit", holders: 1, viaOptionId: 392 },
+      ]);
+      expect(problems, "options", optionIds(hq), [392]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-61",
+    label: "eligibility: Crazed at 25 and at 50",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const offeredOf = (unit: UnitTaken, key: string) =>
+        offeredRow(unit, key)?.sections.flatMap((section) =>
+          section.items.map((item) => item.slot.itemId),
+        );
+      expect(
+        problems,
+        "Ratling Sniper Squad",
+        offeredOf(sectionUnit(1, 184, "ratlings"), "399"),
+        [380, 381],
+      );
+      expect(
+        problems,
+        "Command HQ",
+        offeredOf(sectionUnit(1, 176, "hq"), "392"),
+        [379, 381],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-62",
+    label: "the Heavy Weapons Squad stops at three",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const autocannon = slot(367, 255);
+      const bolter = slot(368, 255);
+      const three = takingItems(
+        steppingItem(sectionUnit(1, 198, "heavy"), autocannon, 2),
+        bolter,
+      );
+      expect(problems, "items", three.items, [
+        { itemId: 367, holder: "team", holders: 2, viaOptionId: 255 },
+        { itemId: 368, holder: "team", holders: 1, viaOptionId: 255 },
+      ]);
+      expect(
+        problems,
+        "a fourth is refused",
+        [
+          stepItem(sectionCatalogues, three, autocannon, 1),
+          stepItem(sectionCatalogues, three, bolter, 1),
+        ].every((unit) => unit === three),
+        true,
+      );
+      expect(
+        problems,
+        "lines",
+        itemLines(sectionCatalogues, three).map((line) => [
+          line.label,
+          line.price,
+          line.stepped,
+          line.more,
+        ]),
+        [
+          ["Autocannon ×2", "32pts", true, false],
+          ["Heavy Bolter", "10pts", true, false],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-63",
+    label: "a compulsory opener, a group of alternatives and a uniform choice",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const troopers = sectionUnit(1, 185, "troopers");
+      expect(
+        problems,
+        "to make",
+        choicesToMake(sectionCatalogues, troopers),
+        1,
+      );
+      expect(
+        problems,
+        "to make: line",
+        toMakeLine(sectionCatalogues, troopers),
+        "1 choice not yet made.",
+      );
+      expect(
+        problems,
+        "made",
+        choicesToMake(sectionCatalogues, takingItems(troopers, slot(379, 400))),
+        0,
+      );
+      const terminators = sectionUnit(5, 10, "terminators");
+      const cyclone = upgraded(terminators, 235);
+      const cannon = takingItems(cyclone, slot(79, 31));
+      expect(problems, "the item drops 235", optionIds(cannon), [31]);
+      expect(
+        problems,
+        "the item held",
+        cannon.items.map((taken) => taken.itemId),
+        [79],
+      );
+      const back = upgraded(cannon, 235);
+      expect(
+        problems,
+        "235 drops the item",
+        [optionIds(back), back.items],
+        [[235], []],
+      );
+      expect(
+        problems,
+        "the group",
+        optionPanel(sectionCatalogues, terminators)?.groups.flatMap((group) =>
+          group.options.map((offered) => [
+            offered.key,
+            offered.choice,
+            offered.sections.flatMap((section) =>
+              section.items.map((item) => item.slot.itemId),
+            ),
+          ]),
+        ),
+        [
+          ["31", "first", [79, 81]],
+          ["235", "member", []],
+        ],
+      );
+      const five = sectionUnit(14, 373, "stormboyz");
+      const seven = withCount(five, countFields(sectionCatalogues, five)[0], 7);
+      const packs = takingItems(seven, slot(512, 465));
+      expect(problems, "seven", packs.items, [
+        { itemId: 512, holder: "model", holders: 7, viaOptionId: 465 },
+      ]);
+      expect(problems, "seven: lines", itemLinesOf(packs), [
+        ["Stormboy Jump Pack ×7", "35pts"],
+      ]);
+      const eight = stepCount(
+        sectionCatalogues,
+        packs,
+        countLines(sectionCatalogues, packs)[0].key,
+        1,
+      );
+      expect(
+        problems,
+        "eight",
+        eight.items.map((taken) => taken.holders),
+        [8],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-64",
+    label: "option 1 is held in addition, with nothing put down",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = takingItems(
+        sectionUnit(1, 1, "squad"),
+        slot(354, 1, 1),
+        slot(353, 1, 1),
+      );
+      expect(problems, "items", squad.items, [
+        {
+          itemId: 354,
+          holder: "model",
+          profileId: 1,
+          holders: 1,
+          viaOptionId: 1,
+        },
+        {
+          itemId: 353,
+          holder: "model",
+          profileId: 1,
+          holders: 1,
+          viaOptionId: 1,
+        },
+      ]);
+      expect(problems, "lines", itemLinesOf(squad), [
+        ["Sergeant – Chainsword", "2pts"],
+        ["Sergeant – Power Sword", "6pts"],
+      ]);
+      expect(problems, "total", sectionTotal(squad), 108);
+      return problems;
+    },
+  },
+  {
+    id: "LE-65",
+    label: "the Scout Squad's Veteran Sergeant (LB-186)",
+    source: SECTIONS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const scouts = upgraded(sectionUnit(5, 14, "scouts"), 51);
+      const rows = sectionRows(scouts);
+      expect(
+        problems,
+        "rows",
+        rows?.map(([key]) => key),
+        ["48", "51", "51-21", "51-48"],
+      );
+      expect(
+        problems,
+        "option 48 for the Veteran Sergeant",
+        offeredRow(scouts, "51-48")?.sections.map((section) => section.id),
+        [22],
+      );
+      const rifle = takingItems(scouts, slot(85, 48, 12));
+      expect(problems, "the Veteran Sergeant's", rifle.items, [
+        {
+          itemId: 85,
+          holder: "model",
+          profileId: 12,
+          holders: 1,
+          viaOptionId: 48,
+        },
+      ]);
+      const squad = steppingItem(rifle, slot(85, 48), 6);
+      expect(
+        problems,
+        "the squad's, to four",
+        squad.items.map((taken) => [taken.profileId ?? null, taken.holders]),
+        [
+          [12, 1],
+          [null, 4],
+        ],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -2417,4 +3482,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...optionNameCases,
   ...optionCases,
   ...itemCases,
+  ...sectionCases,
 ];

@@ -10,6 +10,7 @@ import {
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
+import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence, TIMES } from "@/components/OptionSentence";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
@@ -26,21 +27,27 @@ import {
   type CountLine,
   type GoneChoice,
   MUST_TAKE_ONE_OF,
+  type OfferedItem,
   type OfferedLine,
+  type OfferedSection,
   bandGroups,
   choiceName,
   countLines,
+  dropOption,
   inPanelOrder,
   isGoneChoice,
+  itemLines,
   listChoicesToMake,
   modelsLine,
   optionPanel,
   orderForSaving,
   priceLabel,
-  removeOption,
+  removeItem,
   stepCount,
+  stepItem,
   stepOption,
   summaryLine,
+  takeItem,
   takeOption,
   takenLines,
   toMakeLine,
@@ -69,6 +76,7 @@ const LEADER_CLASS =
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
 const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
 const PLAIN_CLASS = "py-2 text-lg";
+const INDENTS = ["", "pl-6", "pl-12", "pl-18"];
 const GONE_NOTE = "No longer in the army list.";
 
 const whyOff = (line: OfferedLine) =>
@@ -132,6 +140,75 @@ const PickerLine: React.FC<{
 );
 
 type Change = (key: string, next: (unit: UnitTaken) => UnitTaken) => void;
+
+const TakenRow: React.FC<{
+  line: {
+    name: string;
+    label: string;
+    price: string;
+    stepped: boolean;
+    more: boolean;
+    holdFewer: boolean;
+    holdMore: boolean;
+  };
+  onStep: (by: 1 | -1, holding?: boolean) => void;
+  onRemove: () => void;
+}> = ({ line, onStep, onRemove }): React.JSX.Element => (
+  <div className={LINE_CLASS}>
+    <span className="min-w-0">{line.label}</span>
+    <span className={LEADER_CLASS} aria-hidden="true" />
+    <span className={FIGURE_CLASS}>{line.price}</span>
+    {line.stepped ? (
+      <span className="flex shrink-0 items-baseline gap-x-6">
+        <ChipButton
+          glyph={MINUS}
+          label={`One fewer ${line.name}`}
+          hold={line.holdFewer}
+          onClick={() => onStep(-1)}
+          onHold={() => onStep(-1, true)}
+        />
+        <ChipButton
+          glyph="+"
+          label={`One more ${line.name}`}
+          disabled={!line.more}
+          hold={line.holdMore}
+          onClick={() => onStep(1)}
+          onHold={() => onStep(1, true)}
+        />
+      </span>
+    ) : (
+      <ChipButton
+        glyph={TIMES}
+        label={`Remove ${line.name}`}
+        onClick={onRemove}
+      />
+    )}
+  </div>
+);
+
+const SectionRows: React.FC<{
+  section: OfferedSection;
+  level: number;
+  row: (item: OfferedItem, level: number) => React.JSX.Element;
+}> = ({ section, level, row }): React.JSX.Element => {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <li className={clsx("flex", INDENTS[level])}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={clsx(TEXT_BUTTON_CLASS, "text-lg text-left")}
+        >
+          {section.name}
+        </button>
+      </li>
+      {open && section.items.map((item) => row(item, level + 1))}
+    </>
+  );
+};
 
 const UnitBlock: React.FC<{
   unit: UnitTaken;
@@ -234,54 +311,36 @@ const UnitBlock: React.FC<{
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
       {takenLines(catalogues, unit, price).map((line) => (
-        <div key={line.optionId} className={LINE_CLASS}>
-          <span className="min-w-0">{line.label}</span>
-          <span className={LEADER_CLASS} aria-hidden="true" />
-          <span className={FIGURE_CLASS}>{line.price}</span>
-          {line.stepped ? (
-            <span className="flex shrink-0 items-baseline gap-x-6">
-              <ChipButton
-                glyph={MINUS}
-                label={`One fewer ${line.name}`}
-                hold={line.holdFewer}
-                onClick={() =>
-                  onChange(unit.key, (held) =>
-                    stepOption(catalogues, held, line.optionId, -1),
-                  )
-                }
-                onHold={() =>
-                  onChange(unit.key, (held) =>
-                    stepOption(catalogues, held, line.optionId, -1, true),
-                  )
-                }
-              />
-              <ChipButton
-                glyph="+"
-                label={`One more ${line.name}`}
-                disabled={!line.more}
-                hold={line.holdMore}
-                onClick={() =>
-                  onChange(unit.key, (held) =>
-                    stepOption(catalogues, held, line.optionId, 1),
-                  )
-                }
-                onHold={() =>
-                  onChange(unit.key, (held) =>
-                    stepOption(catalogues, held, line.optionId, 1, true),
-                  )
-                }
-              />
-            </span>
-          ) : (
-            <ChipButton
-              glyph={TIMES}
-              label={`Remove ${line.name}`}
-              onClick={() =>
-                onChange(unit.key, (held) => removeOption(held, line.optionId))
-              }
-            />
-          )}
-        </div>
+        <TakenRow
+          key={line.optionId}
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepOption(catalogues, held, line.optionId, by, holding),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              dropOption(catalogues, held, line.optionId),
+            )
+          }
+        />
+      ))}
+      {itemLines(catalogues, unit).map((line) => (
+        <TakenRow
+          key={line.key}
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepItem(catalogues, held, line.slot, by, holding),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              removeItem(catalogues, held, line.slot),
+            )
+          }
+        />
       ))}
       {toMake && <p className={PLAIN_CLASS}>{toMake}</p>}
       {goneChoices.map((row) => (
@@ -329,18 +388,19 @@ const UnitBlock: React.FC<{
                       option: offered.option,
                       previous: offered.previous,
                       members: offered.members,
-                      profiles: panel.profiles,
-                      unitId: panel.unitId,
+                      profiles: offered.character?.profiles ?? panel.profiles,
+                      unitId: offered.character?.unitId ?? panel.unitId,
                       links: false,
                       stop: false,
                     };
                     const under =
                       offered.choice !== null || offered.run !== null;
-                    return [
-                      ...(offered.choice === "first" || offered.run === "first"
+                    const level = offered.character ? 1 : 0;
+                    const lead =
+                      offered.choice === "first" || offered.run === "first"
                         ? [
                             <li
-                              key={`lead-${offered.id}`}
+                              key={`lead-${offered.key}`}
                               className={PLAIN_CLASS}
                             >
                               {offered.byName ? (
@@ -354,9 +414,70 @@ const UnitBlock: React.FC<{
                               )}
                             </li>,
                           ]
-                        : []),
+                        : [];
+                    const itemRow = (item: OfferedItem, at: number) => (
                       <li
-                        key={offered.id}
+                        key={`${offered.key}-${item.slot.itemId}`}
+                        className={clsx(LINE_CLASS, INDENTS[at])}
+                      >
+                        <div className="flex min-w-0 items-baseline gap-2">
+                          <ItemWords item={item.item} links={false} />
+                        </div>
+                        {item.price === null ? (
+                          <span className="grow" />
+                        ) : (
+                          <>
+                            <span className={LEADER_CLASS} aria-hidden="true" />
+                            <span className={FIGURE_CLASS}>{item.price}</span>
+                          </>
+                        )}
+                        <ChipButton
+                          glyph={item.taken ? TIMES : "+"}
+                          label={`${item.taken ? "Remove" : "Add"} ${item.name}`}
+                          disabled={!item.taken && !item.open}
+                          onClick={() =>
+                            onChange(unit.key, (held) =>
+                              item.taken
+                                ? removeItem(catalogues, held, item.slot)
+                                : takeItem(catalogues, held, item.slot),
+                            )
+                          }
+                        />
+                      </li>
+                    );
+                    if (offered.sections.length > 0) {
+                      return [
+                        ...lead,
+                        ...(under
+                          ? []
+                          : [
+                              <li
+                                key={offered.key}
+                                className={clsx(LINE_CLASS, INDENTS[level])}
+                              >
+                                <div className="min-w-0">
+                                  <OptionSentence {...sentence} />
+                                </div>
+                              </li>,
+                            ]),
+                        ...(offered.sections.length === 1
+                          ? offered.sections[0].items.map((item) =>
+                              itemRow(item, level + 1),
+                            )
+                          : offered.sections.map((section) => (
+                              <SectionRows
+                                key={`${offered.key}-section-${section.id}`}
+                                section={section}
+                                level={level + 1}
+                                row={itemRow}
+                              />
+                            ))),
+                      ];
+                    }
+                    return [
+                      ...lead,
+                      <li
+                        key={offered.key}
                         className={clsx(LINE_CLASS, under && "pl-6")}
                       >
                         <div className="min-w-0">
@@ -384,7 +505,7 @@ const UnitBlock: React.FC<{
                           onClick={() =>
                             onChange(unit.key, (held) =>
                               offered.taken
-                                ? removeOption(held, offered.id)
+                                ? dropOption(catalogues, held, offered.id)
                                 : takeOption(catalogues, held, offered.id),
                             )
                           }
