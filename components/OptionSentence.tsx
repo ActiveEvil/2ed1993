@@ -262,6 +262,7 @@ export const OptionSentence: React.FC<{
     leadIn || granted || Boolean(option.replaces || option.replaces_armour);
   const bare =
     !sections.length && !option.upgrade && !option.replaces && !compulsory;
+  const equipped = bare && part !== "rest";
   const replacesOnly =
     !granted && Boolean(option.replaces || option.replaces_armour);
   const card = option.card;
@@ -319,7 +320,7 @@ export const OptionSentence: React.FC<{
       )}
       {option.grants && (
         <>
-          {bare && "equipped with "}
+          {equipped && "equipped with "}
           {crew &&
             !sections.length &&
             `${scope?.endsWith("models") ? "crew" : "crews"} ${
@@ -338,14 +339,17 @@ export const OptionSentence: React.FC<{
       {option.grants_armour && (
         <>
           {option.grants && ", "}
-          {!option.grants && bare && "equipped with "}
+          {!option.grants && equipped && "equipped with "}
           {named(option.grants_armour.name, armourHref)}
         </>
       )}
       {card && (
         <>
           {(option.grants || option.grants_armour) && ", "}
-          {!option.grants && !option.grants_armour && bare && "equipped with "}
+          {!option.grants &&
+            !option.grants_armour &&
+            equipped &&
+            "equipped with "}
           {option.quantity !== null &&
             option.quantity > 1 &&
             `${option.quantity} ${TIMES} `}

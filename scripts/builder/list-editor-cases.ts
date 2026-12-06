@@ -24,6 +24,7 @@ import {
   priceLabel,
   reconcileOptions,
   removeItem,
+  startingLines,
   stepCount,
   stepItem,
   stepOption,
@@ -72,6 +73,11 @@ const profiles = (rows: ProfileRow[]) =>
     models_min,
     models_max,
     points: null,
+    default_alternative: 0,
+    unit_profile_weapons: [] as object[],
+    unit_profile_armour: [] as object[],
+    unit_profile_wargear_cards: [] as object[],
+    unit_profile_vehicle_cards: [] as object[],
   }));
 
 const entry = (
@@ -1466,12 +1472,7 @@ const optionCases: ListEditorCase[] = [
         markup(0, "lead"),
         "<strong>Any model</strong> \u2013 one of",
       );
-      expect(
-        problems,
-        "the first row",
-        markup(0, "rest"),
-        "equipped with Hand Flamer. ",
-      );
+      expect(problems, "the first row", markup(0, "rest"), "Hand Flamer. ");
       expect(
         problems,
         "the second row, whole",
@@ -1480,17 +1481,12 @@ const optionCases: ListEditorCase[] = [
         ),
         true,
       );
-      expect(
-        problems,
-        "the second row",
-        markup(1, "rest"),
-        "equipped with Laspistol. ",
-      );
+      expect(problems, "the second row", markup(1, "rest"), "Laspistol. ");
       expect(
         problems,
         "the second row with no closing stop",
         markup(1, "rest", false),
-        "equipped with Laspistol",
+        "Laspistol",
       );
       return problems;
     },
@@ -1920,12 +1916,7 @@ const optionCases: ListEditorCase[] = [
         markup(0, "lead", "any"),
         "<strong>Trooper, any model</strong> \u2013 any of",
       );
-      expect(
-        problems,
-        "a row under it",
-        markup(1, "rest"),
-        "equipped with Axe",
-      );
+      expect(problems, "a row under it", markup(1, "rest"), "Axe");
       expect(
         problems,
         "a head for the whole unit",
@@ -1972,7 +1963,7 @@ const optionCases: ListEditorCase[] = [
           group.options.map((offered) => [offered.id, offered.cost]),
         );
       expect(problems, "costs", costs(squad), [
-        [9301, "+10pts per model"],
+        [9301, "10pts"],
         [9302, "20pts"],
         [9303, null],
         [9304, "3pts"],
@@ -3226,6 +3217,711 @@ const sectionCases: ListEditorCase[] = [
   },
 ];
 
+const START_SOURCE =
+  "pass 2b-ii, rows read 6 December 2026; ids, names and prices marked made up in the fixture are not live";
+
+type Gear = {
+  weapons?: [weapon: number, quantity: number, alternative: number][];
+  armour?: [armour: number, alternative: number, save?: string][];
+  cards?: number[];
+  set?: number;
+};
+
+const geared = (rows: ProfileRow[], gear: Gear[]) =>
+  profiles(rows).map((profile, index) => {
+    const {
+      weapons = [],
+      armour = [],
+      cards = [],
+      set = 0,
+    } = gear[index] ?? {};
+    return {
+      ...profile,
+      default_alternative: set,
+      unit_profile_weapons: weapons.map(
+        ([weapon_id, quantity, alternative], position) => ({
+          id: profile.id * 100 + position,
+          weapon_id,
+          quantity,
+          alternative,
+          position,
+        }),
+      ),
+      unit_profile_armour: armour.map(
+        ([armour_id, alternative, save_override = null], position) => ({
+          armour_id,
+          alternative,
+          position,
+          save_override,
+        }),
+      ),
+      unit_profile_wargear_cards: cards.map((wargear_card_id, position) => ({
+        wargear_card_id,
+        position,
+      })),
+    };
+  });
+
+const rowsNamed = (rows: [number, string][]) =>
+  rows.map(([id, name]) => ({ id, name }));
+
+const GEAR = {
+  weapons: rowsNamed([
+    [1, "Chainsword"],
+    [3, "Sword"],
+    [6, "Bolt Pistol"],
+    [8, "Laspistol"],
+    [9, "Plasma Pistol"],
+    [2, "Power Sword"],
+    [11, "Lasgun"],
+    [12, "Boltgun"],
+    [15, "Power Fist"],
+    [25, "Frag Grenade"],
+    [26, "Krak Grenade"],
+    [28, "Storm Bolter"],
+    [73, "Deathspitter"],
+    [91, "Bonesword"],
+    [93, "Chainfist"],
+    [97, "Thunder Hammer"],
+    [104, "Lightning Claws"],
+    [115, "Cyclone Missile Launcher"],
+    [1079, "Assault Cannon"],
+    [1081, "Heavy Flamer"],
+    [1113, "Missile Launcher"],
+    [1118, "Shuriken Catapult"],
+    [1191, "Venom Cannon"],
+  ]),
+  armour: rowsNamed([
+    [2, "Flak Armour"],
+    [3, "Mesh Armour"],
+    [4, "Carapace Armour"],
+    [8, "Power Armour"],
+    [10, "Terminator Armour"],
+    [17, "Storm Shield"],
+    [22, "Chitinous Armour"],
+  ]).map((row) => ({ ...row, bars_bike: false, bars_jump_pack: false })),
+  wargearCards: [
+    { id: 8, name: "Targeter", points: null },
+    { id: 140, name: "Claw of the Desert Tigers", points: null },
+  ],
+};
+
+const startCatalogue = (listId: number, rest: object) =>
+  sectionCatalogue(listId, listId * 10, { ...GEAR, ...rest });
+
+const startCatalogues = new Map([
+  [
+    5,
+    startCatalogue(5, {
+      entries: [
+        entry(11, 50, 1, PER_ENTRY, 300, { unit_id: 6 }),
+        entry(9, 50, 2, PER_MODEL_UPGRADE, 10, { unit_id: 8 }),
+        entry(10, 50, 3, PER_ENTRY, 325, { unit_id: 16 }),
+        entry(12, 50, 4, PER_ENTRY, 320, { unit_id: 17 }),
+      ],
+      units: [
+        unitRow(
+          6,
+          "Tactical Squad",
+          geared(
+            [
+              [9, "Sergeant", 1, 1],
+              [10, "Space Marine", 9, 9],
+            ],
+            [0, 1].map(() => ({
+              weapons: [
+                [12, 1, 0],
+                [6, 1, 0],
+                [25, 1, 0],
+              ],
+              armour: [[8, 0]],
+            })),
+          ),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          8,
+          "Veteran Sergeant",
+          geared([[12, "Veteran Sergeant", 1, 1]], []),
+          {
+            unit_type_id: 1,
+          },
+        ),
+        unitRow(
+          16,
+          "Terminator Squad",
+          geared(
+            [[25, "Terminator", 5, 5]],
+            [
+              {
+                weapons: [
+                  [28, 1, 0],
+                  [15, 1, 0],
+                  [28, 1, 1],
+                  [2, 1, 1],
+                  [28, 1, 2],
+                  [93, 1, 2],
+                  [97, 1, 3],
+                  [104, 2, 4],
+                ],
+                armour: [
+                  [10, 0],
+                  [17, 3],
+                ],
+                cards: [8],
+              },
+            ],
+          ),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          17,
+          "Assault Squad",
+          geared(
+            [
+              [26, "Sergeant", 1, 1],
+              [27, "Space Marine", 9, 9],
+            ],
+            [0, 1].map(() => ({
+              weapons: [
+                [6, 2, 0],
+                [25, 1, 0],
+                [26, 1, 0],
+                [6, 1, 1],
+                [1, 1, 1],
+                [25, 1, 1],
+                [26, 1, 1],
+              ],
+              armour: [[8, 0]],
+              set: 1,
+            })),
+          ),
+          { unit_type_id: 2 },
+        ),
+      ],
+      unitOptions: [
+        offeredOption(22, 6, {
+          unit_profile_id: 9,
+          to_unit_profile_id: 12,
+          grant_mode: "replace",
+          quantity: 1,
+          option_group: "special",
+        }),
+        offeredOption(10, 6, {
+          unit_profile_id: 10,
+          replaces_weapon_id: 12,
+          grant_mode: "replace",
+          quantity: 1,
+          models_max: 1,
+          ...opening(113),
+        }),
+        offeredOption(31, 16, {
+          unit_profile_id: 25,
+          replaces_weapon_id: 28,
+          grant_mode: "replace",
+          quantity: 1,
+          models_max: 1,
+          alternative: 1,
+          ...opening(21),
+        }),
+        offeredOption(235, 16, {
+          unit_profile_id: 25,
+          weapon_id: 115,
+          grant_mode: "add",
+          quantity: 1,
+          models_max: 1,
+          alternative: 1,
+          note: "Carried as well as the Storm Bolter.",
+        }),
+      ],
+      entryOptions: [optionPrice(1, 10, 235, 55, PER_MODEL_UPGRADE)],
+      sections: [
+        sectionRow(21, "Terminator Heavy Weapons", "model", 1),
+        sectionRow(113, "Heavy Weapons", "model", 1),
+      ],
+      items: [
+        sectionItem(79, 21, 45, { weapon_id: 1079 }),
+        sectionItem(81, 21, 25, { weapon_id: 1081 }),
+        sectionItem(1113, 113, 15, { weapon_id: 1113 }),
+      ],
+    }),
+  ],
+  [
+    1,
+    startCatalogue(1, {
+      entries: [
+        entry(193, 10, 1, PER_ENTRY, 100, { unit_id: 176 }),
+        entry(208, 10, 2, PER_MODEL_UPGRADE, 25, { unit_id: 189 }),
+      ],
+      units: [
+        unitRow(
+          176,
+          "Command HQ",
+          geared(
+            [
+              [196, "Colonel", 1, 1],
+              [197, "Captain", 1, 1],
+              [198, "Guardsman", 4, 4],
+            ],
+            [
+              {
+                weapons: [
+                  [8, 1, 0],
+                  [3, 1, 0],
+                ],
+                armour: [[4, 0]],
+              },
+              {
+                weapons: [
+                  [8, 1, 0],
+                  [3, 1, 0],
+                ],
+                armour: [[4, 0]],
+              },
+              {
+                weapons: [
+                  [11, 1, 0],
+                  [25, 1, 0],
+                ],
+                armour: [[2, 0]],
+              },
+            ],
+          ),
+        ),
+        unitRow(
+          189,
+          "Captain Al'Rahem",
+          geared(
+            [[220, "Al'Rahem", 1, 1]],
+            [
+              {
+                weapons: [
+                  [9, 1, 0],
+                  [2, 1, 0],
+                ],
+                armour: [[4, 0]],
+                cards: [140, 8],
+              },
+            ],
+          ),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(264, 176, {
+          unit_profile_id: 197,
+          to_unit_profile_id: 220,
+          grant_mode: "replace",
+          quantity: 1,
+          alternative: 1,
+          option_group: "special",
+        }),
+      ],
+    }),
+  ],
+  [
+    12,
+    startCatalogue(12, {
+      entries: [entry(228, 120, 1, PER_MODEL, 34, { unit_id: 210 })],
+      units: [
+        unitRow(
+          210,
+          "Wolf Guard Pack",
+          geared(
+            [[243, "Wolf Guard", 5, 20]],
+            [
+              {
+                weapons: [
+                  [6, 1, 0],
+                  [12, 1, 0],
+                  [25, 1, 0],
+                ],
+                armour: [[8, 0]],
+              },
+            ],
+          ),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(288, 210, {
+          armour_id: 10,
+          replaces_armour_id: 8,
+          grant_mode: "replace",
+          whole_unit: true,
+          quantity: 1,
+          unit_option_replaced_weapons: [
+            { weapon_id: 6, position: 0 },
+            { weapon_id: 12, position: 1 },
+            { weapon_id: 25, position: 2 },
+          ],
+        }),
+      ],
+      entryOptions: [optionPrice(2, 228, 288, 16, PER_MODEL_UPGRADE)],
+    }),
+  ],
+  [
+    13,
+    startCatalogue(13, {
+      entries: [entry(286, 130, 1, PER_MODEL, 11, { unit_id: 227 })],
+      units: [
+        unitRow(
+          227,
+          "Guardian Squad",
+          geared(
+            [
+              [267, "Leader", 1, 1],
+              [268, "Guardian", 4, 9],
+            ],
+            [0, 1].map(() => ({ weapons: [[11, 1, 0]], armour: [[3, 0]] })),
+          ),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(339, 227, {
+          weapon_id: 8,
+          replaces_weapon_id: 11,
+          grant_mode: "replace",
+          whole_unit: true,
+          quantity: 2,
+          alternative: 1,
+        }),
+        offeredOption(18, 227, {
+          replaces_weapon_id: 11,
+          grant_mode: "replace",
+          quantity: 1,
+          models_max: 1,
+          ...opening(118),
+        }),
+      ],
+      entryOptions: [optionPrice(3, 286, 339, 0, PER_ENTRY)],
+      sections: [sectionRow(118, "Guardian Weapons", "model", 1)],
+      items: [sectionItem(1118, 118, 5, { weapon_id: 1118 })],
+    }),
+  ],
+  [
+    9,
+    startCatalogue(9, {
+      entries: [entry(93, 90, 1, PER_ENTRY, 200, { unit_id: 93 })],
+      units: [
+        unitRow(
+          93,
+          "Hive Tyrant",
+          geared(
+            [[119, "Hive Tyrant", 1, 1]],
+            [
+              {
+                weapons: [
+                  [73, 1, 0],
+                  [91, 2, 0],
+                ],
+                armour: [[22, 0, "4+"]],
+              },
+            ],
+          ),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(9901, 93, {
+          unit_profile_id: 119,
+          weapon_id: 1191,
+          replaces_weapon_id: 73,
+          grant_mode: "replace",
+          quantity: 1,
+        }),
+      ],
+      entryOptions: [optionPrice(4, 93, 9901, 10, PER_MODEL_UPGRADE)],
+    }),
+  ],
+]);
+
+function startUnit(listId: number, entryId: number, key: string): UnitTaken {
+  const unit = unitToAdd(
+    startCatalogues,
+    listOf({ armyListId: listId }),
+    entryId,
+    undefined,
+    key,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const startOf = (unit: UnitTaken) =>
+  startingLines(startCatalogues, unit).map((line) => line.label);
+
+const startTaking = (unit: UnitTaken, optionId: number) =>
+  takeOption(startCatalogues, unit, optionId);
+
+const startPanel = (unit: UnitTaken) =>
+  optionPanel(startCatalogues, unit)?.groups.flatMap((group) =>
+    group.options.map((offered) => [
+      offered.id,
+      offered.cost,
+      offered.inPlaceOf,
+      offered.keeps,
+    ]),
+  );
+
+const startTaken = (unit: UnitTaken) =>
+  takenLines(
+    startCatalogues,
+    unit,
+    priceList(startCatalogues, [unit]).units[0],
+  ).map((line) => [line.label, line.price]);
+
+const startItems = (unit: UnitTaken) =>
+  itemLines(startCatalogues, unit).map((line) => [line.label, line.price]);
+
+const sentenceOf = (unit: UnitTaken, optionId: number) => {
+  const panel = optionPanel(startCatalogues, unit);
+  const offered = panel?.groups
+    .flatMap((group) => group.options)
+    .find((row) => row.id === optionId);
+  if (!panel || !offered) {
+    return null;
+  }
+  return renderToStaticMarkup(
+    createElement(OptionSentence, {
+      option: offered.keeps
+        ? { ...offered.option, note: null }
+        : offered.option,
+      previous: offered.previous,
+      members: offered.members,
+      profiles: panel.profiles,
+      unitId: panel.unitId,
+      links: false,
+      stop: false,
+      part: "rest",
+    }),
+  )
+    .replace(/<[^>]+>/g, "")
+    .trim();
+};
+
+const startCases: ListEditorCase[] = [
+  {
+    id: "LE-69",
+    label:
+      "one line each for weapons and armour where every profile matches (LB-172, LB-173)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "lines", startOf(startUnit(5, 11, "tactical")), [
+        "Boltgun, Bolt Pistol, Frag Grenade",
+        "Power Armour",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-70",
+    label:
+      "a Veteran Sergeant with no gear keeps the Sergeant's (LB-177, LB-190)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(5, 11, "tactical");
+      expect(
+        problems,
+        "the upgrade's price",
+        startPanel(squad)?.find((row) => row[0] === 22),
+        [22, "10pts", null, null],
+      );
+      expect(problems, "lines", startOf(startTaking(squad, 22)), [
+        "Boltgun, Bolt Pistol, Frag Grenade",
+        "Power Armour",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-71",
+    label: "an item in place of a weapon one model of nine carries (LB-178)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = takeItem(
+        startCatalogues,
+        startUnit(5, 11, "tactical"),
+        slot(1113, 10, 10),
+      );
+      expect(problems, "the item's line", startItems(squad), [
+        ["Space Marine – Missile Launcher, in place of Boltgun", "15pts"],
+      ]);
+      expect(problems, "lines", startOf(squad), [
+        "Boltgun, Bolt Pistol, Frag Grenade",
+        "Power Armour",
+      ]);
+      expect(
+        problems,
+        "the head's row",
+        startPanel(squad)?.find((row) => row[0] === 10),
+        [10, null, "Boltgun", null],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-72",
+    label:
+      "the Terminators' group: in place of, carried as well as, and the Cyclone's price (LB-174, LB-189 to LB-192)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(5, 10, "terminators");
+      expect(problems, "lines", startOf(squad), [
+        "Storm Bolter, Power Fist",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      expect(problems, "the group", startPanel(squad), [
+        [31, null, "Storm Bolter", null],
+        [235, "55pts", null, "Storm Bolter"],
+      ]);
+      expect(
+        problems,
+        "the Cyclone's words",
+        sentenceOf(squad, 235),
+        "Cyclone Missile Launcher",
+      );
+      const cannon = takeItem(startCatalogues, squad, slot(79, 31, 25));
+      expect(problems, "the item's line", startItems(cannon), [
+        ["Terminator – Assault Cannon, in place of Storm Bolter", "45pts"],
+      ]);
+      expect(problems, "lines with the cannon", startOf(cannon), [
+        "Storm Bolter, Power Fist",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-73",
+    label: "the Assault Squad starts on its default set (LB-175, LB-181)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "lines", startOf(startUnit(5, 12, "assault")), [
+        "Bolt Pistol, Chainsword, Frag Grenade, Krak Grenade",
+        "Power Armour",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-74",
+    label:
+      "profiles that differ are led by name; an upgrade with its own gear and cards (LB-172 to LB-174, LB-177, LB-190)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const command = startUnit(1, 193, "command");
+      expect(problems, "lines", startOf(command), [
+        "Colonel – Laspistol, Sword",
+        "Captain – Laspistol, Sword",
+        "Guardsman – Lasgun, Frag Grenade",
+        "Colonel – Carapace Armour",
+        "Captain – Carapace Armour",
+        "Guardsman – Flak Armour",
+      ]);
+      expect(problems, "the upgrade's price", startPanel(command), [
+        [264, "25pts", null, null],
+      ]);
+      expect(
+        problems,
+        "lines with Al'Rahem",
+        startOf(startTaking(command, 264)),
+        [
+          "Colonel – Laspistol, Sword",
+          "Al'Rahem – Plasma Pistol, Power Sword",
+          "Guardsman – Lasgun, Frag Grenade",
+          "Colonel – Carapace Armour",
+          "Al'Rahem – Carapace Armour",
+          "Guardsman – Flak Armour",
+          "Al'Rahem – Claw of the Desert Tigers, Targeter",
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-75",
+    label:
+      "a whole-unit replacement clears the lines it names (LB-178, LB-190)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pack = startUnit(12, 228, "wolf-guard");
+      expect(problems, "lines", startOf(pack), [
+        "Bolt Pistol, Boltgun, Frag Grenade",
+        "Power Armour",
+      ]);
+      expect(problems, "the price, several models", startPanel(pack), [
+        [288, "+16pts per model", null, null],
+      ]);
+      const armoured = startTaking(pack, 288);
+      expect(problems, "lines with the armour", startOf(armoured), []);
+      expect(problems, "the taken line", startTaken(armoured), [
+        ["Terminator Armour ×5, in place of Power Armour", "80pts"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-76",
+    label:
+      "a replacement across two profiles; one open to any model takes nothing off (LB-178, LB-189)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(13, 286, "guardians");
+      expect(problems, "lines", startOf(squad), ["Lasgun", "Mesh Armour"]);
+      expect(
+        problems,
+        "a replacement under a head",
+        sentenceOf(squad, 339),
+        "2 × Laspistol, in place of Lasgun",
+      );
+      const catapult = takeItem(startCatalogues, squad, slot(1118, 18));
+      expect(problems, "lines with one catapult", startOf(catapult), [
+        "Lasgun",
+        "Mesh Armour",
+      ]);
+      const pistols = startTaking(squad, 339);
+      expect(problems, "lines with pistols", startOf(pistols), ["Mesh Armour"]);
+      expect(problems, "the taken line", startTaken(pistols), [
+        ["Laspistol ×10, in place of Lasgun", "Free"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-77",
+    label:
+      "a single model's replaced weapon leaves its line; a save shown as the page shows it (LB-173, LB-178)",
+    source: START_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const tyrant = startUnit(9, 93, "tyrant");
+      expect(problems, "lines", startOf(tyrant), [
+        "Deathspitter, 2 × Bonesword",
+        "Chitinous Armour (4+)",
+      ]);
+      const cannon = startTaking(tyrant, 9901);
+      expect(problems, "lines with the cannon", startOf(cannon), [
+        "2 × Bonesword",
+        "Chitinous Armour (4+)",
+      ]);
+      expect(problems, "the taken line", startTaken(cannon), [
+        ["Venom Cannon, in place of Deathspitter", "10pts"],
+      ]);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -3617,4 +4313,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...optionCases,
   ...itemCases,
   ...sectionCases,
+  ...startCases,
 ];

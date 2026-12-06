@@ -159,7 +159,7 @@ const loadUnits = (client: Client, unitIds: number[]) =>
   client
     .from("units")
     .select(
-      "id, name, source, unit_type_id, datafaxes(id, points, motive_type_id), unit_profiles(id, name, position, alternative, models_min, models_max, mastery_level, wargear_cards_max, points, unit_profile_weapons(id, weapon_id, quantity, alternative, position), unit_profile_armour(armour_id, alternative, position), unit_profile_wargear_cards(wargear_card_id, position), unit_profile_vehicle_cards(vehicle_card_id, position))",
+      "id, name, source, unit_type_id, datafaxes(id, points, motive_type_id), unit_profiles(id, name, position, alternative, models_min, models_max, mastery_level, wargear_cards_max, points, default_alternative, unit_profile_weapons(id, weapon_id, quantity, alternative, position), unit_profile_armour(armour_id, alternative, position, save_override), unit_profile_wargear_cards(wargear_card_id, position), unit_profile_vehicle_cards(vehicle_card_id, position))",
     )
     .in("id", unitIds)
     .order("position", { referencedTable: "unit_profiles" });
@@ -294,7 +294,13 @@ export async function loadCatalogue(client: Client, listId: number) {
     ...(unitOptions.data ?? []).flatMap((option) => [
       option.weapon_id,
       option.replaces_weapon_id,
+      ...option.unit_option_replaced_weapons.map((row) => row.weapon_id),
     ]),
+    ...(units.data ?? []).flatMap((unit) =>
+      unit.unit_profiles.flatMap((profile) =>
+        profile.unit_profile_weapons.map((row) => row.weapon_id),
+      ),
+    ),
     ...(items.data ?? []).map((item) => item.weapon_id),
     ...(itemComponents.data ?? []).map((component) => component.weapon_id),
   ]);

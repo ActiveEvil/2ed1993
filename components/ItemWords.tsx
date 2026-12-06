@@ -115,10 +115,11 @@ export const itemTarget = (item: WordedItem) =>
           ? ruleTarget(item.special_rule)
           : null;
 
-export const ItemWords: React.FC<{ item: WordedItem; links?: boolean }> = ({
-  item,
-  links = true,
-}) => {
+export const ItemWords: React.FC<{
+  item: WordedItem;
+  links?: boolean;
+  after?: string;
+}> = ({ item, links = true, after }) => {
   const target = itemTarget(item);
 
   if (!target) {
@@ -129,7 +130,12 @@ export const ItemWords: React.FC<{ item: WordedItem; links?: boolean }> = ({
 
   return (
     <>
-      {target.href === null || !links ? (
+      {after ? (
+        <span>
+          <span className="whitespace-nowrap">{target.name}</span>
+          {after}
+        </span>
+      ) : target.href === null || !links ? (
         <span className="whitespace-nowrap">{target.name}</span>
       ) : (
         <Link

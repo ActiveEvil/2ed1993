@@ -1,6 +1,7 @@
 import type { WordedItem } from "@/components/ItemWords";
 import {
   DASH,
+  TIMES,
   type EquipmentOption,
   type SentenceProfile,
   hasLead,
@@ -53,6 +54,11 @@ const UPGRADE_BASES: ReadonlySet<number | null> = new Set([
   BASIS_PER_ENTRY,
   BASIS_PER_MODEL,
   BASIS_PER_BASE,
+  BASIS_PER_MODEL_UPGRADE,
+]);
+
+const ONE_MODEL_BASES: ReadonlySet<number | null> = new Set([
+  BASIS_PER_MODEL,
   BASIS_PER_MODEL_UPGRADE,
 ]);
 
@@ -155,6 +161,8 @@ export type OfferedOption = {
   members: EquipmentOption[];
   sections: OfferedSection[];
   character: { profiles: SentenceProfile[]; unitId: number } | null;
+  inPlaceOf: string | null;
+  keeps: string | null;
 };
 
 export type OptionPanel = {
@@ -173,6 +181,8 @@ export type TakenLine = {
   holdFewer: boolean;
   holdMore: boolean;
 };
+
+export type StartingLine = { key: string; label: string };
 
 export type ItemLine = {
   key: string;
@@ -1473,6 +1483,52 @@ function inRuns(
   }));
 }
 
+const weaponName = (catalogue: Catalogue, id: number | null) =>
+  id === null
+    ? null
+    : (catalogue.weapons.find((row) => row.id === id)?.name ?? null);
+
+const armourName = (catalogue: Catalogue, id: number | null) =>
+  id === null
+    ? null
+    : (catalogue.armour.find((row) => row.id === id)?.name ?? null);
+
+function inPlaceOf(
+  catalogue: Catalogue,
+  option: CatalogueOption,
+): string | null {
+  const names = [
+    weaponName(catalogue, option.replaces_weapon_id),
+    armourName(catalogue, option.replaces_armour_id),
+  ].filter((name): name is string => name !== null);
+  return names.length === 0 ? null : names.join(", ");
+}
+
+const withPlace = (label: string, place: string | null) =>
+  place === null ? label : `${label}, in place of ${place}`;
+
+function keptBeside(held: Held, option: CatalogueOption): string | null {
+  if (
+    option.grant_mode !== "add" ||
+    option.weapon_id === null ||
+    option.replaces_weapon_id !== null ||
+    option.unit_profile_id === null ||
+    opensSection(option)
+  ) {
+    return null;
+  }
+  const neighbour = held.options.find(
+    (other) =>
+      other.id !== option.id &&
+      alternatives(option, other) &&
+      other.unit_profile_id === option.unit_profile_id &&
+      other.replaces_weapon_id !== null,
+  );
+  return neighbour
+    ? weaponName(held.catalogue, neighbour.replaces_weapon_id)
+    : null;
+}
+
 export function optionPanel(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -1487,6 +1543,12 @@ export function optionPanel(
   const openings = openingsOf(held, unit);
   const basisName = (id: number | null) =>
     catalogue.pointsBases.find((basis) => basis.id === id) ?? null;
+  const reachesOne = (option: CatalogueOption) =>
+    option.models_max === 1 ||
+    (option.unit_profile_id !== null &&
+      profiles.find((profile) => profile.id === option.unit_profile_id)
+        ?.models_max === 1) ||
+    profiles.every((profile) => profile.models_max === 1);
   const sectionsFor = (opening?: Opening): OfferedSection[] =>
     opening
       ? opening.sections.map(({ section, items }) => ({
@@ -1533,6 +1595,8 @@ export function optionPanel(
           members: [option],
           sections: sectionsFor(opening),
           character: { profiles: own, unitId: character.unitId },
+          inPlaceOf: inPlaceOf(catalogue, opening.option),
+          keeps: null,
         };
       });
   };
@@ -1551,6 +1615,21 @@ export function optionPanel(
       const row = priceRow(catalogue, held.entry.id, option.id);
       const target = row ? null : upgradeTarget(catalogue, option.id);
       const { previous, members } = optionNeighbours(byGroup[key], option);
+      const cost = (
+        points: number | null,
+        percent: number | null,
+        basisId: number | null,
+      ) =>
+        percent === null &&
+        points !== null &&
+        ONE_MODEL_BASES.has(basisId) &&
+        reachesOne(source)
+          ? formatPoints(points)
+          : formatOptionCost({
+              points,
+              points_percent: percent,
+              points_bases: basisName(basisId),
+            });
       const byName =
         members.length > 1 && members.every((member) => !member.optional);
       const choice =
@@ -1569,17 +1648,9 @@ export function optionPanel(
           cost: opening
             ? null
             : row
-              ? formatOptionCost({
-                  points: row.points,
-                  points_percent: row.points_percent,
-                  points_bases: basisName(row.points_basis_id),
-                })
+              ? cost(row.points, row.points_percent, row.points_basis_id)
               : target && UPGRADE_BASES.has(target.points_basis_id)
-                ? formatOptionCost({
-                    points: target.points,
-                    points_percent: null,
-                    points_bases: basisName(target.points_basis_id),
-                  })
+                ? cost(target.points, null, target.points_basis_id)
                 : null,
           taken: unit.options.some((each) => each.unitOptionId === option.id),
           open: opening ? false : canStepUp(held, unit, source),
@@ -1595,6 +1666,8 @@ export function optionPanel(
           members,
           sections: sectionsFor(opening),
           character: null,
+          inPlaceOf: opening ? inPlaceOf(catalogue, source) : null,
+          keeps: keptBeside(held, source),
         },
       ];
     }),
@@ -1811,7 +1884,10 @@ export function takenLines(
       {
         optionId: option.id,
         name,
-        label: count > 1 ? `${name} ×${count}` : name,
+        label: withPlace(
+          count > 1 ? `${name} ×${count}` : name,
+          inPlaceOf(held.catalogue, option),
+        ),
         price:
           lines.length === 0
             ? NO_PRICE
@@ -1850,7 +1926,10 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
             key: `${slot.viaOptionId}-${slot.profileId ?? ""}-${slot.itemId}`,
             slot,
             name,
-            label: taken.holders > 1 ? `${name} ×${taken.holders}` : name,
+            label: withPlace(
+              taken.holders > 1 ? `${name} ×${taken.holders}` : name,
+              inPlaceOf(held.catalogue, opening.option),
+            ),
             price:
               item.points === null
                 ? NO_PRICE
@@ -1865,6 +1944,207 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
       }),
     ),
   );
+}
+
+type Profile = Catalogue["units"][number]["unit_profiles"][number];
+type Piece = { kind: "weapon" | "armour"; id: number; text: string };
+type Kit = { weapons: Piece[]; armour: Piece[]; cards: string[] };
+type Holder = { lineId: number; name: string; kit: Kit; models: number };
+
+const byPosition = <T extends { position: number }>(rows: T[]) =>
+  [...rows].sort((a, b) => a.position - b.position);
+
+function kitOf(catalogue: Catalogue, profile: Profile): Kit {
+  const set = profile.default_alternative;
+  const armour = (row: Profile["unit_profile_armour"][number]): Piece => {
+    const name = armourName(catalogue, row.armour_id) ?? "";
+    return {
+      kind: "armour",
+      id: row.armour_id,
+      text: row.save_override ? `${name} (${row.save_override})` : name,
+    };
+  };
+  return {
+    weapons: [
+      ...byPosition(
+        profile.unit_profile_weapons.filter((row) => row.alternative === set),
+      ).map((row): Piece => {
+        const name = weaponName(catalogue, row.weapon_id) ?? "";
+        return {
+          kind: "weapon",
+          id: row.weapon_id,
+          text: row.quantity > 1 ? `${row.quantity} ${TIMES} ${name}` : name,
+        };
+      }),
+      ...byPosition(
+        profile.unit_profile_armour.filter(
+          (row) => row.alternative !== 0 && row.alternative === set,
+        ),
+      ).map(armour),
+    ],
+    armour: byPosition(
+      profile.unit_profile_armour.filter((row) => row.alternative === 0),
+    ).map(armour),
+    cards: byPosition(profile.unit_profile_wargear_cards).map(
+      (row) =>
+        catalogue.wargearCards.find((card) => card.id === row.wargear_card_id)
+          ?.name ?? "",
+    ),
+  };
+}
+
+const replacedBy = (option: CatalogueOption) => [
+  ...(option.replaces_weapon_id === null
+    ? []
+    : [{ kind: "weapon" as const, id: option.replaces_weapon_id }]),
+  ...option.unit_option_replaced_weapons.map((row) => ({
+    kind: "weapon" as const,
+    id: row.weapon_id,
+  })),
+  ...(option.replaces_armour_id === null
+    ? []
+    : [{ kind: "armour" as const, id: option.replaces_armour_id }]),
+];
+
+export function startingLines(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): StartingLine[] {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return [];
+  }
+  const { catalogue } = held;
+  const profiles = profilesOf(catalogues, unit);
+  const profileRow = (id: number) =>
+    catalogue.units
+      .flatMap((row) => row.unit_profiles)
+      .find((row) => row.id === id);
+  const countTaken = (option: CatalogueOption, taken: OptionTaken) => {
+    const kind = kindOf(held, option);
+    return kind === "whole"
+      ? modelsOpen(unit, option)
+      : countOf(unit, taken, kind);
+  };
+  const upgrades = held.options.flatMap((option) => {
+    const taken = unit.options.find((each) => each.unitOptionId === option.id);
+    const to =
+      option.to_unit_profile_id === null
+        ? undefined
+        : profileRow(option.to_unit_profile_id);
+    return taken && to
+      ? [{ option, to, count: countTaken(option, taken) }]
+      : [];
+  });
+  const holders: Holder[] = profiles.flatMap((profile) => {
+    const models = unit.models[profile.id] ?? 0;
+    if (models <= 0) {
+      return [];
+    }
+    const own = kitOf(catalogue, profile);
+    const from = upgrades.filter(
+      (upgrade) => upgrade.option.unit_profile_id === profile.id,
+    );
+    const left = models - sum(from.map((upgrade) => upgrade.count));
+    return [
+      ...(left > 0
+        ? [{ lineId: profile.id, name: profile.name, kit: own, models: left }]
+        : []),
+      ...from.map((upgrade) => {
+        const kit = kitOf(catalogue, upgrade.to);
+        const holds =
+          kit.weapons.length + kit.armour.length + kit.cards.length > 0;
+        return {
+          lineId: upgrade.to.id,
+          name: upgrade.to.name,
+          kit: holds ? kit : own,
+          models: Math.min(upgrade.count, models),
+        };
+      }),
+    ];
+  });
+
+  const replaced = new Map<string, number>();
+  const keyOf = (holder: Holder, piece: { kind: string; id: number }) =>
+    `${holder.lineId}:${piece.kind}:${piece.id}`;
+  const carriers = (piece: { kind: string; id: number }) =>
+    holders.filter((holder) =>
+      [...holder.kit.weapons, ...holder.kit.armour].some(
+        (each) => each.kind === piece.kind && each.id === piece.id,
+      ),
+    );
+  const give = (
+    option: CatalogueOption,
+    profileId: number | null,
+    count: number,
+  ) => {
+    for (const piece of replacedBy(option)) {
+      const carrying = carriers(piece);
+      const reached = option.whole_unit
+        ? carrying
+        : profileId !== null
+          ? carrying.filter((holder) => holder.lineId === profileId)
+          : carrying.length === 1
+            ? carrying
+            : [];
+      for (const holder of reached) {
+        const key = keyOf(holder, piece);
+        replaced.set(
+          key,
+          (replaced.get(key) ?? 0) +
+            (option.whole_unit ? holder.models : count),
+        );
+      }
+    }
+  };
+  for (const taken of unit.options) {
+    const option = optionIn(held, taken.unitOptionId);
+    if (option && !opensSection(option)) {
+      give(option, option.unit_profile_id, countTaken(option, taken));
+    }
+  }
+  for (const item of unit.items) {
+    const option = catalogue.unitOptions.find(
+      (each) => each.id === item.viaOptionId,
+    );
+    if (option) {
+      give(option, item.profileId ?? option.unit_profile_id, item.holders);
+    }
+  }
+
+  const carried = (holder: Holder, pieces: Piece[]) =>
+    pieces
+      .filter(
+        (piece) => (replaced.get(keyOf(holder, piece)) ?? 0) < holder.models,
+      )
+      .map((piece) => piece.text);
+  const named = profiles.length > 1 || holders.length > 1;
+  const led = (holder: Holder, words: string[]) =>
+    named ? `${holder.name} ${DASH} ${words.join(", ")}` : words.join(", ");
+  const lines = (kind: string, words: (holder: Holder) => string[]) => {
+    const rows = holders
+      .map((holder) => ({ holder, words: words(holder) }))
+      .filter((row) => row.words.length > 0);
+    const shared =
+      rows.length > 0 &&
+      rows.length === holders.length &&
+      rows.every((row) => row.words.join(", ") === rows[0].words.join(", "));
+    return shared
+      ? [{ key: kind, label: rows[0].words.join(", ") }]
+      : rows.map((row, index) => ({
+          key: `${kind}-${index}`,
+          label: led(row.holder, row.words),
+        }));
+  };
+  return [
+    ...lines("weapons", (holder) => carried(holder, holder.kit.weapons)),
+    ...lines("armour", (holder) => carried(holder, holder.kit.armour)),
+    ...holders.flatMap((holder, index) =>
+      holder.kit.cards.length > 0
+        ? [{ key: `cards-${index}`, label: led(holder, holder.kit.cards) }]
+        : [],
+    ),
+  ];
 }
 
 function toMake(

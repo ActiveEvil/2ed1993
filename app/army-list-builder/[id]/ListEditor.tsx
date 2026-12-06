@@ -43,6 +43,7 @@ import {
   orderForSaving,
   priceLabel,
   removeItem,
+  startingLines,
   stepCount,
   stepItem,
   stepOption,
@@ -78,6 +79,7 @@ const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
 const PLAIN_CLASS = "py-2 text-lg";
 const INDENTS = ["", "pl-6", "pl-12", "pl-18"];
 const GONE_NOTE = "No longer in the army list.";
+const KEPT = "carried as well as the";
 
 const whyOff = (line: OfferedLine) =>
   line.disabled && `${line.disabled.option} is off.`;
@@ -307,6 +309,11 @@ const UnitBlock: React.FC<{
       {counts.filter((line) => line.entry).map(countLine)}
       {models && <p className={PLAIN_CLASS}>{models}</p>}
       {counts.filter((line) => !line.entry).map(countLine)}
+      {startingLines(catalogues, unit).map((line) => (
+        <p key={line.key} className={PLAIN_CLASS}>
+          {line.label}
+        </p>
+      ))}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
@@ -421,7 +428,15 @@ const UnitBlock: React.FC<{
                         className={clsx(LINE_CLASS, INDENTS[at])}
                       >
                         <div className="flex min-w-0 items-baseline gap-2">
-                          <ItemWords item={item.item} links={false} />
+                          <ItemWords
+                            item={item.item}
+                            links={false}
+                            after={
+                              under && offered.inPlaceOf
+                                ? `, in place of ${offered.inPlaceOf}`
+                                : undefined
+                            }
+                          />
                         </div>
                         {item.price === null ? (
                           <span className="grow" />
@@ -484,10 +499,20 @@ const UnitBlock: React.FC<{
                           {offered.byName ? (
                             offered.name
                           ) : (
-                            <OptionSentence
-                              {...sentence}
-                              part={under ? "rest" : undefined}
-                            />
+                            <>
+                              <OptionSentence
+                                {...sentence}
+                                option={
+                                  under && offered.keeps
+                                    ? { ...offered.option, note: null }
+                                    : offered.option
+                                }
+                                part={under ? "rest" : undefined}
+                              />
+                              {under &&
+                                offered.keeps &&
+                                `, ${KEPT} ${offered.keeps}`}
+                            </>
                           )}
                         </div>
                         {offered.cost === null ? (
