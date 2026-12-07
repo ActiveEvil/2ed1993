@@ -2472,6 +2472,45 @@ const sectionCatalogues = new Map([
       ],
     }),
   ],
+  [
+    16,
+    sectionCatalogue(16, 160, {
+      entries: [
+        entry(373, 160, 1, PER_MODEL, 11, { unit_id: 279 }),
+        entry(374, 160, 2, PER_MODEL_UPGRADE, 6, { unit_id: 266 }),
+      ],
+      units: [
+        unitRow(279, "Stormboyz Korps", profiles([[328, "Stormboyz", 5, 20]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(266, "Drillboss", profiles([[311, "Drillboss", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+      ],
+      weapons: [{ id: 1600, name: "Krak Grenade" }],
+      sections: [
+        sectionRow(88, "Assault Weapons", "model", null),
+        sectionRow(92, "Stikkbombz", "model", null),
+      ],
+      items: [sectionItem(1601, 92, 2, { weapon_id: 1600 })],
+      unitOptions: [
+        offeredOption(463, 279, {
+          unit_profile_id: 328,
+          grant_mode: "take_any",
+          ...opening(88, 92),
+        }),
+        offeredOption(466, 279, {
+          unit_profile_id: 328,
+          to_unit_profile_id: 311,
+          grant_mode: "replace",
+          quantity: 1,
+          models_max: 1,
+          option_group: "special",
+        }),
+        offeredOption(427, 266, { grant_mode: "take_any", ...opening(88, 92) }),
+      ],
+    }),
+  ],
 ]);
 
 function sectionUnit(listId: number, entryId: number, key: string): UnitTaken {
@@ -4751,6 +4790,145 @@ const putDownCases: ListEditorCase[] = [
   },
 ];
 
+const UPGRADE_SOURCE =
+  "LB-200 and LB-203, 7 December 2026; options 34, 41, 427, 463, 466 and 480 as read that day, other ids, names and prices made up";
+
+const countLabels = (unit: UnitTaken) =>
+  countLines(startCatalogues, unit).map((line) => line.label);
+
+const upgradeCases: ListEditorCase[] = [
+  {
+    id: "LE-93",
+    label:
+      "a profile an option of its own unit upgrades to has no count (LB-200)",
+    source: UPGRADE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const mob = startUnit(15, 502, "gretchin");
+      expect(problems, "count lines", countLabels(mob), ["Gretchin ×10"]);
+      expect(problems, "models line", modelsLine(startCatalogues, mob), null);
+      expect(problems, "upgraded", countLabels(startTaking(mob, 480)), [
+        "Gretchin ×10",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-94",
+    label:
+      "a row for the old profile holding one for every model passes one to the character (LB-203)",
+    source: UPGRADE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const korps = sectionUnit(16, 373, "korps");
+      const krak = slot(1601, 463, 328);
+      const five = steppingItem(takingItems(korps, krak), krak, 4);
+      expect(problems, "five", five.items, [
+        {
+          itemId: 1601,
+          holder: "model",
+          profileId: 328,
+          holders: 5,
+          viaOptionId: 463,
+        },
+      ]);
+      const boss = upgraded(five, 466);
+      expect(problems, "passed", boss.items, [
+        {
+          itemId: 1601,
+          holder: "model",
+          profileId: 311,
+          holders: 1,
+          viaOptionId: 427,
+        },
+        {
+          itemId: 1601,
+          holder: "model",
+          profileId: 328,
+          holders: 4,
+          viaOptionId: 463,
+        },
+      ]);
+      const removed = stepItem(
+        sectionCatalogues,
+        boss,
+        slot(1601, 427, 311),
+        -1,
+      );
+      expect(problems, "the Drillboss's taken off", removed.items, [
+        {
+          itemId: 1601,
+          holder: "model",
+          profileId: 328,
+          holders: 4,
+          viaOptionId: 463,
+        },
+      ]);
+      expect(
+        problems,
+        "dropped",
+        dropOption(sectionCatalogues, boss, 466).items,
+        [
+          {
+            itemId: 1601,
+            holder: "model",
+            profileId: 328,
+            holders: 5,
+            viaOptionId: 463,
+          },
+        ],
+      );
+      const three = steppingItem(takingItems(korps, krak), krak, 2);
+      expect(problems, "fewer", upgraded(three, 466).items, [
+        {
+          itemId: 1601,
+          holder: "model",
+          profileId: 328,
+          holders: 3,
+          viaOptionId: 463,
+        },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-95",
+    label:
+      "a row open to any model holding one for every model passes one to the character (LB-203 · Later)",
+    source: UPGRADE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const chainsword = slot(60, 34);
+      const ten = steppingItem(
+        takingItems(sectionUnit(5, 12, "assault"), chainsword),
+        chainsword,
+        9,
+      );
+      expect(problems, "ten", ten.items, [
+        { itemId: 60, holder: "model", holders: 10, viaOptionId: 34 },
+      ]);
+      const veteran = upgraded(ten, 41);
+      expect(problems, "passed", veteran.items, [
+        {
+          itemId: 60,
+          holder: "model",
+          profileId: 12,
+          holders: 1,
+          viaOptionId: 21,
+        },
+        { itemId: 60, holder: "model", holders: 9, viaOptionId: 34 },
+      ]);
+      expect(
+        problems,
+        "dropped",
+        dropOption(sectionCatalogues, veteran, 41).items,
+        [{ itemId: 60, holder: "model", holders: 10, viaOptionId: 34 }],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -5145,4 +5323,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...startCases,
   ...setCases,
   ...putDownCases,
+  ...upgradeCases,
 ];

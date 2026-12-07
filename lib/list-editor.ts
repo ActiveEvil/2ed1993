@@ -460,12 +460,18 @@ export function countFields(
           },
         ]
       : [];
+  const upgradedTo = new Set(
+    (catalogues.get(unit.listId)?.unitOptions ?? [])
+      .filter((option) => option.unit_id === entry?.unit_id)
+      .map((option) => option.to_unit_profile_id),
+  );
   return [
     ...bought,
     ...profilesOf(catalogues, unit)
       .filter(
         (profile) =>
           profile.id in unit.models &&
+          !upgradedTo.has(profile.id) &&
           (profile.models_max === null ||
             profile.models_max > profile.models_min),
       )
@@ -1291,10 +1297,25 @@ function droppedProfiles(held: Held, unit: UnitTaken): Set<number> {
   );
 }
 
+function fullRows(held: Held, unit: UnitTaken): ItemTaken[] {
+  return unit.items.filter((taken) => {
+    const via = optionIn(held, taken.viaOptionId);
+    return (
+      via !== undefined &&
+      !via.whole_unit &&
+      (via.unit_profile_id === null ||
+        taken.profileId === via.unit_profile_id) &&
+      taken.holders > 1 &&
+      taken.holders >= modelsOpen(held.catalogue, unit, via)
+    );
+  });
+}
+
 function movedItems(
   held: Held,
   unit: UnitTaken,
   openings: Opening[],
+  full: ItemTaken[],
 ): ItemTaken[] {
   const characters = charactersOf(held, unit);
   const dropped = droppedProfiles(held, unit);
@@ -1313,27 +1334,53 @@ function movedItems(
       items[same] = { ...items[same], holders: items[same].holders + holders };
     }
   };
+  const keep = (taken: ItemTaken) => {
+    const same = items.findIndex((each) => isSlot(each, taken));
+    if (same === -1) {
+      items.push(taken);
+    } else {
+      items[same] = {
+        ...items[same],
+        holders: items[same].holders + taken.holders,
+      };
+    }
+  };
+  const intoCharacter = (character: Character, taken: ItemTaken) =>
+    into(
+      openings.filter(
+        (opening) =>
+          opening.character?.upgradeId === character.upgradeId &&
+          opening.option.unit_id === character.unitId,
+      ),
+      taken,
+    );
   for (const taken of unit.items) {
     const via = optionIn(held, taken.viaOptionId);
     const from = via?.unit_profile_id ?? null;
+    const squadRow =
+      via !== undefined &&
+      !via.whole_unit &&
+      (from === null || taken.profileId === from);
     const character =
-      via && !via.whole_unit && from !== null && taken.profileId === from
-        ? (unit.models[from] ?? 0) <= 1
-          ? characters.find((each) => each.fromProfileId === from)
-          : undefined
+      squadRow && from !== null && (unit.models[from] ?? 0) <= 1
+        ? characters.find((each) => each.fromProfileId === from)
         : undefined;
     if (character) {
-      const to = into(
-        openings.filter(
-          (opening) =>
-            opening.character?.upgradeId === character.upgradeId &&
-            opening.option.unit_id === character.unitId,
-        ),
-        taken,
-      );
+      const to = intoCharacter(character, taken);
       if (to) {
         put(taken, to, taken.holders);
       }
+      continue;
+    }
+    const passed = full.some((each) => isSlot(taken, each))
+      ? characters
+          .filter((each) => from === null || each.fromProfileId === from)
+          .map((each) => intoCharacter(each, taken))
+          .find((opening) => opening !== undefined)
+      : undefined;
+    if (passed) {
+      put(taken, passed, 1);
+      keep({ ...taken, holders: taken.holders - 1 });
       continue;
     }
     if (taken.profileId !== undefined && dropped.has(taken.profileId)) {
@@ -1360,7 +1407,7 @@ function movedItems(
       }
       continue;
     }
-    items.push(taken);
+    keep(taken);
   }
   return items;
 }
@@ -1368,6 +1415,7 @@ function movedItems(
 export function reconcileItems(
   catalogues: Catalogues,
   unit: UnitTaken,
+  full: ItemTaken[] = [],
 ): UnitTaken {
   const held = heldOf(catalogues, unit);
   if (!held) {
@@ -1375,7 +1423,7 @@ export function reconcileItems(
   }
   const openings = openingsOf(held, unit);
   const kept: ItemTaken[] = [];
-  for (const taken of movedItems(held, unit, openings)) {
+  for (const taken of movedItems(held, unit, openings, full)) {
     const opening = openings.find((each) => inSlot(taken, each));
     const part = opening && partOf(opening, taken.itemId);
     if (!opening || !part) {
@@ -2143,7 +2191,12 @@ export function stepOption(
       ? clearBeside(held, unit, option, true)
       : unit;
   const next = stepIn(held, start, option, by, holding);
-  return next === start ? unit : reconcileItems(catalogues, next);
+  const upgrading =
+    option.to_unit_profile_id !== null &&
+    !unit.options.some((each) => each.unitOptionId === optionId);
+  return next === start
+    ? unit
+    : reconcileItems(catalogues, next, upgrading ? fullRows(held, unit) : []);
 }
 
 export const takeOption = (
