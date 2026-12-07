@@ -509,6 +509,37 @@ export type Database = {
           },
         ]
       }
+      army_list_availabilities: {
+        Row: {
+          army_list_id: number
+          availability_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          army_list_id: number
+          availability_id: number
+        }
+        Update: {
+          army_list_id?: number
+          availability_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "army_list_availabilities_army_list_id_fkey"
+            columns: ["army_list_id"]
+            isOneToOne: false
+            referencedRelation: "army_lists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "army_list_availabilities_availability_id_fkey"
+            columns: ["availability_id"]
+            isOneToOne: false
+            referencedRelation: "availabilities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       army_list_entries: {
         Row: {
           affiliation_id: number | null
@@ -2824,6 +2855,7 @@ export type Database = {
       }
       unit_profile_wargear_cards: {
         Row: {
+          counts_towards_limit: boolean
           created_at: string
           position: number
           unit_profile_id: number
@@ -2832,6 +2864,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          counts_towards_limit?: boolean
           created_at?: string
           position?: number
           unit_profile_id: number
@@ -2839,6 +2872,7 @@ export type Database = {
           wargear_card_id: number
         }
         Update: {
+          counts_towards_limit?: boolean
           created_at?: string
           position?: number
           unit_profile_id?: number
@@ -3306,6 +3340,53 @@ export type Database = {
             columns: ["weapon_id"]
             isOneToOne: false
             referencedRelation: "weapons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wargear_card_eligibility: {
+        Row: {
+          excluded: boolean
+          position: number
+          unit_id: number | null
+          unit_type_id: number | null
+          wargear_card_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          excluded?: boolean
+          position?: number
+          unit_id?: number | null
+          unit_type_id?: number | null
+          wargear_card_id: number
+        }
+        Update: {
+          excluded?: boolean
+          position?: number
+          unit_id?: number | null
+          unit_type_id?: number | null
+          wargear_card_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wargear_card_eligibility_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wargear_card_eligibility_unit_type_id_fkey"
+            columns: ["unit_type_id"]
+            isOneToOne: false
+            referencedRelation: "unit_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wargear_card_eligibility_wargear_card_id_fkey"
+            columns: ["wargear_card_id"]
+            isOneToOne: false
+            referencedRelation: "wargear_cards"
             referencedColumns: ["id"]
           },
         ]
