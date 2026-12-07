@@ -358,3 +358,60 @@ export async function loadCatalogue(client: Client, listId: number) {
 }
 
 export type Catalogue = NonNullable<Awaited<ReturnType<typeof loadCatalogue>>>;
+
+export type CatalogueProfile =
+  Catalogue["units"][number]["unit_profiles"][number];
+
+export const setsOf = (
+  profile: Pick<
+    CatalogueProfile,
+    "unit_profile_weapons" | "unit_profile_armour"
+  >,
+): number[] => {
+  const numbers = new Set([
+    ...profile.unit_profile_weapons.map((row) => row.alternative),
+    ...profile.unit_profile_armour
+      .filter((row) => row.alternative !== 0)
+      .map((row) => row.alternative),
+  ]);
+  return numbers.size > 1 ? [...numbers].sort((a, b) => a - b) : [];
+};
+
+export type SetCount = { alternative: number; models: number };
+
+export function setCounts(
+  profile: Pick<
+    CatalogueProfile,
+    | "id"
+    | "default_alternative"
+    | "unit_profile_weapons"
+    | "unit_profile_armour"
+  >,
+  unit: {
+    models: Record<number, number>;
+    sets?: { profileId: number; alternative: number; models: number }[];
+  },
+): SetCount[] {
+  const sets = setsOf(profile);
+  const chosen: SetCount[] = [];
+  let left = unit.models[profile.id] ?? 0;
+  for (const taken of unit.sets ?? []) {
+    if (
+      taken.profileId !== profile.id ||
+      taken.alternative === profile.default_alternative ||
+      !sets.includes(taken.alternative) ||
+      chosen.some((each) => each.alternative === taken.alternative)
+    ) {
+      continue;
+    }
+    const count = Math.min(Math.max(Math.round(taken.models), 0), left);
+    left -= count;
+    if (count > 0) {
+      chosen.push({ alternative: taken.alternative, models: count });
+    }
+  }
+  return [
+    { alternative: profile.default_alternative, models: left },
+    ...chosen,
+  ];
+}

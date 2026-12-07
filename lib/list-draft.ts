@@ -1,4 +1,4 @@
-import type { Catalogue } from "@/lib/catalogue";
+import { type Catalogue, setsOf } from "@/lib/catalogue";
 import type { UnitTaken } from "@/lib/pricing";
 import type { GoneRow } from "@/lib/saved-list";
 
@@ -77,7 +77,7 @@ const isUnit = (value: unknown): value is UnitTaken =>
   [value.options, value.items, value.datafaxWeapons].every(
     (list) => Array.isArray(list) && list.every(isRecord),
   ) &&
-  [value.wargearCards, value.vehicleCards].every(
+  [value.wargearCards, value.vehicleCards, value.sets].every(
     (list) =>
       list === undefined || (Array.isArray(list) && list.every(isRecord)),
   );
@@ -105,11 +105,12 @@ export const fitsCatalogue = (
     }
     const idsOf = (rows: { id: number }[]) =>
       new Set(rows.map((row) => row.id));
-    const profiles = new Set(
+    const profileRows = new Map(
       catalogue.units.flatMap((candidate) =>
-        candidate.unit_profiles.map((profile) => profile.id),
+        candidate.unit_profiles.map((profile) => [profile.id, profile]),
       ),
     );
+    const profiles = new Set(profileRows.keys());
     const options = idsOf(catalogue.unitOptions);
     const items = idsOf(catalogue.items);
     const weapons = new Map(
@@ -140,6 +141,15 @@ export const fitsCatalogue = (
       (unit.wargearCards ?? []).every(
         (card) => wargearCards.has(card.cardId) && profiles.has(card.profileId),
       ) &&
+      (unit.sets ?? []).every((taken) => {
+        const profile = profileRows.get(taken.profileId);
+        return (
+          profile !== undefined &&
+          typeof taken.models === "number" &&
+          (taken.alternative === profile.default_alternative ||
+            setsOf(profile).includes(taken.alternative))
+        );
+      }) &&
       (unit.vehicleCards ?? []).every(
         (card) =>
           vehicleCards.has(card.cardId) &&

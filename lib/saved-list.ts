@@ -1,5 +1,5 @@
 import type { Database } from "@/database.types";
-import type { Catalogue } from "@/lib/catalogue";
+import { type Catalogue, setCounts, setsOf } from "@/lib/catalogue";
 import type {
   ListPrice,
   PriceLine,
@@ -92,6 +92,7 @@ type ChoiceColumns = {
   fitted: "in_place" | "in_addition" | null;
   fitted_count: number | null;
   weapons: number | null;
+  alternative: number | null;
 };
 
 export type SavedChoiceRow = ChoiceColumns & {
@@ -157,6 +158,7 @@ const BLANK: ChoiceColumns = {
   fitted: null,
   fitted_count: null,
   weapons: null,
+  alternative: null,
 };
 
 const LINE_KEYS: Record<ChoiceKind, PriceLine["key"][]> = {
@@ -225,15 +227,38 @@ function cardDrafts(taken: VehicleCardTaken, parent: number): ChoiceDraft[] {
   ];
 }
 
-function choiceDrafts(unit: UnitTaken): ChoiceDraft[] {
+function profileDrafts(
+  unit: UnitTaken,
+  catalogue: Catalogue | undefined,
+  profileId: number,
+  count: number,
+): ChoiceDraft[] {
+  const profile = catalogue?.units
+    .flatMap((row) => row.unit_profiles)
+    .find((row) => row.id === profileId);
+  const draft = (models: number, alternative: number | null): ChoiceDraft => ({
+    kind: "profile_count",
+    ref: ref("unit_profiles", profileId),
+    columns: { unit_profile_id: profileId, models, alternative },
+  });
+  if (!profile || setsOf(profile).length === 0) {
+    return [draft(count, null)];
+  }
+  return setCounts(profile, unit)
+    .filter((each) => each.models > 0)
+    .map((each) => draft(each.models, each.alternative));
+}
+
+function choiceDrafts(
+  unit: UnitTaken,
+  catalogue: Catalogue | undefined,
+): ChoiceDraft[] {
   const drafts: ChoiceDraft[] = [
     ...Object.entries(unit.models)
       .filter(([, count]) => count > 0)
-      .map(([profileId, count]): ChoiceDraft => ({
-        kind: "profile_count",
-        ref: ref("unit_profiles", Number(profileId)),
-        columns: { unit_profile_id: Number(profileId), models: count },
-      })),
+      .flatMap(([profileId, count]) =>
+        profileDrafts(unit, catalogue, Number(profileId), count),
+      ),
     ...unit.options.map((taken): ChoiceDraft => ({
       kind: "unit_option",
       ref: ref("unit_options", taken.unitOptionId),
@@ -311,7 +336,7 @@ export function choicePrices(
   catalogue: Catalogue,
 ): number[] {
   const taken = new Set<number>();
-  return choiceDrafts(unit).map((draft) => {
+  return choiceDrafts(unit, catalogue).map((draft) => {
     const index = price.lines.findIndex(
       (line, position) => !taken.has(position) && takes(draft, line, catalogue),
     );
@@ -348,7 +373,7 @@ function choiceRows(
   catalogue: Catalogue | undefined,
   nameOf: (ref: RowRef) => string,
 ): SavedChoiceRow[] {
-  const drafts = choiceDrafts(unit);
+  const drafts = choiceDrafts(unit, catalogue);
   const amounts =
     price && catalogue ? choicePrices(unit, price, catalogue) : [];
   const ids = drafts.map(() => crypto.randomUUID());
@@ -530,7 +555,11 @@ const underCard = (row: SavedChoiceRow, kept: SavedChoiceRow[]): GoneRow => ({
     undefined,
 });
 
-function unitFromRows(row: SavedUnitRow, choices: SavedChoiceRow[]): UnitTaken {
+function unitFromRows(
+  row: SavedUnitRow,
+  choices: SavedChoiceRow[],
+  defaults?: ReadonlyMap<number, number>,
+): UnitTaken {
   const of = (kind: ChoiceKind) =>
     choices.filter((choice) => choice.kind === kind);
   const models: Record<number, number> = {};
@@ -538,6 +567,19 @@ function unitFromRows(row: SavedUnitRow, choices: SavedChoiceRow[]): UnitTaken {
     const profileId = choice.unit_profile_id!;
     models[profileId] = (models[profileId] ?? 0) + (choice.models ?? 0);
   }
+  const sets = of("profile_count")
+    .filter(
+      (choice) =>
+        defaults !== undefined &&
+        choice.alternative !== null &&
+        choice.alternative !== defaults.get(choice.unit_profile_id!),
+    )
+    .map((choice) => ({
+      profileId: choice.unit_profile_id!,
+      alternative: choice.alternative!,
+      models: choice.models ?? 0,
+    }))
+    .sort((a, b) => a.profileId - b.profileId || a.alternative - b.alternative);
   const wargearCards = of("wargear_card").map((choice) => ({
     cardId: choice.wargear_card_id!,
     profileId: choice.unit_profile_id!,
@@ -604,6 +646,7 @@ function unitFromRows(row: SavedUnitRow, choices: SavedChoiceRow[]): UnitTaken {
       : {}),
     ...(wargearCards.length > 0 ? { wargearCards } : {}),
     ...(vehicleCards.length > 0 ? { vehicleCards } : {}),
+    ...(sets.length > 0 ? { sets } : {}),
   };
 }
 
@@ -702,9 +745,10 @@ export function fromSavedRows(
 export function checkAgainstCatalogue(
   rows: { units: SavedUnitRow[]; choices: SavedChoiceRow[] },
   catalogues: ReadonlyMap<number, Catalogue>,
-): { units: UnitTaken[]; gone: GoneRow[] } {
+): { units: UnitTaken[]; gone: GoneRow[]; updated: string[] } {
   const gone: GoneRow[] = [];
   const units: UnitTaken[] = [];
+  const updated: string[] = [];
   for (const saved of rows.units) {
     const own = rows.choices.filter((choice) => choice.unit_id === saved.id);
     const catalogue = catalogues.get(saved.army_list_id);
@@ -720,11 +764,12 @@ export function checkAgainstCatalogue(
     }
     const idsOf = (list: { id: number }[]) =>
       new Set(list.map((row) => row.id));
-    const profiles = new Set(
+    const profileRows = new Map(
       catalogue.units.flatMap((candidate) =>
-        candidate.unit_profiles.map((profile) => profile.id),
+        candidate.unit_profiles.map((profile) => [profile.id, profile]),
       ),
     );
+    const profiles = new Set(profileRows.keys());
     const weapons = idsOf(catalogue.datafaxWeapons);
     const present: Record<ChoiceKind, (choice: SavedChoiceRow) => boolean> = {
       profile_count: (choice) => profiles.has(choice.unit_profile_id!),
@@ -758,9 +803,39 @@ export function checkAgainstCatalogue(
         gone.push(underCard(choice, kept));
       }
     }
-    units.push(unitFromRows(saved, kept));
+    let moved = false;
+    const held = kept.map((choice) => {
+      const profile =
+        choice.kind === "profile_count" && choice.alternative !== null
+          ? profileRows.get(choice.unit_profile_id!)
+          : undefined;
+      if (
+        !profile ||
+        choice.alternative === profile.default_alternative ||
+        setsOf(profile).includes(choice.alternative!)
+      ) {
+        return choice;
+      }
+      moved = true;
+      return { ...choice, alternative: null };
+    });
+    if (moved) {
+      updated.push(saved.id);
+    }
+    units.push(
+      unitFromRows(
+        saved,
+        held,
+        new Map(
+          [...profileRows].map(([id, profile]) => [
+            id,
+            profile.default_alternative,
+          ]),
+        ),
+      ),
+    );
   }
-  return { units, gone };
+  return { units, gone, updated };
 }
 
 export function priceNotes(
@@ -783,7 +858,7 @@ const UNIT_COLUMNS =
   "id, army_list_id, army_list_entry_id, grade_profile_id, vehicles, split, attached_to, attach_mode, affiliation_id, ally_id, squadron, position, snapshot, mount_for, transport_for";
 
 const CHOICE_COLUMNS =
-  "id, unit_id, parent_id, kind, unit_profile_id, unit_option_id, via_unit_option_id, wargear_item_id, datafax_weapon_id, datafax_weapon_ammunition_id, wargear_card_id, vehicle_card_id, models, vehicles, levels, half, holder, holders, fitted, fitted_count, weapons, snapshot";
+  "id, unit_id, parent_id, kind, unit_profile_id, unit_option_id, via_unit_option_id, wargear_item_id, datafax_weapon_id, datafax_weapon_ammunition_id, wargear_card_id, vehicle_card_id, models, vehicles, levels, half, holder, holders, fitted, fitted_count, weapons, alternative, snapshot";
 
 export async function loadSavedList(
   client: Client,

@@ -11,7 +11,7 @@ import {
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
 import { ItemWords } from "@/components/ItemWords";
-import { OptionSentence, TIMES } from "@/components/OptionSentence";
+import { DASH, OptionSentence, TIMES } from "@/components/OptionSentence";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
 import type { Catalogue } from "@/lib/catalogue";
@@ -40,10 +40,12 @@ import {
   listChoicesToMake,
   modelsLine,
   optionPanel,
+  removeSet,
   orderForSaving,
   priceLabel,
   removeItem,
   startingLines,
+  stepSet,
   stepCount,
   stepItem,
   stepOption,
@@ -309,11 +311,93 @@ const UnitBlock: React.FC<{
       {counts.filter((line) => line.entry).map(countLine)}
       {models && <p className={PLAIN_CLASS}>{models}</p>}
       {counts.filter((line) => !line.entry).map(countLine)}
-      {startingLines(catalogues, unit).map((line) => (
-        <p key={line.key} className={PLAIN_CLASS}>
-          {line.label}
-        </p>
-      ))}
+      {startingLines(catalogues, unit).map((line) => {
+        const set = line.set;
+        if (!set) {
+          return (
+            <p key={line.key} className={PLAIN_CLASS}>
+              {line.label}
+            </p>
+          );
+        }
+        return (
+          <div key={line.key} className={LINE_CLASS}>
+            <span className="min-w-0">{line.label}</span>
+            <span className="grow" />
+            {set.single ? (
+              <ChipButton
+                glyph={TIMES}
+                label={`Remove ${set.name}`}
+                onClick={() =>
+                  onChange(unit.key, (held) =>
+                    removeSet(catalogues, held, set.profileId, set.alternative),
+                  )
+                }
+              />
+            ) : (
+              <span className="flex shrink-0 items-baseline gap-x-6">
+                <ChipButton
+                  glyph={MINUS}
+                  label={`One fewer ${set.name}`}
+                  hold={set.holdFewer}
+                  onClick={() =>
+                    onChange(unit.key, (held) =>
+                      stepSet(
+                        catalogues,
+                        held,
+                        set.profileId,
+                        set.alternative,
+                        -1,
+                      ),
+                    )
+                  }
+                  onHold={() =>
+                    onChange(unit.key, (held) =>
+                      stepSet(
+                        catalogues,
+                        held,
+                        set.profileId,
+                        set.alternative,
+                        -1,
+                        true,
+                      ),
+                    )
+                  }
+                />
+                <ChipButton
+                  glyph="+"
+                  label={`One more ${set.name}`}
+                  disabled={!set.more}
+                  hold={set.holdMore}
+                  onClick={() =>
+                    onChange(unit.key, (held) =>
+                      stepSet(
+                        catalogues,
+                        held,
+                        set.profileId,
+                        set.alternative,
+                        1,
+                      ),
+                    )
+                  }
+                  onHold={() =>
+                    onChange(unit.key, (held) =>
+                      stepSet(
+                        catalogues,
+                        held,
+                        set.profileId,
+                        set.alternative,
+                        1,
+                        true,
+                      ),
+                    )
+                  }
+                />
+              </span>
+            )}
+          </div>
+        );
+      })}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
@@ -390,6 +474,50 @@ const UnitBlock: React.FC<{
               <div key={group.key} className="flex flex-col gap-1">
                 <p className={FIELD_LABEL_CLASS}>{group.label}</p>
                 <ul className="flex flex-col gap-1">
+                  {group.key === "wargear" &&
+                    panel.sets.flatMap((profile) => [
+                      <li
+                        key={`sets-${profile.profileId}`}
+                        className={PLAIN_CLASS}
+                      >
+                        {`${profile.name} ${DASH} one of`}
+                      </li>,
+                      ...profile.sets.map((set) => {
+                        const name = `${profile.name} with ${set.label}`;
+                        return (
+                          <li
+                            key={`set-${profile.profileId}-${set.alternative}`}
+                            className={clsx(LINE_CLASS, "pl-6")}
+                          >
+                            <div className="min-w-0">{set.label}</div>
+                            <span className="grow" />
+                            <ChipButton
+                              glyph={set.taken ? TIMES : "+"}
+                              label={`${set.taken ? "Remove" : "Add"} ${name}`}
+                              disabled={!set.taken && !set.open}
+                              onClick={() =>
+                                onChange(unit.key, (held) =>
+                                  set.taken
+                                    ? removeSet(
+                                        catalogues,
+                                        held,
+                                        profile.profileId,
+                                        set.alternative,
+                                      )
+                                    : stepSet(
+                                        catalogues,
+                                        held,
+                                        profile.profileId,
+                                        set.alternative,
+                                        1,
+                                      ),
+                                )
+                              }
+                            />
+                          </li>
+                        );
+                      }),
+                    ])}
                   {group.options.flatMap((offered) => {
                     const sentence = {
                       option: offered.option,

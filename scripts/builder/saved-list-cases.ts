@@ -411,6 +411,33 @@ const missingOption = () => {
   );
 };
 
+const inSets = unit("in-sets", 11, 108, {
+  models: { 139: 10 },
+  sets: [
+    { profileId: 139, alternative: 1, models: 1 },
+    { profileId: 139, alternative: 2, models: 4 },
+  ],
+});
+
+const setCatalogue = (sets: number[]) =>
+  ({
+    ...stubCatalogue(11, [inSets]),
+    units: [
+      {
+        id: 108,
+        name: "Unit 108",
+        unit_profiles: [
+          {
+            id: 139,
+            default_alternative: 0,
+            unit_profile_weapons: sets.map((alternative) => ({ alternative })),
+            unit_profile_armour: [],
+          },
+        ],
+      },
+    ],
+  }) as unknown as Catalogue;
+
 const roundTrip = (
   label: string,
   units: UnitTaken[],
@@ -826,6 +853,76 @@ export const savedListCases: SavedListCase[] = [
         [null, null, "kept"],
         "ties",
       );
+    },
+  },
+  {
+    id: "sl-19",
+    label:
+      "a profile's models saved by set, the default included, and read back",
+    source: "LB-182; pass 2b-iii-a",
+    run: () => {
+      const catalogues = new Map([[11, setCatalogue([0, 1, 2])]]);
+      const document = toSaveDocument(
+        listOf(11),
+        [inSets],
+        [],
+        pricesOf([inSets]),
+        catalogues,
+        nameOf,
+      );
+      const checked = checkAgainstCatalogue(read(document).rows, catalogues);
+      return [
+        ...differences(
+          document.choices
+            .filter((choice) => choice.kind === "profile_count")
+            .map((choice) => [
+              choice.unit_profile_id,
+              choice.models,
+              choice.alternative,
+            ]),
+          [
+            [139, 5, 0],
+            [139, 1, 1],
+            [139, 4, 2],
+          ],
+          "rows",
+        ),
+        ...differences(checked.units, [inSets], "units"),
+        ...differences(checked.updated, [], "updated"),
+      ];
+    },
+  },
+  {
+    id: "sl-20",
+    label:
+      "a saved set its profile no longer holds is read as the default, and the unit marked",
+    source: "LB-185; pass 2b-iii-a",
+    run: () => {
+      const document = toSaveDocument(
+        listOf(11),
+        [inSets],
+        [],
+        pricesOf([inSets]),
+        new Map([[11, setCatalogue([0, 1, 2])]]),
+        nameOf,
+      );
+      const checked = checkAgainstCatalogue(
+        read(document).rows,
+        new Map([[11, setCatalogue([0, 1])]]),
+      );
+      return [
+        ...differences(
+          checked.units,
+          [
+            {
+              ...inSets,
+              sets: [{ profileId: 139, alternative: 1, models: 1 }],
+            },
+          ],
+          "units",
+        ),
+        ...differences(checked.updated, ["in-sets"], "updated"),
+      ];
     },
   },
 ];

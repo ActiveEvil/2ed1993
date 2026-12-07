@@ -8,6 +8,7 @@ Reads SUPABASE_URL and SUPABASE_PUBLISHABLE_DEFAULT_KEY from .env.local at the
 repo root, or from the environment.
 """
 import json, os, re, sys, urllib.parse, urllib.request
+from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -204,6 +205,13 @@ option_units = {o["id"]: o for o in rows(
     "unit_options", "id,unit_id,unit_profile_id,affiliation_id,per_half,whole_unit,"
     "replaces_weapon_id")}
 profile_names = {p["id"]: p for p in rows("unit_profiles", "id,name,unit_id")}
+profile_sets = defaultdict(set)
+for w in rows("unit_profile_weapons", "unit_profile_id,alternative"):
+    profile_sets[w["unit_profile_id"]].add(w["alternative"])
+for a in rows("unit_profile_armour", "unit_profile_id,alternative"):
+    if a["alternative"] != 0:
+        profile_sets[a["unit_profile_id"]].add(a["alternative"])
+profile_sets = {k: sorted(v) for k, v in profile_sets.items()}
 unit_entry_lists = {}
 for i, l in entry_lists.items():
     unit_entry_lists.setdefault(entry_units[i], set()).add(l)
@@ -379,6 +387,9 @@ requirements = {
                  for r in sorted(rows("unit_option_replaced_weapons",
                                       "unit_option_id,weapon_id,position"),
                                  key=lambda r: (r["unit_option_id"], r["position"], r["weapon_id"]))],
+    "sets": [{"p": p["id"], "d": p["default_alternative"], "a": profile_sets.get(p["id"], [])}
+             for p in sorted(rows("unit_profiles", "id,default_alternative"), key=lambda p: p["id"])
+             if p["default_alternative"] != 0 or len(profile_sets.get(p["id"], [])) > 1],
     "alternatives": sorted(
         (stripped({"id": w["id"], "d": w["datafax_id"], "a": w["alternative"],
                    "max": w["alternative_max"], "rep": w["replaces_datafax_weapon_id"],

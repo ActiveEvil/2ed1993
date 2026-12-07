@@ -80,6 +80,12 @@ last-resort prose field and should normally be null.
   Codex Chaos for Chaos at 3 with the Chaos Space Marine Commander at 5.
 - `points` is per model of this profile (the graded-character and
   per-model-priced-mob mechanism); not rendered on `/profiles`.
+- `default_alternative` names, by its `alternative`, the set of weapons a new
+  model starts on in the list builder; armour in a set follows the same
+  number. It is 0 except on the Sergeant and the Space Marine of the Assault
+  Squad in Codex Army Lists: Space Marines, where it is 1 (LB-175, LB-181).
+  The list page's order is unchanged, and `verify.py` holds the column to a
+  set the profile holds.
 - The nine characteristics are nullable **text**, as `weapon_profiles` and
   `armour_profiles` are, and hold what the card prints: "4" where the card
   prints 4, "D6" where the Beast of Nurgle rolls for Attacks. Null renders as

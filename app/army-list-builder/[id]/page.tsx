@@ -102,7 +102,7 @@ async function readList(id: string): Promise<Read> {
       savedAt: saved.savedAt,
       units: checked.units,
       gone: [...read.gone, ...checked.gone],
-      updated: [...read.updated],
+      updated: [...new Set([...read.updated, ...checked.updated])],
       snapshots: read.rows.units.map((unit) => [unit.id, unit.snapshot]),
       catalogues: [...catalogues],
     },

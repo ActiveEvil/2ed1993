@@ -19,6 +19,7 @@ import {
   modelsLine,
   offeredLines,
   optionMost,
+  removeSet,
   optionPanel,
   orderForSaving,
   priceLabel,
@@ -26,6 +27,7 @@ import {
   removeItem,
   startingLines,
   stepCount,
+  stepSet,
   stepItem,
   stepOption,
   summaryLine,
@@ -3290,6 +3292,12 @@ const GEAR = {
     [1113, "Missile Launcher"],
     [1118, "Shuriken Catapult"],
     [1191, "Venom Cannon"],
+    [5001, "Shotgun"],
+    [5002, "Meltagun"],
+    [5003, "Autogun"],
+    [5004, "Autopistol"],
+    [5005, "Gretchin Blunderbuss"],
+    [5006, "Axe"],
   ]),
   armour: rowsNamed([
     [2, "Flak Armour"],
@@ -3433,8 +3441,18 @@ const startCatalogues = new Map([
           alternative: 1,
           note: "Carried as well as the Storm Bolter.",
         }),
+        offeredOption(41, 17, {
+          unit_profile_id: 26,
+          to_unit_profile_id: 12,
+          grant_mode: "replace",
+          quantity: 1,
+          option_group: "special",
+        }),
       ],
-      entryOptions: [optionPrice(1, 10, 235, 55, PER_MODEL_UPGRADE)],
+      entryOptions: [
+        optionPrice(1, 10, 235, 55, PER_MODEL_UPGRADE),
+        optionPrice(5, 12, 41, 10, PER_MODEL_UPGRADE),
+      ],
       sections: [
         sectionRow(21, "Terminator Heavy Weapons", "model", 1),
         sectionRow(113, "Heavy Weapons", "model", 1),
@@ -3629,6 +3647,89 @@ const startCatalogues = new Map([
         }),
       ],
       entryOptions: [optionPrice(4, 93, 9901, 10, PER_MODEL_UPGRADE)],
+    }),
+  ],
+  [
+    15,
+    startCatalogue(15, {
+      entries: [
+        entry(501, 150, 1, PER_MODEL, 10, { unit_id: 63 }),
+        entry(502, 150, 2, PER_MODEL, 3, { unit_id: 301 }),
+        entry(503, 150, 3, PER_ENTRY, 40, { unit_id: 302 }),
+      ],
+      units: [
+        unitRow(
+          63,
+          "Servitor Squad",
+          geared(
+            [[84, "Servitor", 5, 20]],
+            [
+              {
+                weapons: [
+                  [11, 1, 0],
+                  [5001, 1, 1],
+                ],
+                armour: [[2, 0]],
+              },
+            ],
+          ),
+        ),
+        unitRow(
+          301,
+          "Gretchin Mob",
+          geared(
+            [
+              [334, "Gretchin", 10, 40],
+              [335, "Super Gretchin", 0, 40],
+            ],
+            [0, 1].map(() => ({
+              weapons: [
+                [5003, 1, 0],
+                [5004, 1, 1],
+                [5005, 1, 2],
+              ],
+              armour: [[2, 0]],
+            })),
+          ),
+        ),
+        unitRow(
+          302,
+          "Battle Standard",
+          geared(
+            [[90, "Standard Bearer", 1, 1]],
+            [
+              {
+                weapons: [
+                  [6, 1, 0],
+                  [5006, 1, 0],
+                  [12, 1, 1],
+                ],
+              },
+            ],
+          ),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(121, 63, {
+          unit_profile_id: 84,
+          weapon_id: 5002,
+          replaces_weapon_id: 11,
+          grant_mode: "replace",
+          quantity: 1,
+        }),
+        offeredOption(480, 301, {
+          unit_profile_id: 334,
+          to_unit_profile_id: 335,
+          grant_mode: "replace",
+          whole_unit: true,
+          quantity: 1,
+          option_group: "special",
+        }),
+      ],
+      entryOptions: [
+        optionPrice(6, 501, 121, 8, PER_MODEL_UPGRADE),
+        optionPrice(7, 502, 480, 2, PER_MODEL_UPGRADE),
+      ],
     }),
   ],
 ]);
@@ -3917,6 +4018,369 @@ const startCases: ListEditorCase[] = [
       expect(problems, "the taken line", startTaken(cannon), [
         ["Venom Cannon, in place of Deathspitter", "10pts"],
       ]);
+      return problems;
+    },
+  },
+];
+
+const SETS_SOURCE =
+  "pass 2b-iii-a, rows read 6 December 2026; ids, names and prices in list 15 are made up but for the profiles' and options' ids";
+
+const setStepping = (
+  unit: UnitTaken,
+  profileId: number,
+  alternative: number,
+  times = 1,
+  holding = false,
+) =>
+  Array.from({ length: times }).reduce<UnitTaken>(
+    (taken) =>
+      stepSet(startCatalogues, taken, profileId, alternative, 1, holding),
+    unit,
+  );
+
+const setCounting = (unit: UnitTaken, key: string, by: 1 | -1, times = 1) =>
+  Array.from({ length: times }).reduce<UnitTaken>(
+    (taken) => stepCount(startCatalogues, taken, key, by),
+    unit,
+  );
+
+const setsOffered = (unit: UnitTaken) =>
+  optionPanel(startCatalogues, unit)?.sets.map((profile) => [
+    profile.name,
+    profile.sets.map((set) => [set.label, set.taken, set.open]),
+  ]);
+
+const controls = (unit: UnitTaken) =>
+  startingLines(startCatalogues, unit).flatMap((line) =>
+    line.set
+      ? [
+          [
+            line.label,
+            line.set.single,
+            line.set.more,
+            line.set.holdFewer,
+            line.set.holdMore,
+          ],
+        ]
+      : [],
+  );
+
+const setCases: ListEditorCase[] = [
+  {
+    id: "LE-78",
+    label:
+      "the sets offered under the profile; a set taken stands as a line of its own (LB-175, LB-176)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(5, 10, "terminators");
+      expect(problems, "the sets offered", setsOffered(squad), [
+        [
+          "Terminator",
+          [
+            ["Storm Bolter, Power Sword", false, true],
+            ["Storm Bolter, Chainfist", false, true],
+            ["Thunder Hammer, Storm Shield", false, true],
+            ["2 × Lightning Claws", false, true],
+          ],
+        ],
+      ]);
+      const hammer = setStepping(squad, 25, 3);
+      expect(problems, "lines", startOf(hammer), [
+        "Terminator ×4 – Storm Bolter, Power Fist",
+        "Terminator ×1 – Thunder Hammer, Storm Shield",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      expect(problems, "the set's line", controls(hammer), [
+        [
+          "Terminator ×1 – Thunder Hammer, Storm Shield",
+          false,
+          true,
+          false,
+          true,
+        ],
+      ]);
+      expect(problems, "the set's row", setsOffered(hammer)?.[0][1], [
+        ["Storm Bolter, Power Sword", false, true],
+        ["Storm Bolter, Chainfist", false, true],
+        ["Thunder Hammer, Storm Shield", true, false],
+        ["2 × Lightning Claws", false, true],
+      ]);
+      expect(
+        problems,
+        "one fewer",
+        startOf(stepSet(startCatalogues, hammer, 25, 3, -1)),
+        startOf(squad),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-79",
+    label:
+      "a hold stops when the default set is empty; a press takes from the set taken last (LB-176)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = setStepping(
+        setStepping(startUnit(5, 10, "terminators"), 25, 3, 4, true),
+        25,
+        4,
+      );
+      expect(
+        problems,
+        "a hold with none on the default",
+        setStepping(squad, 25, 4, 1, true) === squad,
+        true,
+      );
+      expect(problems, "a press", startOf(setStepping(squad, 25, 4)), [
+        "Terminator ×3 – Thunder Hammer, Storm Shield",
+        "Terminator ×2 – 2 × Lightning Claws",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-80",
+    label:
+      "models taken out come off the default set first, then off the set taken last (LB-176)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const mob = setStepping(
+        setCounting(startUnit(15, 502, "gretchin"), "334", 1, 2),
+        334,
+        1,
+        3,
+      );
+      expect(
+        problems,
+        "off the default",
+        startOf(setCounting(mob, "334", -1)),
+        ["Gretchin ×8 – Autogun", "Gretchin ×3 – Autopistol", "Flak Armour"],
+      );
+      const full = setStepping(mob, 334, 2, 9);
+      expect(problems, "none on the default", startOf(full), [
+        "Gretchin ×3 – Autopistol",
+        "Gretchin ×9 – Gretchin Blunderbuss",
+        "Flak Armour",
+      ]);
+      expect(
+        problems,
+        "off the set taken last",
+        startOf(setCounting(full, "334", -1, 2)),
+        [
+          "Gretchin ×3 – Autopistol",
+          "Gretchin ×7 – Gretchin Blunderbuss",
+          "Flak Armour",
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-81",
+    label:
+      "a single model's set replaces its default; an upgrade with no gear keeps the set (LB-176, LB-194)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(5, 12, "assault");
+      expect(problems, "the sets offered", setsOffered(squad), [
+        [
+          "Sergeant",
+          [["2 × Bolt Pistol, Frag Grenade, Krak Grenade", false, true]],
+        ],
+        [
+          "Space Marine",
+          [["2 × Bolt Pistol, Frag Grenade, Krak Grenade", false, true]],
+        ],
+      ]);
+      const pistols = setStepping(squad, 26, 0);
+      expect(problems, "lines", startOf(pistols), [
+        "Sergeant – 2 × Bolt Pistol, Frag Grenade, Krak Grenade",
+        "Space Marine – Bolt Pistol, Chainsword, Frag Grenade, Krak Grenade",
+        "Power Armour",
+      ]);
+      expect(problems, "the set's line", controls(pistols), [
+        [
+          "Sergeant – 2 × Bolt Pistol, Frag Grenade, Krak Grenade",
+          true,
+          false,
+          false,
+          false,
+        ],
+      ]);
+      const veteran = startTaking(pistols, 41);
+      expect(problems, "lines with the upgrade", startOf(veteran), [
+        "Veteran Sergeant – 2 × Bolt Pistol, Frag Grenade, Krak Grenade",
+        "Space Marine – Bolt Pistol, Chainsword, Frag Grenade, Krak Grenade",
+        "Power Armour",
+      ]);
+      expect(
+        problems,
+        "the default put back",
+        startOf(removeSet(startCatalogues, veteran, 26, 0)),
+        ["Bolt Pistol, Chainsword, Frag Grenade, Krak Grenade", "Power Armour"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-82",
+    label:
+      "an item in place of a weapon only some sets carry, and dropped when none carries it (LB-193)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(5, 10, "terminators");
+      expect(problems, "most", optionMost(startCatalogues, squad, 31), 1);
+      const cannon = setStepping(
+        takeItem(startCatalogues, squad, slot(79, 31, 25)),
+        25,
+        3,
+        4,
+      );
+      expect(problems, "off the default set", startOf(cannon), [
+        "Terminator ×1 – Power Fist",
+        "Terminator ×4 – Thunder Hammer, Storm Shield",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      const sword = setStepping(cannon, 25, 1);
+      expect(problems, "off the first set that carries it", startOf(sword), [
+        "Terminator ×1 – Power Sword",
+        "Terminator ×4 – Thunder Hammer, Storm Shield",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      const claws = setStepping(sword, 25, 4);
+      expect(problems, "the item dropped", startItems(claws), []);
+      expect(
+        problems,
+        "the opener dropped",
+        claws.options.map((taken) => taken.unitOptionId),
+        [],
+      );
+      expect(problems, "none open", optionMost(startCatalogues, claws, 31), 0);
+      expect(problems, "lines", startOf(claws), [
+        "Terminator ×4 – Thunder Hammer, Storm Shield",
+        "Terminator ×1 – 2 × Lightning Claws",
+        "Terminator Armour",
+        "Targeter",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-83",
+    label:
+      "an option in place of a weapon one set carries drops to fit as models move off it (LB-193)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const melta = stepOption(
+        startCatalogues,
+        stepOption(
+          startCatalogues,
+          startTaking(startUnit(15, 501, "servitors"), 121),
+          121,
+          1,
+        ),
+        121,
+        1,
+      );
+      expect(problems, "three taken", startTaken(melta), [
+        ["Meltagun ×3, in place of Lasgun", "24pts"],
+      ]);
+      const shotguns = setStepping(melta, 84, 1, 3);
+      expect(problems, "two left", startTaken(shotguns), [
+        ["Meltagun ×2, in place of Lasgun", "16pts"],
+      ]);
+      expect(problems, "lines", startOf(shotguns), [
+        "Servitor ×3 – Shotgun",
+        "Flak Armour",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-84",
+    label: "a whole mob upgraded keeps each model's set (LB-194)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const mob = setStepping(startUnit(15, 502, "gretchin"), 334, 2, 4);
+      expect(problems, "lines", startOf(mob), [
+        "Gretchin ×6 – Autogun",
+        "Gretchin ×4 – Gretchin Blunderbuss",
+        "Flak Armour",
+      ]);
+      const upgraded = startTaking(mob, 480);
+      expect(problems, "lines upgraded", startOf(upgraded), [
+        "Super Gretchin ×6 – Autogun",
+        "Super Gretchin ×4 – Gretchin Blunderbuss",
+        "Flak Armour",
+      ]);
+      expect(problems, "the set's line upgraded", controls(upgraded), [
+        ["Super Gretchin ×4 – Gretchin Blunderbuss", false, true, true, true],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-85",
+    label: "a unit whose only choice is its sets has a panel (LB-176)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const standard = startUnit(15, 503, "standard");
+      const panel = optionPanel(startCatalogues, standard);
+      expect(
+        problems,
+        "the groups",
+        panel?.groups.map((group) => [group.label, group.options.length]),
+        [["Wargear", 0]],
+      );
+      expect(problems, "the sets offered", setsOffered(standard), [
+        ["Standard Bearer", [["Boltgun", false, true]]],
+      ]);
+      const boltgun = setStepping(standard, 90, 1);
+      expect(problems, "lines", startOf(boltgun), ["Boltgun"]);
+      expect(problems, "the set's line", controls(boltgun), [
+        ["Boltgun", true, false, false, false],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-86",
+    label:
+      "the Cyclone's row leaves out the Storm Bolter where no model carries one (LB-195, LB-196)",
+    source: SETS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const cyclone = (unit: UnitTaken) =>
+        optionPanel(startCatalogues, unit)
+          ?.groups.flatMap((group) => group.options)
+          .filter((offered) => offered.id === 235)
+          .map((offered) => [offered.keeps, offered.option.note, offered.open]);
+      expect(
+        problems,
+        "two on Thunder Hammer",
+        cyclone(setStepping(startUnit(5, 10, "terminators"), 25, 3, 2)),
+        [["Storm Bolter", "Carried as well as the Storm Bolter.", true]],
+      );
+      expect(
+        problems,
+        "all on Thunder Hammer",
+        cyclone(setStepping(startUnit(5, 10, "terminators"), 25, 3, 5)),
+        [[null, null, true]],
+      );
       return problems;
     },
   },
@@ -4314,4 +4778,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...itemCases,
   ...sectionCases,
   ...startCases,
+  ...setCases,
 ];

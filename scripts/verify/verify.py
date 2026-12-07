@@ -81,6 +81,8 @@ label some affiliation on that list carries. mastery_level_max holds BF-3 (a):
 an entry that buys Mastery Levels at a per-level price states its cap, and
 only such an entry does. replaced_weapons reports an option that holds
 weapons both in replaces_weapon_id and in unit_option_replaced_weapons.
+set_default reads the `sets` rows: a profile's default_alternative names a
+set of weapons the profile holds, and is 0 on a profile with no sets (LB-181).
 requirement_profile also holds a substitution's target_profile_id to the
 target entry's unit (BF-18).
 The third migration (army_list_requirements_3) adds the attachment mode
@@ -793,6 +795,15 @@ def replaced_checks(req):
                f"unit_options {option}: replaces_weapon_id and replaced-weapon rows both set")
 
 
+def set_default_checks(req):
+    for row in req.get("sets", []):
+        sets = row["a"] if len(row["a"]) > 1 else []
+        if row["d"] not in (sets or [0]):
+            yield ("set_default", "unit_profile", str(row["p"]),
+                   f"unit_profiles {row['p']}: default_alternative {row['d']} "
+                   "names no set the profile holds")
+
+
 BIKE_MOTIVE_TYPE = 3
 JUMP_PACK_CARD = 12
 
@@ -1196,6 +1207,7 @@ def main():
         found += affiliation_checks(requirements)
         found += mastery_checks(requirements)
         found += replaced_checks(requirements)
+        found += set_default_checks(requirements)
         found += armour_checks(requirements)
         found += rule_scope_checks(requirements)
     for check, kind, name, detail in found:

@@ -22,7 +22,20 @@ const KEY = "2ed1993:list-draft:list";
 const catalogue = {
   list: { id: 1 },
   entries: [{ id: 10 }],
-  units: [{ id: 10, unit_profiles: [{ id: 100 }, { id: 101 }] }],
+  units: [
+    {
+      id: 10,
+      unit_profiles: [
+        { id: 100 },
+        {
+          id: 101,
+          default_alternative: 0,
+          unit_profile_weapons: [{ alternative: 0 }, { alternative: 1 }],
+          unit_profile_armour: [],
+        },
+      ],
+    },
+  ],
   unitOptions: [{ id: 200 }],
   items: [{ id: 300 }],
   datafaxWeapons: [{ id: 400, datafax_weapon_ammunition: [{ id: 401 }] }],
@@ -295,6 +308,40 @@ const listDraftCases: ListDraftCase[] = [
         readDraft(null, "list", SAVED_AT, catalogues, gone),
         null,
       );
+      return problems;
+    },
+  },
+  {
+    id: "LD-7",
+    label:
+      "a draft's sets survive; a set the profile does not hold drops it (LB-175, LB-182)",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory();
+      const split = unit({
+        sets: [{ profileId: 101, alternative: 1, models: 3 }],
+      });
+      writeDraft(storage, "list", { base: SAVED_AT, units: [split], gone: [] });
+      expect(
+        problems,
+        "units",
+        readDraft(storage, "list", SAVED_AT, catalogues, [])?.units,
+        [split],
+      );
+      for (const [what, sets] of [
+        ["a set not held", [{ profileId: 101, alternative: 2, models: 3 }]],
+        ["a profile not held", [{ profileId: 102, alternative: 1, models: 3 }]],
+      ] as const) {
+        const held = memory({
+          [KEY]: stored({ gone: [] }, [unit({ sets: [...sets] })]),
+        });
+        expect(
+          problems,
+          what,
+          readDraft(held, "list", SAVED_AT, catalogues, []),
+          null,
+        );
+      }
       return problems;
     },
   },
