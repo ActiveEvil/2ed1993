@@ -41,7 +41,8 @@ export type ChoiceKind =
   | "datafax_weapon"
   | "wargear_card"
   | "vehicle_card"
-  | "vehicle_card_row";
+  | "vehicle_card_row"
+  | "weapon_put_down";
 
 export type SavedListRow = {
   id: string;
@@ -93,6 +94,7 @@ type ChoiceColumns = {
   fitted_count: number | null;
   weapons: number | null;
   alternative: number | null;
+  unit_profile_weapon_id: number | null;
 };
 
 export type SavedChoiceRow = ChoiceColumns & {
@@ -159,6 +161,7 @@ const BLANK: ChoiceColumns = {
   fitted_count: null,
   weapons: null,
   alternative: null,
+  unit_profile_weapon_id: null,
 };
 
 const LINE_KEYS: Record<ChoiceKind, PriceLine["key"][]> = {
@@ -169,6 +172,7 @@ const LINE_KEYS: Record<ChoiceKind, PriceLine["key"][]> = {
   wargear_card: ["wargear_card"],
   vehicle_card: ["vehicle_card", "vehicle_card_percent"],
   vehicle_card_row: [],
+  weapon_put_down: [],
 };
 
 const UNIT_TABLES: [string, string][] = [
@@ -188,6 +192,7 @@ const CHOICE_TABLES: [string, string][] = [
   ["datafax_weapon_ammunition_id", "datafax_weapon_ammunition"],
   ["wargear_card_id", "wargear_cards"],
   ["vehicle_card_id", "vehicle_cards"],
+  ["unit_profile_weapon_id", "unit_profile_weapons"],
 ];
 
 const LIST_TABLES: [string, string][] = [
@@ -298,6 +303,14 @@ function choiceDrafts(
         wargear_card_id: taken.cardId,
         unit_profile_id: taken.profileId,
         holders: taken.holders ?? null,
+      },
+    })),
+    ...(unit.putDown ?? []).map((each): ChoiceDraft => ({
+      kind: "weapon_put_down",
+      ref: ref("unit_profile_weapons", each.rowId),
+      columns: {
+        unit_profile_weapon_id: each.rowId,
+        via_unit_option_id: each.viaOptionId,
       },
     })),
   ];
@@ -602,6 +615,10 @@ function unitFromRows(
         : {}),
     };
   });
+  const putDown = of("weapon_put_down").map((choice) => ({
+    rowId: choice.unit_profile_weapon_id!,
+    viaOptionId: choice.via_unit_option_id!,
+  }));
   return {
     key: row.id,
     listId: row.army_list_id,
@@ -647,6 +664,7 @@ function unitFromRows(
     ...(wargearCards.length > 0 ? { wargearCards } : {}),
     ...(vehicleCards.length > 0 ? { vehicleCards } : {}),
     ...(sets.length > 0 ? { sets } : {}),
+    ...(putDown.length > 0 ? { putDown } : {}),
   };
 }
 
@@ -783,6 +801,13 @@ export function checkAgainstCatalogue(
       vehicle_card: (choice) =>
         idsOf(catalogue.vehicleCards).has(choice.vehicle_card_id!),
       vehicle_card_row: (choice) => weapons.has(choice.datafax_weapon_id!),
+      weapon_put_down: (choice) =>
+        idsOf(catalogue.unitOptions).has(choice.via_unit_option_id!) &&
+        [...profileRows.values()].some((profile) =>
+          profile.unit_profile_weapons.some(
+            (row) => row.id === choice.unit_profile_weapon_id,
+          ),
+        ),
     };
     const kept: SavedChoiceRow[] = [];
     const lostCards = new Set<string>();
@@ -858,7 +883,7 @@ const UNIT_COLUMNS =
   "id, army_list_id, army_list_entry_id, grade_profile_id, vehicles, split, attached_to, attach_mode, affiliation_id, ally_id, squadron, position, snapshot, mount_for, transport_for";
 
 const CHOICE_COLUMNS =
-  "id, unit_id, parent_id, kind, unit_profile_id, unit_option_id, via_unit_option_id, wargear_item_id, datafax_weapon_id, datafax_weapon_ammunition_id, wargear_card_id, vehicle_card_id, models, vehicles, levels, half, holder, holders, fitted, fitted_count, weapons, alternative, snapshot";
+  "id, unit_id, parent_id, kind, unit_profile_id, unit_option_id, via_unit_option_id, wargear_item_id, datafax_weapon_id, datafax_weapon_ammunition_id, wargear_card_id, vehicle_card_id, models, vehicles, levels, half, holder, holders, fitted, fitted_count, weapons, alternative, unit_profile_weapon_id, snapshot";
 
 export async function loadSavedList(
   client: Client,

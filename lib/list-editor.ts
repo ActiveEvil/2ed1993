@@ -36,6 +36,7 @@ import {
   type SetTaken,
   type UnitPrice,
   type UnitTaken,
+  type WeaponPutDown,
   grantsSomething,
   opensSection,
   priceList,
@@ -152,6 +153,14 @@ export type OfferedItem = {
 
 export type OfferedSection = { id: number; name: string; items: OfferedItem[] };
 
+export type StartingWeapon = {
+  rowId: number;
+  name: string;
+  carried: boolean;
+  open: boolean;
+  paired: { price: string | null; fewer: boolean; more: boolean } | null;
+};
+
 export type OfferedOption = {
   id: number;
   key: string;
@@ -166,6 +175,7 @@ export type OfferedOption = {
   previous: EquipmentOption | null;
   members: EquipmentOption[];
   sections: OfferedSection[];
+  starting: StartingWeapon[];
   character: { profiles: SentenceProfile[]; unitId: number } | null;
   inPlaceOf: string | null;
   keeps: string | null;
@@ -1392,7 +1402,7 @@ export function reconcileItems(
       kept.map((taken) => taken.viaOptionId).filter((id) => own.has(id)),
     ),
   ];
-  return {
+  return trimPutDown({
     ...unit,
     options: [
       ...unit.options.filter(
@@ -1406,7 +1416,7 @@ export function reconcileItems(
         .map((id) => ({ unitOptionId: id })),
     ],
     items: kept,
-  };
+  });
 }
 
 function locate(held: Held, unit: UnitTaken, slot: ItemSlot) {
@@ -1513,6 +1523,153 @@ export const dropOption = (
   unit: UnitTaken,
   optionId: number,
 ): UnitTaken => reconcileItems(catalogues, removeOption(unit, optionId));
+
+const putsDown = (option: CatalogueOption) =>
+  option.grant_mode === "add_or_replace" &&
+  opensSection(option) &&
+  !option.whole_unit &&
+  option.unit_profile_id !== null;
+
+function startingRows(catalogue: Catalogue, option: CatalogueOption) {
+  const profile =
+    option.unit_profile_id === null
+      ? undefined
+      : profileRow(catalogue, option.unit_profile_id);
+  const categoryOf = (id: number | null) =>
+    catalogue.weapons.find((row) => row.id === id)?.category_id ?? null;
+  const sections = new Set(
+    option.unit_option_categories.map((row) => row.wargear_category_id),
+  );
+  const offered = new Set(
+    catalogue.items
+      .filter((item) => sections.has(item.wargear_category_id))
+      .map((item) => categoryOf(item.weapon_id))
+      .filter((category) => category !== null),
+  );
+  return profile
+    ? byPosition(
+        profile.unit_profile_weapons.filter((row) => {
+          const category = categoryOf(row.weapon_id);
+          return (
+            row.alternative === profile.default_alternative &&
+            category !== null &&
+            offered.has(category)
+          );
+        }),
+      )
+    : [];
+}
+
+const standIns = (unit: UnitTaken, optionId: number) =>
+  sum(
+    unit.items
+      .filter((taken) => taken.viaOptionId === optionId)
+      .map((taken) => taken.holders),
+  );
+
+const putDownVia = (unit: UnitTaken, optionId: number) =>
+  (unit.putDown ?? []).filter((each) => each.viaOptionId === optionId);
+
+function withPutDown(unit: UnitTaken, putDown: WeaponPutDown[]): UnitTaken {
+  const next: UnitTaken = { ...unit, putDown };
+  if (putDown.length === 0) {
+    delete next.putDown;
+  }
+  return next;
+}
+
+function trimPutDown(unit: UnitTaken): UnitTaken {
+  const putDown = unit.putDown ?? [];
+  const kept: WeaponPutDown[] = [];
+  for (const each of putDown) {
+    if (
+      kept.filter((other) => other.viaOptionId === each.viaOptionId).length <
+      standIns(unit, each.viaOptionId)
+    ) {
+      kept.push(each);
+    }
+  }
+  return kept.length === putDown.length ? unit : withPutDown(unit, kept);
+}
+
+export function putDownWeapon(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+  rowId: number,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const option = optionIn(held, optionId);
+  if (
+    !held ||
+    !option ||
+    !putsDown(option) ||
+    !startingRows(held.catalogue, option).some((row) => row.id === rowId) ||
+    (unit.putDown ?? []).some((each) => each.rowId === rowId) ||
+    putDownVia(unit, optionId).length >= standIns(unit, optionId)
+  ) {
+    return unit;
+  }
+  return withPutDown(unit, [
+    ...(unit.putDown ?? []),
+    { rowId, viaOptionId: optionId },
+  ]);
+}
+
+export const takeBackWeapon = (unit: UnitTaken, rowId: number): UnitTaken =>
+  (unit.putDown ?? []).some((each) => each.rowId === rowId)
+    ? withPutDown(
+        unit,
+        (unit.putDown ?? []).filter((each) => each.rowId !== rowId),
+      )
+    : unit;
+
+function pairedItem(
+  held: Held,
+  unit: UnitTaken,
+  option: CatalogueOption,
+  weaponId: number,
+): ItemSlot | null {
+  const opening = openingsOf(held, unit).find(
+    (each) => each.character === null && each.option.id === option.id,
+  );
+  const item = opening?.sections
+    .flatMap((part) => part.items)
+    .find((each) => each.weapon_id === weaponId && each.armour_id === null);
+  return opening && item ? slotOf(opening, item.id) : null;
+}
+
+export function stepStarting(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+  rowId: number,
+  by: 1 | -1,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const option = optionIn(held, optionId);
+  const row =
+    held && option && putsDown(option)
+      ? startingRows(held.catalogue, option).find((each) => each.id === rowId)
+      : undefined;
+  const slot =
+    held && option && row && pairedItem(held, unit, option, row.weapon_id);
+  if (!slot) {
+    return unit;
+  }
+  const down = (unit.putDown ?? []).some((each) => each.rowId === rowId);
+  const taken = unit.items.some((each) => isSlot(each, slot));
+  if (by > 0) {
+    return down
+      ? takeBackWeapon(unit, rowId)
+      : stepItem(catalogues, unit, slot, 1);
+  }
+  return taken
+    ? stepItem(catalogues, unit, slot, -1)
+    : down
+      ? unit
+      : putDownWeapon(catalogues, unit, optionId, rowId);
+}
 
 function inRuns(
   profiles: SentenceProfile[],
@@ -1625,27 +1782,68 @@ export function optionPanel(
       profiles.find((profile) => profile.id === option.unit_profile_id)
         ?.models_max === 1) ||
     profiles.every((profile) => profile.models_max === 1);
-  const sectionsFor = (opening?: Opening): OfferedSection[] =>
+  const sectionsFor = (
+    opening?: Opening,
+    paired: number[] = [],
+  ): OfferedSection[] =>
     opening
       ? opening.sections.map(({ section, items }) => ({
           id: section.id,
           name: section.category,
-          items: items.map((item) => {
-            const slot = slotOf(opening, item.id);
-            return {
-              slot,
-              name: itemName(catalogue, item),
-              item: catalogue.itemEligibility.some(
-                (row) => row.wargear_item_id === item.id,
-              )
-                ? { ...wordedItem(catalogue, item), restriction: null }
-                : wordedItem(catalogue, item),
-              price: item.points === null ? null : formatPoints(item.points),
-              taken: unit.items.some((taken) => isSlot(taken, slot)),
-              open: stepItem(catalogues, unit, slot, 1) !== unit,
-            };
-          }),
+          items: items
+            .filter((item) => !paired.includes(item.id))
+            .map((item) => {
+              const slot = slotOf(opening, item.id);
+              return {
+                slot,
+                name: itemName(catalogue, item),
+                item: catalogue.itemEligibility.some(
+                  (row) => row.wargear_item_id === item.id,
+                )
+                  ? { ...wordedItem(catalogue, item), restriction: null }
+                  : wordedItem(catalogue, item),
+                price: item.points === null ? null : formatPoints(item.points),
+                taken: unit.items.some((taken) => isSlot(taken, slot)),
+                open: stepItem(catalogues, unit, slot, 1) !== unit,
+              };
+            }),
         }))
+      : [];
+  const startingOf = (option: CatalogueOption): StartingWeapon[] => {
+    const room = putDownVia(unit, option.id).length < standIns(unit, option.id);
+    return startingRows(catalogue, option).map((row) => {
+      const carried = !(unit.putDown ?? []).some(
+        (each) => each.rowId === row.id,
+      );
+      const slot = pairedItem(held, unit, option, row.weapon_id);
+      const points =
+        slot && catalogue.items.find((item) => item.id === slot.itemId)?.points;
+      return {
+        rowId: row.id,
+        name: weaponText(catalogue, row),
+        carried,
+        open: !carried || room,
+        paired: slot
+          ? {
+              price:
+                !carried || points === null || points === undefined
+                  ? null
+                  : formatPoints(points),
+              fewer:
+                stepStarting(catalogues, unit, option.id, row.id, -1) !== unit,
+              more:
+                stepStarting(catalogues, unit, option.id, row.id, 1) !== unit,
+            }
+          : null,
+      };
+    });
+  };
+  const pairedOf = (option: CatalogueOption) =>
+    putsDown(option)
+      ? startingRows(catalogue, option).flatMap((row) => {
+          const slot = pairedItem(held, unit, option, row.weapon_id);
+          return slot ? [slot.itemId] : [];
+        })
       : [];
   const characterRows = (character: Character): OfferedOption[] => {
     const own = [
@@ -1670,6 +1868,7 @@ export function optionPanel(
           previous: null,
           members: [option],
           sections: sectionsFor(opening),
+          starting: [],
           character: { profiles: own, unitId: character.unitId },
           inPlaceOf: inPlaceOf(catalogue, opening.option),
           keeps: null,
@@ -1744,7 +1943,8 @@ export function optionPanel(
               : option,
           previous,
           members,
-          sections: sectionsFor(opening),
+          sections: sectionsFor(opening, pairedOf(source)),
+          starting: opening && putsDown(source) ? startingOf(source) : [],
           character: null,
           inPlaceOf: opening ? inPlaceOf(catalogue, source) : null,
           keeps: keptBeside(held, unit, source),
@@ -1786,18 +1986,34 @@ export function optionPanel(
 
 export function inPanelOrder(catalogues: Catalogues, unit: UnitTaken) {
   const held = heldOf(catalogues, unit);
-  if (!held || unit.options.length < 2) {
+  const putDown = unit.putDown ?? [];
+  if (!held || (unit.options.length < 2 && putDown.length < 2)) {
     return unit;
   }
   const order = offered(held, unit).map((option) => option.id);
-  const rank = (taken: OptionTaken) => {
-    const index = order.indexOf(taken.unitOptionId);
+  const rank = (optionId: number) => {
+    const index = order.indexOf(optionId);
     return index === -1 ? order.length : index;
   };
-  return {
+  const rows = profilesOf(catalogues, unit).flatMap((profile) =>
+    byPosition(profile.unit_profile_weapons).map((row) => row.id),
+  );
+  const sorted = {
     ...unit,
-    options: [...unit.options].sort((a, b) => rank(a) - rank(b)),
+    options: [...unit.options].sort(
+      (a, b) => rank(a.unitOptionId) - rank(b.unitOptionId),
+    ),
   };
+  return putDown.length < 2
+    ? sorted
+    : {
+        ...sorted,
+        putDown: [...putDown].sort(
+          (a, b) =>
+            rank(a.viaOptionId) - rank(b.viaOptionId) ||
+            rows.indexOf(a.rowId) - rows.indexOf(b.rowId),
+        ),
+      };
 }
 
 export function reconcileOptions(
@@ -2056,6 +2272,14 @@ type Holder = {
 const byPosition = <T extends { position: number }>(rows: T[]) =>
   [...rows].sort((a, b) => a.position - b.position);
 
+const weaponText = (
+  catalogue: Catalogue,
+  row: Profile["unit_profile_weapons"][number],
+) => {
+  const name = weaponName(catalogue, row.weapon_id) ?? "";
+  return row.quantity > 1 ? `${row.quantity} ${TIMES} ${name}` : name;
+};
+
 const profileRow = (catalogue: Catalogue, id: number) =>
   catalogue.units
     .flatMap((row) => row.unit_profiles)
@@ -2078,14 +2302,11 @@ function kitOf(
     weapons: [
       ...byPosition(
         profile.unit_profile_weapons.filter((row) => row.alternative === set),
-      ).map((row): Piece => {
-        const name = weaponName(catalogue, row.weapon_id) ?? "";
-        return {
-          kind: "weapon",
-          id: row.weapon_id,
-          text: row.quantity > 1 ? `${row.quantity} ${TIMES} ${name}` : name,
-        };
-      }),
+      ).map((row): Piece => ({
+        kind: "weapon",
+        id: row.weapon_id,
+        text: weaponText(catalogue, row),
+      })),
       ...byPosition(
         profile.unit_profile_armour.filter(
           (row) => row.alternative !== 0 && row.alternative === set,
@@ -2562,6 +2783,24 @@ export function startingLines(
       give(option, item.profileId ?? option.unit_profile_id, item.holders);
     }
   }
+  for (const each of unit.putDown ?? []) {
+    for (const profile of profiles) {
+      const row = profile.unit_profile_weapons.find(
+        (candidate) => candidate.id === each.rowId,
+      );
+      const holder =
+        row &&
+        holders.find(
+          (candidate) =>
+            candidate.lineId === profile.id &&
+            candidate.set === row.alternative,
+        );
+      if (row && holder) {
+        const key = keyOf(holder, { kind: "weapon", id: row.weapon_id });
+        replaced.set(key, (replaced.get(key) ?? 0) + 1);
+      }
+    }
+  }
 
   const carried = (holder: Holder, pieces: Piece[]) =>
     pieces
@@ -2710,6 +2949,17 @@ export function choiceName(catalogues: Catalogues, ref: RowRef): string {
       const option = catalogue.unitOptions.find((row) => row.id === ref.id);
       if (option) {
         return optionName(catalogue, option);
+      }
+    }
+  }
+  if (ref.table === "unit_profile_weapons") {
+    for (const catalogue of catalogues.values()) {
+      const row = catalogue.units
+        .flatMap((candidate) => candidate.unit_profiles)
+        .flatMap((profile) => profile.unit_profile_weapons)
+        .find((candidate) => candidate.id === ref.id);
+      if (row) {
+        return weaponName(catalogue, row.weapon_id) ?? "";
       }
     }
   }

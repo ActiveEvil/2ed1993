@@ -184,7 +184,11 @@ const loadUnitOptions = (client: Client, unitIds: number[]) =>
     .order("position");
 
 const loadWeapons = (client: Client, weaponIds: number[]) =>
-  client.from("weapons").select("id, name").in("id", weaponIds).order("id");
+  client
+    .from("weapons")
+    .select("id, name, category_id")
+    .in("id", weaponIds)
+    .order("id");
 
 const loadSpecialRules = (client: Client, ruleIds: number[]) =>
   client

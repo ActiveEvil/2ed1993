@@ -27,6 +27,11 @@ export type SetTaken = {
   models: number;
 };
 
+export type WeaponPutDown = {
+  rowId: number;
+  viaOptionId: number;
+};
+
 export type DatafaxPick = {
   rowId: number;
   ammunitionId?: number;
@@ -57,6 +62,7 @@ export type UnitTaken = {
   options: OptionTaken[];
   items: ItemTaken[];
   sets?: SetTaken[];
+  putDown?: WeaponPutDown[];
   datafaxWeapons: DatafaxPick[];
   split?: boolean;
   attachedTo?: { unitKey: string; mode: "leads" | "must" | "may" };

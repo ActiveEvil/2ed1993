@@ -30,6 +30,7 @@ import {
   type OfferedItem,
   type OfferedLine,
   type OfferedSection,
+  type StartingWeapon,
   bandGroups,
   choiceName,
   countLines,
@@ -43,14 +44,17 @@ import {
   removeSet,
   orderForSaving,
   priceLabel,
+  putDownWeapon,
   removeItem,
   startingLines,
   stepSet,
+  stepStarting,
   stepCount,
   stepItem,
   stepOption,
   summaryLine,
   takeItem,
+  takeBackWeapon,
   takeOption,
   takenLines,
   toMakeLine,
@@ -588,6 +592,86 @@ const UnitBlock: React.FC<{
                         />
                       </li>
                     );
+                    const startingRow = (weapon: StartingWeapon) => (
+                      <li
+                        key={`${offered.key}-starting-${weapon.rowId}`}
+                        className={clsx(LINE_CLASS, INDENTS[level + 1])}
+                      >
+                        <div className="min-w-0">{weapon.name}</div>
+                        {weapon.paired ? (
+                          <>
+                            {weapon.paired.price === null ? (
+                              <span className="grow" />
+                            ) : (
+                              <>
+                                <span
+                                  className={LEADER_CLASS}
+                                  aria-hidden="true"
+                                />
+                                <span className={FIGURE_CLASS}>
+                                  {weapon.paired.price}
+                                </span>
+                              </>
+                            )}
+                            <span className="flex shrink-0 items-baseline gap-x-6">
+                              <ChipButton
+                                glyph={MINUS}
+                                label={`One fewer ${weapon.name}`}
+                                disabled={!weapon.paired.fewer}
+                                onClick={() =>
+                                  onChange(unit.key, (held) =>
+                                    stepStarting(
+                                      catalogues,
+                                      held,
+                                      offered.id,
+                                      weapon.rowId,
+                                      -1,
+                                    ),
+                                  )
+                                }
+                              />
+                              <ChipButton
+                                glyph="+"
+                                label={`One more ${weapon.name}`}
+                                disabled={!weapon.paired.more}
+                                onClick={() =>
+                                  onChange(unit.key, (held) =>
+                                    stepStarting(
+                                      catalogues,
+                                      held,
+                                      offered.id,
+                                      weapon.rowId,
+                                      1,
+                                    ),
+                                  )
+                                }
+                              />
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="grow" />
+                            <ChipButton
+                              glyph={weapon.carried ? TIMES : "+"}
+                              label={`${weapon.carried ? "Remove" : "Add"} ${weapon.name}`}
+                              disabled={!weapon.open}
+                              onClick={() =>
+                                onChange(unit.key, (held) =>
+                                  weapon.carried
+                                    ? putDownWeapon(
+                                        catalogues,
+                                        held,
+                                        offered.id,
+                                        weapon.rowId,
+                                      )
+                                    : takeBackWeapon(held, weapon.rowId),
+                                )
+                              }
+                            />
+                          </>
+                        )}
+                      </li>
+                    );
                     if (offered.sections.length > 0) {
                       return [
                         ...lead,
@@ -603,6 +687,7 @@ const UnitBlock: React.FC<{
                                 </div>
                               </li>,
                             ]),
+                        ...offered.starting.map(startingRow),
                         ...(offered.sections.length === 1
                           ? offered.sections[0].items.map((item) =>
                               itemRow(item, level + 1),

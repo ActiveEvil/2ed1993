@@ -438,6 +438,52 @@ const setCatalogue = (sets: number[]) =>
     ],
   }) as unknown as Catalogue;
 
+const putDownUnit = unit("put-down", 11, 108, {
+  models: { 139: 1 },
+  options: [{ unitOptionId: 1 }],
+  items: [
+    {
+      itemId: 358,
+      holder: "model",
+      holders: 1,
+      viaOptionId: 1,
+      profileId: 139,
+    },
+  ],
+  putDown: [{ rowId: 13900, viaOptionId: 1 }],
+});
+
+const putDownCatalogue = (rows: number[]) =>
+  ({
+    ...stubCatalogue(11, [putDownUnit]),
+    units: [
+      {
+        id: 108,
+        name: "Unit 108",
+        unit_profiles: [
+          {
+            id: 139,
+            default_alternative: 0,
+            unit_profile_weapons: rows.map((id) => ({ id, alternative: 0 })),
+            unit_profile_armour: [],
+          },
+        ],
+      },
+    ],
+    unitOptions: [{ id: 1 }],
+    items: [{ id: 358 }],
+  }) as unknown as Catalogue;
+
+const putDownDocument = () =>
+  toSaveDocument(
+    listOf(11),
+    [putDownUnit],
+    [],
+    pricesOf([putDownUnit]),
+    new Map([[11, putDownCatalogue([13900, 13901])]]),
+    nameOf,
+  );
+
 const roundTrip = (
   label: string,
   units: UnitTaken[],
@@ -922,6 +968,86 @@ export const savedListCases: SavedListCase[] = [
           "units",
         ),
         ...differences(checked.updated, ["in-sets"], "updated"),
+      ];
+    },
+  },
+  {
+    id: "sl-21",
+    label: "a weapon put down is saved as its own kind and read back",
+    source: "LB-183; pass 2b-iii-b",
+    run: () => {
+      const document = putDownDocument();
+      const rows = document.choices.filter(
+        (choice) => choice.kind === "weapon_put_down",
+      );
+      const checked = checkAgainstCatalogue(
+        read(document).rows,
+        new Map([[11, putDownCatalogue([13900, 13901])]]),
+      );
+      return [
+        ...differences(
+          rows.map((choice) => [
+            choice.unit_profile_weapon_id,
+            choice.via_unit_option_id,
+            choice.unit_profile_id,
+            choice.models,
+            choice.holders,
+            choice.snapshot,
+          ]),
+          [
+            [
+              13900,
+              1,
+              null,
+              null,
+              null,
+              { name: "unit_profile_weapons 13900", price: 0 },
+            ],
+          ],
+          "rows",
+        ),
+        ...differences(read(document).units, [putDownUnit], "read"),
+        ...differences(checked.units, [putDownUnit], "checked"),
+        ...differences(checked.gone, [], "gone"),
+      ];
+    },
+  },
+  {
+    id: "sl-22",
+    label:
+      "a weapon row put down follows its redirect, and is gone where the row has gone",
+    source: "LB-184; pass 2b-iii-b",
+    run: () => {
+      const moved = read(putDownDocument(), [
+        redirect("unit_profile_weapons", 13900, 13901),
+      ]);
+      const deleted = read(putDownDocument(), [
+        redirect("unit_profile_weapons", 13900, null, "deleted"),
+      ]);
+      const missing = checkAgainstCatalogue(
+        read(putDownDocument()).rows,
+        new Map([[11, putDownCatalogue([13901])]]),
+      );
+      const without = { ...putDownUnit, putDown: undefined };
+      return [
+        ...differences(
+          moved.units[0]?.putDown,
+          [{ rowId: 13901, viaOptionId: 1 }],
+          "moved",
+        ),
+        ...differences([...moved.updated], ["put-down"], "moved: updated"),
+        ...differences(deleted.units, [without], "deleted"),
+        ...differences(
+          deleted.gone.map((row) => choiceOf(row)?.kind),
+          ["weapon_put_down"],
+          "deleted: gone",
+        ),
+        ...differences(missing.units, [without], "missing"),
+        ...differences(
+          missing.gone.map((row) => choiceOf(row)?.unit_profile_weapon_id),
+          [13900],
+          "missing: gone",
+        ),
       ];
     },
   },

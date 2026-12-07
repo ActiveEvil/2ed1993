@@ -26,7 +26,7 @@ const catalogue = {
     {
       id: 10,
       unit_profiles: [
-        { id: 100 },
+        { id: 100, unit_profile_weapons: [{ id: 1000, alternative: 0 }] },
         {
           id: 101,
           default_alternative: 0,
@@ -334,6 +334,38 @@ const listDraftCases: ListDraftCase[] = [
       ] as const) {
         const held = memory({
           [KEY]: stored({ gone: [] }, [unit({ sets: [...sets] })]),
+        });
+        expect(
+          problems,
+          what,
+          readDraft(held, "list", SAVED_AT, catalogues, []),
+          null,
+        );
+      }
+      return problems;
+    },
+  },
+  {
+    id: "LD-8",
+    label:
+      "a draft's weapons put down survive; a row or option not held drops it (LB-179, LB-183)",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory();
+      const down = unit({ putDown: [{ rowId: 1000, viaOptionId: 200 }] });
+      writeDraft(storage, "list", { base: SAVED_AT, units: [down], gone: [] });
+      expect(
+        problems,
+        "units",
+        readDraft(storage, "list", SAVED_AT, catalogues, [])?.units,
+        [down],
+      );
+      for (const [what, putDown] of [
+        ["a row not held", [{ rowId: 1001, viaOptionId: 200 }]],
+        ["an option not held", [{ rowId: 1000, viaOptionId: 201 }]],
+      ] as const) {
+        const held = memory({
+          [KEY]: stored({ gone: [] }, [unit({ putDown: [...putDown] })]),
         });
         expect(
           problems,

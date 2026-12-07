@@ -77,7 +77,7 @@ const isUnit = (value: unknown): value is UnitTaken =>
   [value.options, value.items, value.datafaxWeapons].every(
     (list) => Array.isArray(list) && list.every(isRecord),
   ) &&
-  [value.wargearCards, value.vehicleCards, value.sets].every(
+  [value.wargearCards, value.vehicleCards, value.sets, value.putDown].every(
     (list) =>
       list === undefined || (Array.isArray(list) && list.every(isRecord)),
   );
@@ -154,6 +154,14 @@ export const fitsCatalogue = (
         (card) =>
           vehicleCards.has(card.cardId) &&
           (card.rows ?? []).every((row) => weapons.has(row.rowId)),
+      ) &&
+      (unit.putDown ?? []).every(
+        (each) =>
+          typeof each.rowId === "number" &&
+          options.has(each.viaOptionId) &&
+          [...profileRows.values()].some((profile) =>
+            profile.unit_profile_weapons.some((row) => row.id === each.rowId),
+          ),
       )
     );
   });

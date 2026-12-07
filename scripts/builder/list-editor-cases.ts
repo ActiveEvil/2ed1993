@@ -23,14 +23,17 @@ import {
   optionPanel,
   orderForSaving,
   priceLabel,
+  putDownWeapon,
   reconcileOptions,
   removeItem,
   startingLines,
   stepCount,
   stepSet,
+  stepStarting,
   stepItem,
   stepOption,
   summaryLine,
+  takeBackWeapon,
   takeItem,
   takeOption,
   takenLines,
@@ -3314,6 +3317,16 @@ const GEAR = {
   ],
 };
 
+const WEAPON_CATEGORIES = new Map([
+  [3, 1],
+  [2, 1],
+  [8, 2],
+  [6, 2],
+  [9, 2],
+  [11, 3],
+  [25, 6],
+]);
+
 const startCatalogue = (listId: number, rest: object) =>
   sectionCatalogue(listId, listId * 10, { ...GEAR, ...rest });
 
@@ -3729,6 +3742,61 @@ const startCatalogues = new Map([
       entryOptions: [
         optionPrice(6, 501, 121, 8, PER_MODEL_UPGRADE),
         optionPrice(7, 502, 480, 2, PER_MODEL_UPGRADE),
+      ],
+    }),
+  ],
+  [
+    7,
+    startCatalogue(7, {
+      weapons: GEAR.weapons.map((row) => ({
+        ...row,
+        category_id: WEAPON_CATEGORIES.get(row.id) ?? null,
+      })),
+      entries: [entry(21, 70, 1, PER_ENTRY, 100, { unit_id: 1 })],
+      units: [
+        unitRow(
+          1,
+          "Imperial Guard Squad",
+          geared(
+            [
+              [1, "Sergeant", 1, 1],
+              [2, "Guardsman", 9, 9],
+            ],
+            [
+              {
+                weapons: [
+                  [8, 1, 0],
+                  [3, 1, 0],
+                  [25, 1, 0],
+                ],
+                armour: [[2, 0]],
+              },
+              {
+                weapons: [
+                  [11, 1, 0],
+                  [25, 1, 0],
+                ],
+                armour: [[2, 0]],
+              },
+            ],
+          ),
+        ),
+      ],
+      unitOptions: [
+        offeredOption(1, 1, {
+          unit_profile_id: 1,
+          grant_mode: "add_or_replace",
+          quantity: 1,
+          ...opening(10),
+        }),
+      ],
+      sections: [sectionRow(10, "Assault Weapons", "model", null)],
+      items: [
+        sectionItem(358, 10, 2, { weapon_id: 6 }),
+        sectionItem(354, 10, 6, { weapon_id: 2 }),
+        sectionItem(355, 10, 1, { weapon_id: 3 }),
+        sectionItem(360, 10, 1, { weapon_id: 8 }),
+        sectionItem(361, 10, 4, { weapon_id: 9 }),
       ],
     }),
   ],
@@ -4386,6 +4454,303 @@ const setCases: ListEditorCase[] = [
   },
 ];
 
+const PUT_DOWN_SOURCE =
+  "pass 2b-iii-b; option 1 and the Sergeant's weapons as read 7 December 2026, the rows' ids made up";
+
+const LASPISTOL = 100;
+const SWORD = 101;
+
+const sergeantOption = (unit: UnitTaken) =>
+  optionPanel(startCatalogues, unit)
+    ?.groups.flatMap((group) => group.options)
+    .find((offered) => offered.id === 1);
+
+const startingOf = (unit: UnitTaken) =>
+  sergeantOption(unit)?.starting.map((weapon) => [
+    weapon.name,
+    weapon.carried,
+    weapon.open,
+  ]);
+
+const guardItem = (unit: UnitTaken, name: string): ItemSlot => {
+  const found = sergeantOption(unit)
+    ?.sections.flatMap((section) => section.items)
+    .find((item) => item.name === name);
+  if (!found) {
+    throw new Error(`no item ${name} under option 1`);
+  }
+  return found.slot;
+};
+
+const guardTaking = (unit: UnitTaken, ...names: string[]) =>
+  names.reduce(
+    (held, name) => takeItem(startCatalogues, held, guardItem(held, name)),
+    unit,
+  );
+
+const puttingDown = (unit: UnitTaken, ...rows: number[]) =>
+  rows.reduce(
+    (held, row) => putDownWeapon(startCatalogues, held, 1, row),
+    unit,
+  );
+
+const putDownCases: ListEditorCase[] = [
+  {
+    id: "LE-87",
+    label:
+      "a Sergeant's starting weapons stand under the head, their “×” off until an item stands in (LB-179, LB-180)",
+    source: PUT_DOWN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = startUnit(7, 21, "squad");
+      expect(problems, "none taken", startingOf(squad), [
+        ["Laspistol", true, false],
+        ["Sword", true, false],
+      ]);
+      expect(
+        problems,
+        "put down with nothing in its place",
+        puttingDown(squad, LASPISTOL) === squad,
+        true,
+      );
+      const armed = guardTaking(squad, "Bolt Pistol");
+      expect(problems, "one item taken", startingOf(armed), [
+        ["Laspistol", true, true],
+        ["Sword", true, true],
+      ]);
+      expect(
+        problems,
+        "items after them",
+        sergeantOption(armed)?.sections.flatMap((section) =>
+          section.items.map((item) => [item.name, item.taken]),
+        ),
+        [
+          ["Power Sword", false],
+          ["Bolt Pistol", true],
+          ["Plasma Pistol", false],
+        ],
+      );
+      expect(
+        problems,
+        "elsewhere",
+        optionPanel(startCatalogues, startUnit(5, 10, "terminators"))
+          ?.groups.flatMap((group) => group.options)
+          .flatMap((offered) => offered.starting),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-88",
+    label:
+      "a weapon put down leaves the starting line and its row shows “+”; taken back, it returns (LB-179)",
+    source: PUT_DOWN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const armed = guardTaking(startUnit(7, 21, "squad"), "Bolt Pistol");
+      expect(problems, "before", startOf(armed), [
+        "Sergeant – Laspistol, Sword, Frag Grenade",
+        "Guardsman – Lasgun, Frag Grenade",
+        "Flak Armour",
+      ]);
+      const down = puttingDown(armed, LASPISTOL);
+      expect(problems, "held", down.putDown, [
+        { rowId: LASPISTOL, viaOptionId: 1 },
+      ]);
+      expect(problems, "rows", startingOf(down), [
+        ["Laspistol", false, true],
+        ["Sword", true, false],
+      ]);
+      expect(problems, "starting lines", startOf(down), [
+        "Sergeant – Sword, Frag Grenade",
+        "Guardsman – Lasgun, Frag Grenade",
+        "Flak Armour",
+      ]);
+      expect(problems, "item line", startItems(down), startItems(armed));
+      expect(
+        problems,
+        "a second with one item",
+        puttingDown(down, SWORD) === down,
+        true,
+      );
+      const back = takeBackWeapon(down, LASPISTOL);
+      expect(problems, "taken back", "putDown" in back, false);
+      expect(problems, "rows back", startingOf(back), startingOf(armed));
+      return problems;
+    },
+  },
+  {
+    id: "LE-89",
+    label: "an item removed brings back the weapon put down last (LB-180)",
+    source: PUT_DOWN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const armed = guardTaking(
+        startUnit(7, 21, "squad"),
+        "Bolt Pistol",
+        "Power Sword",
+      );
+      const down = puttingDown(armed, SWORD, LASPISTOL);
+      expect(problems, "two down", down.putDown, [
+        { rowId: SWORD, viaOptionId: 1 },
+        { rowId: LASPISTOL, viaOptionId: 1 },
+      ]);
+      const one = removeItem(
+        startCatalogues,
+        down,
+        guardItem(down, "Power Sword"),
+      );
+      expect(problems, "one item left", one.putDown, [
+        { rowId: SWORD, viaOptionId: 1 },
+      ]);
+      expect(
+        problems,
+        "starting lines",
+        startOf(one)[0],
+        ["Sergeant – Laspistol, Frag Grenade"][0],
+      );
+      const none = removeItem(
+        startCatalogues,
+        one,
+        guardItem(one, "Bolt Pistol"),
+      );
+      expect(problems, "none left", "putDown" in none, false);
+      return problems;
+    },
+  },
+  {
+    id: "LE-90",
+    label:
+      "after a load the weapons put down stand in panel order, and a saved one is named by its weapon (LB-183)",
+    source: PUT_DOWN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const armed = guardTaking(
+        startUnit(7, 21, "squad"),
+        "Bolt Pistol",
+        "Power Sword",
+      );
+      const loaded = inPanelOrder(startCatalogues, {
+        ...armed,
+        putDown: [
+          { rowId: SWORD, viaOptionId: 1 },
+          { rowId: LASPISTOL, viaOptionId: 1 },
+        ],
+      });
+      expect(problems, "order", loaded.putDown, [
+        { rowId: LASPISTOL, viaOptionId: 1 },
+        { rowId: SWORD, viaOptionId: 1 },
+      ]);
+      expect(
+        problems,
+        "name",
+        choiceName(startCatalogues, {
+          table: "unit_profile_weapons",
+          id: SWORD,
+        }),
+        "Sword",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-91",
+    label:
+      "a starting weapon its section also offers is one row with “−” and “+” (LB-197)",
+    source: PUT_DOWN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const paired = (unit: UnitTaken) =>
+        sergeantOption(unit)?.starting.map((weapon) => [
+          weapon.name,
+          weapon.paired?.price ?? null,
+          weapon.paired?.fewer ?? null,
+          weapon.paired?.more ?? null,
+        ]);
+      const step = (unit: UnitTaken, row: number, by: 1 | -1) =>
+        stepStarting(startCatalogues, unit, 1, row, by);
+      const squad = startUnit(7, 21, "squad");
+      expect(problems, "none taken", paired(squad), [
+        ["Laspistol", "1pt", false, true],
+        ["Sword", "1pt", false, true],
+      ]);
+      const two = step(squad, SWORD, 1);
+      expect(problems, "a second Sword", startItems(two), [
+        ["Sergeant – Sword", "1pt"],
+      ]);
+      expect(problems, "its row", paired(two)?.[1], [
+        "Sword",
+        "1pt",
+        true,
+        false,
+      ]);
+      expect(
+        problems,
+        "starting line kept",
+        startOf(two)[0],
+        "Sergeant – Laspistol, Sword, Frag Grenade",
+      );
+      expect(problems, "fewer: the bought one", step(two, SWORD, -1).items, []);
+      const armed = guardTaking(squad, "Bolt Pistol");
+      const down = step(armed, SWORD, -1);
+      expect(problems, "fewer: put down", down.putDown, [
+        { rowId: SWORD, viaOptionId: 1 },
+      ]);
+      expect(problems, "its row, put down", paired(down)?.[1], [
+        "Sword",
+        null,
+        false,
+        true,
+      ]);
+      expect(
+        problems,
+        "starting line",
+        startOf(down)[0],
+        "Sergeant – Laspistol, Frag Grenade",
+      );
+      expect(
+        problems,
+        "more: taken back",
+        "putDown" in step(down, SWORD, 1),
+        false,
+      );
+      expect(
+        problems,
+        "items offered",
+        sergeantOption(squad)?.sections.flatMap((section) =>
+          section.items.map((item) => item.name),
+        ),
+        ["Power Sword", "Bolt Pistol", "Plasma Pistol"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-92",
+    label:
+      "a starting weapon of a category its section does not offer is not put down there (LB-199)",
+    source: PUT_DOWN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const armed = guardTaking(startUnit(7, 21, "squad"), "Bolt Pistol");
+      expect(
+        problems,
+        "the Frag Grenade",
+        puttingDown(armed, 102) === armed,
+        true,
+      );
+      expect(
+        problems,
+        "starting line",
+        startOf(armed)[0],
+        "Sergeant – Laspistol, Sword, Frag Grenade",
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -4779,4 +5144,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...sectionCases,
   ...startCases,
   ...setCases,
+  ...putDownCases,
 ];
