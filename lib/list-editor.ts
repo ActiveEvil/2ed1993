@@ -28,6 +28,7 @@ import {
 } from "@/lib/option-words";
 import { formatAllowance, formatOptionCost, formatPoints } from "@/lib/points";
 import {
+  type DatafaxPick,
   type ItemTaken,
   type ListPrice,
   type OptionTaken,
@@ -181,10 +182,53 @@ export type OfferedOption = {
   keeps: string | null;
 };
 
+export type OfferedLoad = {
+  id: number;
+  name: string;
+  price: string | null;
+  taken: boolean;
+};
+
+export type OfferedDatafaxRow = {
+  rowId: number;
+  name: string;
+  price: string | null;
+  count: number;
+  fixed: boolean;
+  stepped: boolean;
+  open: boolean;
+  removable: boolean;
+  loads: OfferedLoad[];
+  addition: {
+    label: string;
+    words: string;
+    price: string | null;
+    taken: boolean;
+  } | null;
+};
+
+export type OfferedDatafaxGroup = {
+  key: string;
+  head: string | null;
+  rows: OfferedDatafaxRow[];
+};
+
+export type DatafaxLine = {
+  rowId: number;
+  name: string;
+  label: string;
+  price: string;
+  stepped: boolean;
+  more: boolean;
+  holdFewer: boolean;
+  holdMore: boolean;
+};
+
 export type OptionPanel = {
   unitId: number;
   profiles: SentenceProfile[];
   sets: OfferedSets[];
+  datafax: OfferedDatafaxGroup[];
   groups: { key: OptionGroup; label: string; options: OfferedOption[] }[];
 };
 
@@ -345,7 +389,17 @@ export function unitToAdd(
         (taken) => taken.grade === grade,
       )
     : undefined;
-  return unit ? { ...unit, key } : null;
+  if (!unit) {
+    return null;
+  }
+  const held = heldOf(catalogues, unit);
+  return {
+    ...unit,
+    key,
+    datafaxWeapons: held
+      ? settled(datafaxRows(held), unit.datafaxWeapons)
+      : unit.datafaxWeapons,
+  };
 }
 
 export function bandNote(count: number, points: number, priced: boolean) {
@@ -1810,6 +1864,366 @@ function keptBeside(
   return carried ? weaponName(held.catalogue, weapon) : null;
 }
 
+type DatafaxRow = Catalogue["datafaxWeapons"][number];
+
+function datafaxRows(held: Held): DatafaxRow[] {
+  const datafax =
+    held.catalogue.units.find((row) => row.id === held.entry.unit_id)
+      ?.datafaxes ?? null;
+  return datafax
+    ? byPosition(
+        held.catalogue.datafaxWeapons.filter(
+          (row) => row.datafax_id === datafax.id,
+        ),
+      )
+    : [];
+}
+
+const isFixed = (row: DatafaxRow) => !row.optional && row.alternative === 0;
+
+const groupOf = (rows: DatafaxRow[], row: DatafaxRow) =>
+  row.alternative === 0
+    ? [row]
+    : rows.filter(
+        (other) =>
+          other.alternative === row.alternative &&
+          other.optional === row.optional,
+      );
+
+const groupCap = (row: DatafaxRow) =>
+  row.alternative === 0 ? 1 : (row.alternative_max ?? 1);
+
+const freeOf = (rows: DatafaxRow[], row: DatafaxRow) =>
+  row.optional || row.alternative === 0
+    ? undefined
+    : groupOf(rows, row).find((member) => !member.points);
+
+function newPick(row: DatafaxRow): DatafaxPick {
+  const load = row.datafax_weapon_ammunition[0];
+  return {
+    rowId: row.id,
+    ...(load ? { ammunitionId: load.id } : {}),
+    ...(row.grant_mode === "add_or_replace"
+      ? { fitted: "in_place" as const }
+      : {}),
+  };
+}
+
+function settled(rows: DatafaxRow[], picks: DatafaxPick[]): DatafaxPick[] {
+  const missing = rows.filter((row) =>
+    isFixed(row)
+      ? row.datafax_weapon_ammunition.length > 1 &&
+        !picks.some((pick) => pick.rowId === row.id)
+      : freeOf(rows, row) === row &&
+        !picks.some((pick) =>
+          groupOf(rows, row).some((member) => member.id === pick.rowId),
+        ),
+  );
+  return [...picks, ...missing.map(newPick)];
+}
+
+function datafaxHeld(catalogues: Catalogues, unit: UnitTaken) {
+  const held = heldOf(catalogues, unit);
+  const rows = held ? datafaxRows(held) : [];
+  return { rows, picks: settled(rows, unit.datafaxWeapons) };
+}
+
+const picksOf = (picks: DatafaxPick[], rowId: number) =>
+  picks.filter((pick) => pick.rowId === rowId).length;
+
+export function stepDatafax(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  rowId: number,
+  by: 1 | -1,
+): UnitTaken {
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const row = rows.find((each) => each.id === rowId);
+  if (!row || isFixed(row)) {
+    return unit;
+  }
+  const mine = picksOf(picks, rowId);
+  if (by === -1) {
+    const at = picks.map((pick) => pick.rowId).lastIndexOf(rowId);
+    return mine === 0 || row === freeOf(rows, row)
+      ? unit
+      : {
+          ...unit,
+          datafaxWeapons: settled(
+            rows,
+            picks.filter((_, index) => index !== at),
+          ),
+        };
+  }
+  const members = groupOf(rows, row);
+  const inGroup = (pick: DatafaxPick) =>
+    members.some((member) => member.id === pick.rowId);
+  const cap = groupCap(row);
+  if (cap === 1) {
+    return mine > 0
+      ? unit
+      : {
+          ...unit,
+          datafaxWeapons: [
+            ...picks.filter((pick) => !inGroup(pick)),
+            newPick(row),
+          ],
+        };
+  }
+  return picks.filter(inGroup).length < cap
+    ? { ...unit, datafaxWeapons: [...picks, newPick(row)] }
+    : unit;
+}
+
+export function dropDatafax(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  rowId: number,
+): UnitTaken {
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const row = rows.find((each) => each.id === rowId);
+  return !row || picksOf(picks, rowId) === 0 || row === freeOf(rows, row)
+    ? unit
+    : {
+        ...unit,
+        datafaxWeapons: settled(
+          rows,
+          picks.filter((pick) => pick.rowId !== rowId),
+        ),
+      };
+}
+
+export function loadDatafax(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  rowId: number,
+  ammunitionId: number,
+): UnitTaken {
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const row = rows.find((each) => each.id === rowId);
+  if (
+    !row ||
+    picksOf(picks, rowId) === 0 ||
+    !row.datafax_weapon_ammunition.some((load) => load.id === ammunitionId)
+  ) {
+    return unit;
+  }
+  return {
+    ...unit,
+    datafaxWeapons: picks.map((pick) =>
+      pick.rowId === rowId ? { ...pick, ammunitionId } : pick,
+    ),
+  };
+}
+
+export function fitDatafax(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  rowId: number,
+  fitted: "in_place" | "in_addition",
+): UnitTaken {
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const row = rows.find((each) => each.id === rowId);
+  return !row ||
+    row.grant_mode !== "add_or_replace" ||
+    picksOf(picks, rowId) === 0
+    ? unit
+    : {
+        ...unit,
+        datafaxWeapons: picks.map((pick) =>
+          pick.rowId === rowId ? { ...pick, fitted } : pick,
+        ),
+      };
+}
+
+const replacedRow = (rows: DatafaxRow[], row: DatafaxRow) =>
+  rows.find((each) => each.id === row.replaces_datafax_weapon_id);
+
+const keptAlongside = (catalogue: Catalogue, replaced: DatafaxRow) =>
+  `carried as well as the ${datafaxName(catalogue, replaced)}${replaced.quantity > 1 ? "s" : ""}`;
+
+const datafaxName = (catalogue: Catalogue, row: DatafaxRow) =>
+  row.name_as_printed ?? weaponName(catalogue, row.weapon_id) ?? "";
+
+const datafaxText = (
+  catalogue: Catalogue,
+  row: DatafaxRow,
+  quantity = row.quantity,
+) =>
+  quantity > 1
+    ? `${quantity} ${TIMES} ${datafaxName(catalogue, row)}`
+    : datafaxName(catalogue, row);
+
+function datafaxOffer(
+  catalogues: Catalogues,
+  held: Held,
+  unit: UnitTaken,
+): OfferedDatafaxGroup[] {
+  const { catalogue } = held;
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const vehicle =
+    catalogue.units.find((row) => row.id === held.entry.unit_id)?.name ?? "";
+  const headOf = (row: DatafaxRow) => {
+    const cap = groupCap(row);
+    if (!row.optional) {
+      return cap > 1 ? `Must take ${cap} of` : MUST_TAKE_ONE_OF;
+    }
+    return cap > 1 ? `Up to ${cap} of` : `${vehicle} ${DASH} one of`;
+  };
+  const loadsOf = (row: DatafaxRow): OfferedLoad[] => {
+    const pick = picks.find((each) => each.rowId === row.id);
+    return pick && row.datafax_weapon_ammunition.length > 1
+      ? row.datafax_weapon_ammunition.map((load) => {
+          const more = (load.points ?? row.points ?? 0) - (row.points ?? 0);
+          return {
+            id: load.id,
+            name: load.weapon_profiles?.name ?? "",
+            price: more > 0 ? `+${formatPoints(more)}` : null,
+            taken: pick.ammunitionId === load.id,
+          };
+        })
+      : [];
+  };
+  const additionOf = (row: DatafaxRow) => {
+    const pick = picks.find((each) => each.rowId === row.id);
+    const replaced = replacedRow(rows, row);
+    if (row.grant_mode !== "add_or_replace" || !pick || !replaced) {
+      return null;
+    }
+    const words = keptAlongside(catalogue, replaced);
+    return {
+      label: `${words.charAt(0).toUpperCase()}${words.slice(1)}`,
+      words,
+      price: row.add_points ? `+${formatPoints(row.add_points)}` : null,
+      taken: pick.fitted === "in_addition",
+    };
+  };
+  const offer = (row: DatafaxRow): OfferedDatafaxRow => ({
+    rowId: row.id,
+    name: datafaxText(catalogue, row),
+    price: row.points ? formatPoints(row.points) : null,
+    count: picksOf(picks, row.id),
+    fixed: isFixed(row),
+    stepped: groupCap(row) > 1,
+    open: stepDatafax(catalogues, unit, row.id, 1) !== unit,
+    removable:
+      !isFixed(row) && picksOf(picks, row.id) > 0 && row !== freeOf(rows, row),
+    loads: loadsOf(row),
+    addition: additionOf(row),
+  });
+  const groups: OfferedDatafaxGroup[] = [];
+  for (const row of rows) {
+    if (row.alternative === 0) {
+      if (row.optional || row.datafax_weapon_ammunition.length > 1) {
+        groups.push({
+          key: `datafax-${row.id}`,
+          head: null,
+          rows: [offer(row)],
+        });
+      }
+      continue;
+    }
+    const key = `datafax-${row.optional ? "may" : "must"}-${row.alternative}`;
+    const group = groups.find((each) => each.key === key);
+    if (group) {
+      group.rows.push(offer(row));
+    } else {
+      groups.push({ key, head: headOf(row), rows: [offer(row)] });
+    }
+  }
+  return groups;
+}
+
+export function datafaxLines(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  price: UnitPrice | undefined,
+): { fixed: string | null; taken: DatafaxLine[] } {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return { fixed: null, taken: [] };
+  }
+  const { catalogue } = held;
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const pickOf = (row: DatafaxRow) =>
+    picks.find((pick) => pick.rowId === row.id);
+  const withLoad = (text: string, row: DatafaxRow) => {
+    const pick = pickOf(row);
+    const load = row.datafax_weapon_ammunition.find(
+      (each) => each.id === pick?.ammunitionId,
+    );
+    return load?.weapon_profiles
+      ? `${text} (${load.weapon_profiles.name})`
+      : text;
+  };
+  const inPlace = (row: DatafaxRow) =>
+    picks.filter(
+      (pick) =>
+        pick.fitted !== "in_addition" &&
+        rows.find((each) => each.id === pick.rowId)
+          ?.replaces_datafax_weapon_id === row.id,
+    ).length;
+  const onFixedLine = (row: DatafaxRow) =>
+    isFixed(row) || (!row.points && picksOf(picks, row.id) > 0);
+  const fixed = rows
+    .filter((row) => row.built_in_of === null && onFixedLine(row))
+    .flatMap((parent) => {
+      const left = parent.quantity - inPlace(parent);
+      return [
+        ...(left > 0
+          ? [withLoad(datafaxText(catalogue, parent, left), parent)]
+          : []),
+        ...rows
+          .filter((row) => row.built_in_of === parent.id && onFixedLine(row))
+          .map((row) => withLoad(datafaxText(catalogue, row), row)),
+      ];
+    });
+  const counted = (text: string, count: number) =>
+    count > 1 ? `${text} ${TIMES}${count}` : text;
+  const taken = rows
+    .filter((row) => row.points && picksOf(picks, row.id) > 0)
+    .map((row): DatafaxLine => {
+      const picked = picksOf(picks, row.id);
+      const name = datafaxName(catalogue, row);
+      const replaced = replacedRow(rows, row);
+      const place = !replaced
+        ? ""
+        : pickOf(row)?.fitted === "in_addition"
+          ? `, ${keptAlongside(catalogue, replaced)}`
+          : `, in place of ${datafaxName(catalogue, replaced)}`;
+      const lines = (price?.lines ?? []).filter(
+        (line) =>
+          line.key === "datafax_weapon" &&
+          line.rows.some(
+            (ref) => ref.table === "datafax_weapons" && ref.id === row.id,
+          ),
+      );
+      return {
+        rowId: row.id,
+        name,
+        label: [
+          counted(withLoad(name, row), picked * row.quantity),
+          ...rows
+            .filter((child) => child.built_in_of === row.id && isFixed(child))
+            .map((child) =>
+              counted(datafaxName(catalogue, child), picked * child.quantity),
+            ),
+        ]
+          .join(", ")
+          .concat(place),
+        price:
+          lines.length === 0
+            ? NO_PRICE
+            : formatPoints(sum(lines.map((line) => line.amount))),
+        stepped: groupCap(row) > 1,
+        more: stepDatafax(catalogues, unit, row.id, 1) !== unit,
+        holdFewer: false,
+        holdMore: false,
+      };
+    });
+  return { fixed: fixed.length > 0 ? fixed.join(", ") : null, taken };
+}
+
 export function optionPanel(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -2011,8 +2425,10 @@ export function optionPanel(
       ]),
     }));
   const sets = offeredSets(catalogues, unit);
+  const datafax = datafaxOffer(catalogues, held, unit);
   const shown =
-    sets.length > 0 && !groups.some((group) => group.key === "wargear")
+    (sets.length > 0 || datafax.length > 0) &&
+    !groups.some((group) => group.key === "wargear")
       ? [
           {
             key: PANEL_GROUPS[0][0],
@@ -2028,6 +2444,7 @@ export function optionPanel(
         unitId: held.entry.unit_id,
         profiles,
         sets,
+        datafax,
         groups: shown,
       };
 }
@@ -2969,6 +3386,19 @@ function toMake(
     count += left;
     if (left > 0 && !members.every(armed)) {
       weapons = false;
+    }
+  }
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  for (const row of rows) {
+    const members = groupOf(rows, row);
+    if (row.optional || row.alternative === 0 || members[0] !== row) {
+      continue;
+    }
+    if (!freeOf(rows, row)) {
+      const chosen = picks.filter((pick) =>
+        members.some((member) => member.id === pick.rowId),
+      ).length;
+      count += Math.max(groupCap(row) - chosen, 0);
     }
   }
   return { count, weapons };

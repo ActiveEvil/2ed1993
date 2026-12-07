@@ -11,11 +11,15 @@ import {
   choicesToMake,
   countFields,
   countLines,
+  datafaxLines,
+  dropDatafax,
   dropOption,
+  fitDatafax,
   inPanelOrder,
   itemLines,
   listChoicesToMake,
   listTotal,
+  loadDatafax,
   modelsLine,
   offeredLines,
   optionMost,
@@ -28,6 +32,7 @@ import {
   removeItem,
   startingLines,
   stepCount,
+  stepDatafax,
   stepSet,
   stepStarting,
   stepItem,
@@ -4929,6 +4934,694 @@ const upgradeCases: ListEditorCase[] = [
   },
 ];
 
+const DATAFAX_SOURCE =
+  "code brief part 4c-i as amended, rows read 7 December 2026; ids kept, columns the brief does not give filled by hand";
+
+const SEE_DATAFAX = 4;
+
+const DATAFAX_WEAPONS: [number, string][] = [
+  [1, "Multilaser"],
+  [2, "Heavy Plasma Gun"],
+  [3, "Lascannon"],
+  [4, "Missile Launcher"],
+  [5, "Autocannon"],
+  [6, "Heavy Bolter"],
+  [7, "Auto-Launcher"],
+  [8, "Power Fist"],
+  [9, "Storm Bolter"],
+  [10, "Assault Cannon"],
+  [11, "Scatter Laser"],
+  [12, "Shuriken Catapult"],
+  [13, "Flamer"],
+  [14, "Distort Cannon"],
+  [15, "Battlecannon"],
+  [16, "Boltgun"],
+  [17, "Lightning Claw"],
+  [18, "Heavy Flamer"],
+];
+
+const fax = (
+  id: number,
+  datafax_id: number,
+  weapon_id: number,
+  position: number,
+  rest: object = {},
+) => ({
+  id,
+  datafax_id,
+  weapon_id,
+  name_as_printed: null,
+  position,
+  quantity: 1,
+  optional: false,
+  alternative: 0,
+  alternative_max: null,
+  points: null,
+  add_points: null,
+  grant_mode: null,
+  replaces_datafax_weapon_id: null,
+  targeter: false,
+  per_models: null,
+  built_in_of: null,
+  linked_group: null,
+  datafax_weapon_ammunition: [] as object[],
+  ...rest,
+});
+
+const faxLoad = (
+  id: number,
+  name: string,
+  position: number,
+  points: number | null = null,
+) => ({
+  id,
+  weapon_profile_id: id,
+  points,
+  position,
+  weapon_profiles: { name },
+});
+
+const VEHICLES: [entryId: number, name: string, datafaxId: number][] = [
+  [410, "Land Speeder", 10],
+  [402, "Predator", 2],
+  [405, "Dreadnought", 5],
+  [418, "War Walker", 18],
+  [416, "Dreadnought", 16],
+  [408, "Leman Russ Battle Tank", 8],
+  [412, "Rhino", 12],
+  [433, "Bjorn the Fell-Handed", 33],
+];
+
+const datafaxCatalogues = new Map([
+  [
+    40,
+    offerCatalogue(40, 400, {
+      entries: VEHICLES.map(([id], index) =>
+        entry(id, 400, index + 1, SEE_DATAFAX, null),
+      ),
+      units: VEHICLES.map(([id, name, datafaxId]) =>
+        unitRow(id, name, profiles([]), {
+          datafaxes: { id: datafaxId, points: 50, motive_type_id: null },
+        }),
+      ),
+      weapons: DATAFAX_WEAPONS.map(([id, name]) => ({
+        id,
+        name,
+        category_id: null,
+      })),
+      datafaxWeapons: [
+        fax(32, 10, 1, 0),
+        fax(33, 10, 2, 1, { alternative: 1 }),
+        fax(34, 10, 3, 2, { alternative: 1, points: 5 }),
+        fax(35, 10, 4, 3, { alternative: 1, points: 5 }),
+        fax(2, 2, 5, 0),
+        fax(5, 2, 6, 1, { quantity: 2, alternative: 1, points: 30 }),
+        fax(3, 2, 3, 2, { quantity: 2, alternative: 1, points: 90 }),
+        fax(4, 2, 7, 3, {
+          optional: true,
+          points: 5,
+          datafax_weapon_ammunition: [
+            faxLoad(3, "Frag", 0),
+            faxLoad(4, "Blind", 1),
+          ],
+        }),
+        ...(
+          [
+            [13, 8, 0, 15],
+            [14, 3, 2, 45],
+            [15, 10, 3, 45],
+            [18, 3, 6, 55],
+          ] as const
+        ).map(([id, weapon, position, points]) =>
+          fax(id, 5, weapon, position, {
+            optional: true,
+            alternative: 1,
+            alternative_max: 2,
+            points,
+            ...(id === 18 ? { quantity: 2, linked_group: 2 } : {}),
+          }),
+        ),
+        fax(12, 5, 9, 1, { built_in_of: 13 }),
+        fax(19, 5, 7, 11, {
+          optional: true,
+          points: 5,
+          datafax_weapon_ammunition: [
+            faxLoad(9, "Frag", 0),
+            faxLoad(10, "Blind", 1),
+          ],
+        }),
+        ...(
+          [
+            [71, 11, 0, 35],
+            [62, 3, 1, 35],
+            [67, 2, 2, 30],
+            [64, 4, 3, 35],
+          ] as const
+        ).map(([id, weapon, position, points]) =>
+          fax(id, 18, weapon, position, {
+            alternative: 1,
+            alternative_max: 2,
+            points,
+          }),
+        ),
+        fax(61, 16, 8, 0, { quantity: 2 }),
+        fax(70, 16, 12, 1, { quantity: 2, alternative: 1, built_in_of: 61 }),
+        fax(66, 16, 13, 2, { quantity: 2, alternative: 1, built_in_of: 61 }),
+        ...(
+          [
+            [74, 14, 3, 25],
+            [63, 3, 4, 30],
+          ] as const
+        ).map(([id, weapon, position, points]) =>
+          fax(id, 16, weapon, position, {
+            optional: true,
+            alternative: 2,
+            points,
+            add_points: 15,
+            grant_mode: "add_or_replace",
+            replaces_datafax_weapon_id: 61,
+          }),
+        ),
+        fax(27, 8, 6, 0, { quantity: 2 }),
+        fax(28, 8, 3, 1),
+        fax(29, 8, 15, 2),
+        fax(30, 8, 7, 3, {
+          optional: true,
+          points: 5,
+          datafax_weapon_ammunition: [
+            faxLoad(19, "Frag", 0),
+            faxLoad(20, "Blind", 1),
+            faxLoad(21, "Frag Defender", 2, 10),
+          ],
+        }),
+        fax(40, 12, 16, 0, { quantity: 2, linked_group: 1 }),
+        fax(60, 12, 7, 1, {
+          name_as_printed: "Assault Launchers",
+          quantity: 2,
+          optional: true,
+          points: 5,
+          datafax_weapon_ammunition: [faxLoad(15, "Frag", 0)],
+        }),
+        fax(115, 33, 17, 0),
+        fax(116, 33, 18, 1, { built_in_of: 115 }),
+        fax(117, 33, 10, 2),
+        fax(118, 33, 7, 3, {
+          datafax_weapon_ammunition: [
+            faxLoad(13, "Frag", 0),
+            faxLoad(14, "Blind", 1),
+          ],
+        }),
+      ],
+    }),
+  ],
+]);
+
+function vehicle(entryId: number, key = `v${entryId}`): UnitTaken {
+  const unit = unitToAdd(
+    datafaxCatalogues,
+    listOf({ armyListId: 40 }),
+    entryId,
+    undefined,
+    key,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const faxPanel = (unit: UnitTaken) =>
+  (optionPanel(datafaxCatalogues, unit)?.datafax ?? []).map((group) => [
+    group.head,
+    group.rows.map((row) => [
+      row.name,
+      row.price,
+      row.count,
+      row.open,
+      row.removable,
+      ...(row.loads.length > 0
+        ? [row.loads.map((load) => [load.name, load.price, load.taken])]
+        : []),
+    ]),
+  ]);
+
+const faxPrice = (unit: UnitTaken) =>
+  priceOf([unit], unit.key, datafaxCatalogues);
+
+const faxStep = (unit: UnitTaken, rowId: number, by: 1 | -1 = 1) =>
+  stepDatafax(datafaxCatalogues, unit, rowId, by);
+
+const datafaxCases: ListEditorCase[] = [
+  {
+    id: "LE-96",
+    label:
+      "a required group with a free member starts on it, and another member swaps in at its price (LB-204)",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const speeder = vehicle(410);
+      expect(problems, "added", speeder.datafaxWeapons, [{ rowId: 33 }]);
+      expect(problems, "panel", faxPanel(speeder), [
+        [
+          MUST_TAKE_ONE_OF,
+          [
+            ["Heavy Plasma Gun", null, 1, false, false],
+            ["Lascannon", "5pts", 0, true, false],
+            ["Missile Launcher", "5pts", 0, true, false],
+          ],
+        ],
+      ]);
+      expect(problems, "price", faxPrice(speeder), "50pts");
+      const lascannon = faxStep(speeder, 34);
+      expect(problems, "swapped", lascannon.datafaxWeapons, [{ rowId: 34 }]);
+      expect(problems, "swapped price", faxPrice(lascannon), "55pts");
+      expect(
+        problems,
+        "free member not removable",
+        dropDatafax(datafaxCatalogues, speeder, 33),
+        speeder,
+      );
+      expect(
+        problems,
+        "dropped back to free",
+        dropDatafax(datafaxCatalogues, lascannon, 34).datafaxWeapons,
+        [{ rowId: 33 }],
+      );
+      expect(
+        problems,
+        "a list saved without the pick reads as on it",
+        faxPanel({ ...speeder, datafaxWeapons: [] }),
+        faxPanel(speeder),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-97",
+    label:
+      "a required group with every member priced starts with nothing; a single optional weapon is a row of its own",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const predator = vehicle(402);
+      expect(problems, "added", predator.datafaxWeapons, []);
+      expect(problems, "panel", faxPanel(predator), [
+        [
+          MUST_TAKE_ONE_OF,
+          [
+            ["2 × Heavy Bolter", "30pts", 0, true, false],
+            ["2 × Lascannon", "90pts", 0, true, false],
+          ],
+        ],
+        [null, [["Auto-Launcher", "5pts", 0, true, false]]],
+      ]);
+      const taken = faxStep(predator, 3);
+      expect(problems, "taken", taken.datafaxWeapons, [{ rowId: 3 }]);
+      expect(problems, "price", faxPrice(taken), "140pts");
+      expect(
+        problems,
+        "removed",
+        dropDatafax(datafaxCatalogues, taken, 3).datafaxWeapons,
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-98",
+    label:
+      "a weapon in a capped group may be taken up to the cap, counted in weapons (LB-205)",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = vehicle(405);
+      const two = faxStep(faxStep(dreadnought, 14), 14);
+      expect(problems, "two", two.datafaxWeapons, [
+        { rowId: 14 },
+        { rowId: 14 },
+      ]);
+      expect(problems, "price", faxPrice(two), "140pts");
+      expect(problems, "closed", faxStep(two, 15), two);
+      expect(problems, "panel", faxPanel(two), [
+        [
+          "Up to 2 of",
+          [
+            ["Power Fist", "15pts", 0, false, false],
+            ["Lascannon", "45pts", 2, false, true],
+            ["Assault Cannon", "45pts", 0, false, false],
+            ["2 × Lascannon", "55pts", 0, false, false],
+          ],
+        ],
+        [null, [["Auto-Launcher", "5pts", 0, true, false]]],
+      ]);
+      expect(problems, "one fewer", faxStep(two, 14, -1).datafaxWeapons, [
+        { rowId: 14 },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-99",
+    label: "a required capped group takes two weapons, the same one twice",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const walker = vehicle(418);
+      expect(problems, "added", walker.datafaxWeapons, []);
+      expect(
+        problems,
+        "head",
+        faxPanel(walker).map(([head]) => head),
+        ["Must take 2 of"],
+      );
+      const two = faxStep(faxStep(walker, 71), 71);
+      expect(problems, "two", two.datafaxWeapons, [
+        { rowId: 71 },
+        { rowId: 71 },
+      ]);
+      expect(problems, "price", faxPrice(two), "120pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-100",
+    label:
+      "a weapon with more than one load asks for one once taken, starting on the first (LB-207)",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const russ = vehicle(408);
+      expect(problems, "added", russ.datafaxWeapons, []);
+      const launcher = faxStep(russ, 30);
+      expect(problems, "taken", launcher.datafaxWeapons, [
+        { rowId: 30, ammunitionId: 19 },
+      ]);
+      expect(problems, "price", faxPrice(launcher), "55pts");
+      expect(problems, "panel", faxPanel(launcher), [
+        [
+          null,
+          [
+            [
+              "Auto-Launcher",
+              "5pts",
+              1,
+              false,
+              true,
+              [
+                ["Frag", null, true],
+                ["Blind", null, false],
+                ["Frag Defender", "+5pts", false],
+              ],
+            ],
+          ],
+        ],
+      ]);
+      const defender = loadDatafax(datafaxCatalogues, launcher, 30, 21);
+      expect(problems, "loaded", defender.datafaxWeapons, [
+        { rowId: 30, ammunitionId: 21 },
+      ]);
+      expect(problems, "loaded price", faxPrice(defender), "60pts");
+      expect(
+        problems,
+        "a load of another weapon",
+        loadDatafax(datafaxCatalogues, launcher, 30, 15),
+        launcher,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-101",
+    label:
+      "a weapon with one load holds it and offers no choice; the printed name stands",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const rhino = faxStep(vehicle(412), 60);
+      expect(problems, "taken", rhino.datafaxWeapons, [
+        { rowId: 60, ammunitionId: 15 },
+      ]);
+      expect(problems, "panel", faxPanel(rhino), [
+        [null, [["2 × Assault Launchers", "5pts", 1, false, true]]],
+      ]);
+      expect(problems, "price", faxPrice(rhino), "55pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-102",
+    label:
+      "a fixed weapon with more than one load starts on the first, held as a pick at no price",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const bjorn = vehicle(433);
+      expect(problems, "added", bjorn.datafaxWeapons, [
+        { rowId: 118, ammunitionId: 13 },
+      ]);
+      expect(problems, "panel", faxPanel(bjorn), [
+        [
+          null,
+          [
+            [
+              "Auto-Launcher",
+              null,
+              1,
+              false,
+              false,
+              [
+                ["Frag", null, true],
+                ["Blind", null, false],
+              ],
+            ],
+          ],
+        ],
+      ]);
+      expect(problems, "price", faxPrice(bjorn), "50pts");
+      expect(
+        problems,
+        "loaded",
+        loadDatafax(datafaxCatalogues, bjorn, 118, 14).datafaxWeapons,
+        [{ rowId: 118, ammunitionId: 14 }],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-103",
+    label:
+      "where two members are free the first is taken; an optional group with no cap stands under the vehicle's one of",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const eldar = vehicle(416);
+      expect(problems, "added", eldar.datafaxWeapons, [{ rowId: 70 }]);
+      expect(
+        problems,
+        "heads",
+        faxPanel(eldar).map(([head]) => head),
+        [MUST_TAKE_ONE_OF, "Dreadnought – one of"],
+      );
+      expect(problems, "swapped", faxStep(eldar, 66).datafaxWeapons, [
+        { rowId: 66 },
+      ]);
+      return problems;
+    },
+  },
+];
+
+const faxBlock = (unit: UnitTaken) => {
+  const lines = datafaxLines(
+    datafaxCatalogues,
+    unit,
+    priceList(datafaxCatalogues, [unit]).units[0],
+  );
+  return [
+    lines.fixed,
+    lines.taken.map((line) => [
+      line.label,
+      line.price,
+      line.stepped,
+      line.more,
+    ]),
+    toMakeLine(datafaxCatalogues, unit),
+  ];
+};
+
+const datafaxBlockCases: ListEditorCase[] = [
+  {
+    id: "LE-104",
+    label:
+      "the block names the vehicle's weapons in the datafax's order, a priced pick as a taken line",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const speeder = vehicle(410);
+      expect(problems, "free member", faxBlock(speeder), [
+        "Multilaser, Heavy Plasma Gun",
+        [],
+        null,
+      ]);
+      expect(problems, "swapped", faxBlock(faxStep(speeder, 34)), [
+        "Multilaser",
+        [["Lascannon", "5pts", false, false]],
+        null,
+      ]);
+      const predator = vehicle(402);
+      expect(problems, "still to make", faxBlock(predator), [
+        "Autocannon",
+        [],
+        "1 weapon not yet chosen.",
+      ]);
+      expect(problems, "made", faxBlock(faxStep(predator, 3)), [
+        "Autocannon",
+        [["Lascannon ×2", "90pts", false, false]],
+        null,
+      ]);
+      expect(problems, "built in, fixed", faxBlock(vehicle(433)), [
+        "Lightning Claw, Heavy Flamer, Assault Cannon, Auto-Launcher (Frag)",
+        [],
+        null,
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-105",
+    label:
+      "a capped group's line steps; a built-in weapon follows its parent; a required capped group counts what is still to make",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = vehicle(405);
+      const two = faxStep(faxStep(dreadnought, 14), 14);
+      expect(problems, "two", faxBlock(two), [
+        null,
+        [["Lascannon ×2", "90pts", true, false]],
+        null,
+      ]);
+      expect(problems, "fist", faxBlock(faxStep(dreadnought, 13)), [
+        null,
+        [["Power Fist, Storm Bolter", "15pts", true, true]],
+        null,
+      ]);
+      const walker = vehicle(418);
+      expect(
+        problems,
+        "none",
+        toMakeLine(datafaxCatalogues, walker),
+        "2 weapons not yet chosen.",
+      );
+      const one = faxStep(walker, 71);
+      expect(problems, "one", faxBlock(one), [
+        null,
+        [["Scatter Laser", "35pts", true, true]],
+        "1 weapon not yet chosen.",
+      ]);
+      expect(problems, "one, priced", faxPrice(one), "85pts");
+      expect(problems, "two", faxBlock(faxStep(one, 71)), [
+        null,
+        [["Scatter Laser ×2", "70pts", true, false]],
+        null,
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-106",
+    label:
+      "the Eldar Dreadnought's arm weapon stands in place of a Power Fist, or on the shoulder mount at +15 (LB-206)",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lascannon = faxStep(vehicle(416), 63);
+      expect(problems, "in place", lascannon.datafaxWeapons, [
+        { rowId: 70 },
+        { rowId: 63, fitted: "in_place" },
+      ]);
+      expect(problems, "in place, block", faxBlock(lascannon), [
+        "Power Fist, 2 × Shuriken Catapult",
+        [["Lascannon, in place of Power Fist", "30pts", false, false]],
+        null,
+      ]);
+      expect(
+        problems,
+        "row beneath",
+        optionPanel(datafaxCatalogues, lascannon)?.datafax[1]?.rows.find(
+          (row) => row.rowId === 63,
+        )?.addition,
+        {
+          label: "Carried as well as the Power Fists",
+          words: "carried as well as the Power Fists",
+          price: "+15pts",
+          taken: false,
+        },
+      );
+      const shoulder = fitDatafax(
+        datafaxCatalogues,
+        lascannon,
+        63,
+        "in_addition",
+      );
+      expect(problems, "in addition", shoulder.datafaxWeapons, [
+        { rowId: 70 },
+        { rowId: 63, fitted: "in_addition" },
+      ]);
+      expect(problems, "in addition, block", faxBlock(shoulder), [
+        "2 × Power Fist, 2 × Shuriken Catapult",
+        [
+          [
+            "Lascannon, carried as well as the Power Fists",
+            "45pts",
+            false,
+            false,
+          ],
+        ],
+        null,
+      ]);
+      expect(
+        problems,
+        "put back",
+        fitDatafax(datafaxCatalogues, shoulder, 63, "in_place"),
+        lascannon,
+      );
+      expect(
+        problems,
+        "not on a row that replaces nothing",
+        fitDatafax(datafaxCatalogues, lascannon, 70, "in_addition"),
+        lascannon,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-107",
+    label: "the block names a load, and a printed name with its count",
+    source: DATAFAX_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const russ = faxStep(vehicle(408), 30);
+      expect(problems, "frag", faxBlock(russ), [
+        "2 × Heavy Bolter, Lascannon, Battlecannon",
+        [["Auto-Launcher (Frag)", "5pts", false, false]],
+        null,
+      ]);
+      expect(
+        problems,
+        "frag defender",
+        faxBlock(loadDatafax(datafaxCatalogues, russ, 30, 21))[1],
+        [["Auto-Launcher (Frag Defender)", "10pts", false, false]],
+      );
+      expect(problems, "rhino", faxBlock(faxStep(vehicle(412), 60)), [
+        "2 × Boltgun",
+        [["Assault Launchers (Frag) ×2", "5pts", false, false]],
+        null,
+      ]);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -5324,4 +6017,6 @@ export const listEditorCases: ListEditorCase[] = [
   ...setCases,
   ...putDownCases,
   ...upgradeCases,
+  ...datafaxCases,
+  ...datafaxBlockCases,
 ];

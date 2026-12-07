@@ -233,6 +233,7 @@ const listDraftCases: ListDraftCase[] = [
             }),
           ],
         ],
+        ["datafax row", [unit({ datafaxWeapons: [{ rowId: 499 }] })]],
         [
           "ammunition",
           [unit({ datafaxWeapons: [{ rowId: 400, ammunitionId: 402 }] })],

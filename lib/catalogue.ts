@@ -168,7 +168,7 @@ const loadDatafaxWeapons = (client: Client, unitIds: number[]) =>
   client
     .from("datafax_weapons")
     .select(
-      "id, datafax_id, weapon_id, position, quantity, optional, alternative, alternative_max, points, add_points, grant_mode, replaces_datafax_weapon_id, targeter, per_models, built_in_of, linked_group, datafax_weapon_ammunition(id, weapon_profile_id, points, position), datafaxes!inner()",
+      "id, datafax_id, weapon_id, name_as_printed, position, quantity, optional, alternative, alternative_max, points, add_points, grant_mode, replaces_datafax_weapon_id, targeter, per_models, built_in_of, linked_group, datafax_weapon_ammunition(id, weapon_profile_id, points, position, weapon_profiles(name)), datafaxes!inner()",
     )
     .in("datafaxes.unit_id", unitIds)
     .order("position")
@@ -305,6 +305,7 @@ export async function loadCatalogue(client: Client, listId: number) {
         profile.unit_profile_weapons.map((row) => row.weapon_id),
       ),
     ),
+    ...(datafaxWeapons.data ?? []).map((row) => row.weapon_id),
     ...(items.data ?? []).map((item) => item.weapon_id),
     ...(itemComponents.data ?? []).map((component) => component.weapon_id),
   ]);

@@ -27,6 +27,7 @@ import {
   type CountLine,
   type GoneChoice,
   MUST_TAKE_ONE_OF,
+  type OfferedDatafaxRow,
   type OfferedItem,
   type OfferedLine,
   type OfferedSection,
@@ -34,11 +35,15 @@ import {
   bandGroups,
   choiceName,
   countLines,
+  datafaxLines,
+  dropDatafax,
   dropOption,
+  fitDatafax,
   inPanelOrder,
   isGoneChoice,
   itemLines,
   listChoicesToMake,
+  loadDatafax,
   modelsLine,
   optionPanel,
   removeSet,
@@ -50,6 +55,7 @@ import {
   stepSet,
   stepStarting,
   stepCount,
+  stepDatafax,
   stepItem,
   stepOption,
   summaryLine,
@@ -260,6 +266,116 @@ const UnitBlock: React.FC<{
   const models = modelsLine(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
+  const datafax = datafaxLines(catalogues, unit, price);
+
+  const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
+    <li key={`datafax-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
+      <div className="min-w-0">{row.name}</div>
+      {row.price === null ? (
+        <span className="grow" />
+      ) : (
+        <>
+          <span className={LEADER_CLASS} aria-hidden="true" />
+          <span className={FIGURE_CLASS}>{row.price}</span>
+        </>
+      )}
+      {row.fixed ? null : row.stepped ? (
+        <span className="flex shrink-0 items-baseline gap-x-6">
+          <ChipButton
+            glyph={MINUS}
+            label={`One fewer ${row.name}`}
+            disabled={!row.removable}
+            onClick={() =>
+              onChange(unit.key, (held) =>
+                stepDatafax(catalogues, held, row.rowId, -1),
+              )
+            }
+          />
+          <ChipButton
+            glyph="+"
+            label={`One more ${row.name}`}
+            disabled={!row.open}
+            onClick={() =>
+              onChange(unit.key, (held) =>
+                stepDatafax(catalogues, held, row.rowId, 1),
+              )
+            }
+          />
+        </span>
+      ) : (
+        <ChipButton
+          glyph={row.count > 0 ? TIMES : "+"}
+          label={`${row.count > 0 ? "Remove" : "Add"} ${row.name}`}
+          disabled={row.count > 0 ? !row.removable : !row.open}
+          onClick={() =>
+            onChange(unit.key, (held) =>
+              row.count > 0
+                ? dropDatafax(catalogues, held, row.rowId)
+                : stepDatafax(catalogues, held, row.rowId, 1),
+            )
+          }
+        />
+      )}
+    </li>,
+    ...(row.addition
+      ? [
+          <li
+            key={`datafax-${row.rowId}-addition`}
+            className={clsx(LINE_CLASS, INDENTS[at + 1])}
+          >
+            <div className="min-w-0">{row.addition.label}</div>
+            {row.addition.price === null ? (
+              <span className="grow" />
+            ) : (
+              <>
+                <span className={LEADER_CLASS} aria-hidden="true" />
+                <span className={FIGURE_CLASS}>{row.addition.price}</span>
+              </>
+            )}
+            <ChipButton
+              glyph={row.addition.taken ? TIMES : "+"}
+              label={`${row.addition.taken ? "Remove" : "Add"} ${row.name}, ${row.addition.words}`}
+              onClick={() =>
+                onChange(unit.key, (held) =>
+                  fitDatafax(
+                    catalogues,
+                    held,
+                    row.rowId,
+                    row.addition?.taken ? "in_place" : "in_addition",
+                  ),
+                )
+              }
+            />
+          </li>,
+        ]
+      : []),
+    ...row.loads.map((load) => (
+      <li
+        key={`datafax-${row.rowId}-load-${load.id}`}
+        className={clsx(LINE_CLASS, INDENTS[at + 1])}
+      >
+        <div className="min-w-0">{load.name}</div>
+        {load.price === null ? (
+          <span className="grow" />
+        ) : (
+          <>
+            <span className={LEADER_CLASS} aria-hidden="true" />
+            <span className={FIGURE_CLASS}>{load.price}</span>
+          </>
+        )}
+        <ChipButton
+          glyph={load.taken ? TIMES : "+"}
+          label={`${load.taken ? "Remove" : "Add"} ${row.name} (${load.name})`}
+          disabled={load.taken}
+          onClick={() =>
+            onChange(unit.key, (held) =>
+              loadDatafax(catalogues, held, row.rowId, load.id),
+            )
+          }
+        />
+      </li>
+    )),
+  ];
 
   const countLine = (line: CountLine) => (
     <div key={line.key} className={LINE_CLASS}>
@@ -402,6 +518,7 @@ const UnitBlock: React.FC<{
           </div>
         );
       })}
+      {datafax.fixed && <p className={PLAIN_CLASS}>{datafax.fixed}</p>}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
@@ -417,6 +534,22 @@ const UnitBlock: React.FC<{
           onRemove={() =>
             onChange(unit.key, (held) =>
               dropOption(catalogues, held, line.optionId),
+            )
+          }
+        />
+      ))}
+      {datafax.taken.map((line) => (
+        <TakenRow
+          key={`datafax-${line.rowId}`}
+          line={line}
+          onStep={(by) =>
+            onChange(unit.key, (held) =>
+              stepDatafax(catalogues, held, line.rowId, by),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              dropDatafax(catalogues, held, line.rowId),
             )
           }
         />
@@ -521,6 +654,22 @@ const UnitBlock: React.FC<{
                           </li>
                         );
                       }),
+                    ])}
+                  {group.key === "wargear" &&
+                    panel.datafax.flatMap((part) => [
+                      ...(part.head === null
+                        ? []
+                        : [
+                            <li
+                              key={`${part.key}-head`}
+                              className={PLAIN_CLASS}
+                            >
+                              {part.head}
+                            </li>,
+                          ]),
+                      ...part.rows.flatMap((row) =>
+                        datafaxRow(row, part.head === null ? 0 : 1),
+                      ),
                     ])}
                   {group.options.flatMap((offered) => {
                     const sentence = {

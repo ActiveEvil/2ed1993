@@ -1051,4 +1051,29 @@ export const savedListCases: SavedListCase[] = [
       ];
     },
   },
+  {
+    id: "sl-23",
+    label:
+      "datafax picks taken twice, fitted in addition and holding a load read back as saved",
+    source: "code brief part 4c-i, case 8; LB-205, LB-206, LB-207",
+    run: () =>
+      roundTrip(
+        "picks",
+        [
+          unit("dreadnought", 5, 230, {
+            datafaxWeapons: [{ rowId: 14 }, { rowId: 14 }],
+          }),
+          unit("eldar", 5, 300, {
+            datafaxWeapons: [
+              { rowId: 70 },
+              { rowId: 63, fitted: "in_addition" },
+            ],
+          }),
+          unit("russ", 5, 203, {
+            datafaxWeapons: [{ rowId: 30, ammunitionId: 19 }],
+          }),
+        ],
+        listOf(5),
+      ),
+  },
 ];
