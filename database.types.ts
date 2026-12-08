@@ -3175,6 +3175,7 @@ export type Database = {
           faction_id: number | null
           id: number
           name: string
+          named_character: boolean
           points: number | null
           profile_description: string | null
           source: string | null
@@ -3188,6 +3189,7 @@ export type Database = {
           faction_id?: number | null
           id?: number
           name: string
+          named_character?: boolean
           points?: number | null
           profile_description?: string | null
           source?: string | null
@@ -3200,6 +3202,7 @@ export type Database = {
           faction_id?: number | null
           id?: number
           name?: string
+          named_character?: boolean
           points?: number | null
           profile_description?: string | null
           source?: string | null
@@ -3443,6 +3446,8 @@ export type Database = {
           discard_after_use: boolean
           id: number
           name: string
+          needs_mastery: boolean
+          needs_terminator_armour: boolean
           origin: string
           points: string | null
           rarity: Database["public"]["Enums"]["wargear_rarities"]
@@ -3456,6 +3461,8 @@ export type Database = {
           discard_after_use?: boolean
           id?: number
           name: string
+          needs_mastery?: boolean
+          needs_terminator_armour?: boolean
           origin: string
           points?: string | null
           rarity: Database["public"]["Enums"]["wargear_rarities"]
@@ -3468,6 +3475,8 @@ export type Database = {
           discard_after_use?: boolean
           id?: number
           name?: string
+          needs_mastery?: boolean
+          needs_terminator_armour?: boolean
           origin?: string
           points?: string | null
           rarity?: Database["public"]["Enums"]["wargear_rarities"]
