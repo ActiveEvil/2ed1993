@@ -27,12 +27,15 @@ import {
   type CountLine,
   type GoneChoice,
   MUST_TAKE_ONE_OF,
+  type OfferedCard,
+  type OfferedCardGroup,
   type OfferedDatafaxRow,
   type OfferedItem,
   type OfferedLine,
-  type OfferedSection,
   type StartingWeapon,
   bandGroups,
+  cardLines,
+  cardOffer,
   choiceName,
   countLines,
   datafaxLines,
@@ -50,8 +53,11 @@ import {
   orderForSaving,
   priceLabel,
   putDownWeapon,
+  reconcileCards,
+  removeCard,
   removeItem,
   startingLines,
+  stepCard,
   stepSet,
   stepStarting,
   stepCount,
@@ -95,6 +101,9 @@ const KEPT = "carried as well as the";
 
 const whyOff = (line: OfferedLine) =>
   line.disabled && `${line.disabled.option} is off.`;
+
+const allowance = (limit: number) =>
+  `up to ${limit} wargear card${limit === 1 ? "" : "s"}`;
 
 const PickerLine: React.FC<{
   name: string;
@@ -200,11 +209,17 @@ const TakenRow: React.FC<{
   </div>
 );
 
-const SectionRows: React.FC<{
-  section: OfferedSection;
+function SectionRows<T>({
+  name,
+  items,
+  level,
+  row,
+}: {
+  name: string;
+  items: T[];
   level: number;
-  row: (item: OfferedItem, level: number) => React.JSX.Element;
-}> = ({ section, level, row }): React.JSX.Element => {
+  row: (item: T, level: number) => React.JSX.Element;
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
 
   return (
@@ -216,16 +231,17 @@ const SectionRows: React.FC<{
           onClick={() => setOpen(!open)}
           className={clsx(TEXT_BUTTON_CLASS, "text-lg text-left")}
         >
-          {section.name}
+          {name}
         </button>
       </li>
-      {open && section.items.map((item) => row(item, level + 1))}
+      {open && items.map((item) => row(item, level + 1))}
     </>
   );
-};
+}
 
 const UnitBlock: React.FC<{
   unit: UnitTaken;
+  list: SavedList;
   catalogues: ReadonlyMap<number, Catalogue>;
   price: UnitPrice | undefined;
   saved: number | undefined;
@@ -236,6 +252,7 @@ const UnitBlock: React.FC<{
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
   unit,
+  list,
   catalogues,
   price,
   saved,
@@ -266,7 +283,55 @@ const UnitBlock: React.FC<{
   const models = modelsLine(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
+  const offer = cardOffer(catalogues, list, unit);
   const datafax = datafaxLines(catalogues, unit, price);
+
+  const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
+    const off = !card.taken && !card.open;
+    return (
+      <li
+        key={`card-${group.profileId}-${card.cardId}`}
+        className={clsx("flex flex-col gap-1", INDENTS[at])}
+      >
+        <div className={LINE_CLASS}>
+          <div className={clsx("min-w-0", off && "opacity-60")}>
+            {card.name}
+            <MagazineMark source={card.source} />
+          </div>
+          {card.price === null ? (
+            <span className="grow" />
+          ) : (
+            <>
+              <span className={LEADER_CLASS} aria-hidden="true" />
+              <span className={clsx(FIGURE_CLASS, off && "opacity-60")}>
+                {card.price}
+              </span>
+            </>
+          )}
+          <ChipButton
+            glyph={card.taken ? TIMES : "+"}
+            label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
+            disabled={off}
+            onClick={() =>
+              onChange(unit.key, (held) =>
+                card.taken
+                  ? removeCard(held, group.profileId, card.cardId)
+                  : stepCard(
+                      catalogues,
+                      list,
+                      held,
+                      group.profileId,
+                      card.cardId,
+                      1,
+                    ),
+              )
+            }
+          />
+        </div>
+        {card.why && <p className={PLAIN_CLASS}>{card.why}</p>}
+      </li>
+    );
+  };
 
   const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
     <li key={`datafax-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
@@ -570,6 +635,30 @@ const UnitBlock: React.FC<{
           }
         />
       ))}
+      {cardLines(catalogues, unit, price).map((line) => (
+        <TakenRow
+          key={line.key}
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepCard(
+                catalogues,
+                list,
+                held,
+                line.profileId,
+                line.cardId,
+                by,
+                holding,
+              ),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              removeCard(held, line.profileId, line.cardId),
+            )
+          }
+        />
+      ))}
       {toMake && <p className={PLAIN_CLASS}>{toMake}</p>}
       {goneChoices.map((row) => (
         <div key={row.choiceId} className="flex flex-col gap-1">
@@ -588,7 +677,7 @@ const UnitBlock: React.FC<{
           <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
         </div>
       ))}
-      {panel &&
+      {(panel || offer.length > 0) &&
         (open ? (
           <div className="flex flex-col gap-2 mt-2">
             <div className="flex justify-between items-center gap-4">
@@ -607,7 +696,7 @@ const UnitBlock: React.FC<{
                 Close
               </button>
             </div>
-            {panel.groups.map((group) => (
+            {panel?.groups.map((group) => (
               <div key={group.key} className="flex flex-col gap-1">
                 <p className={FIELD_LABEL_CLASS}>{group.label}</p>
                 <ul className="flex flex-col gap-1">
@@ -844,7 +933,8 @@ const UnitBlock: React.FC<{
                           : offered.sections.map((section) => (
                               <SectionRows
                                 key={`${offered.key}-section-${section.id}`}
-                                section={section}
+                                name={section.name}
+                                items={section.items}
                                 level={level + 1}
                                 row={itemRow}
                               />
@@ -903,6 +993,28 @@ const UnitBlock: React.FC<{
                 </ul>
               </div>
             ))}
+            {offer.map((group) => (
+              <div
+                key={`cards-${group.profileId}`}
+                className="flex flex-col gap-1"
+              >
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <p className={FIELD_LABEL_CLASS}>{group.label}</p>
+                  <span className="text-lg">{allowance(group.limit)}</span>
+                </div>
+                <ul className="flex flex-col gap-1">
+                  {group.decks.map((deck) => (
+                    <SectionRows
+                      key={`cards-${group.profileId}-deck-${deck.id}`}
+                      name={deck.name}
+                      items={deck.cards}
+                      level={0}
+                      row={(card, at) => cardRow(group, card, at)}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         ) : (
           <button
@@ -921,6 +1033,7 @@ const UnitBlock: React.FC<{
 
 const Band: React.FC<{
   group: BandGroup;
+  list: SavedList;
   catalogues: ReadonlyMap<number, Catalogue>;
   prices: ReadonlyMap<string, UnitPrice>;
   was: ReadonlyMap<string, number>;
@@ -932,6 +1045,7 @@ const Band: React.FC<{
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
   group,
+  list,
   catalogues,
   prices,
   was,
@@ -963,6 +1077,7 @@ const Band: React.FC<{
       <UnitBlock
         key={unit.key}
         unit={unit}
+        list={list}
         catalogues={catalogues}
         price={prices.get(unit.key)}
         saved={was.get(unit.key)}
@@ -1200,7 +1315,9 @@ export const ListEditor: React.FC<{
 
   const change: Change = (key, next) => {
     setUnits((held) =>
-      held.map((unit) => (unit.key === key ? next(unit) : unit)),
+      held.map((unit) =>
+        unit.key === key ? reconcileCards(catalogues, list, next(unit)) : unit,
+      ),
     );
     changed();
   };
@@ -1324,6 +1441,7 @@ export const ListEditor: React.FC<{
         <Band
           key={group.key}
           group={group}
+          list={list}
           catalogues={catalogues}
           prices={priceOf}
           was={was}

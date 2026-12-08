@@ -2,11 +2,14 @@ import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
+import { type DraftStorage, readDraft, writeDraft } from "@/lib/list-draft";
 import {
   type BandGroup,
   type ItemSlot,
   MUST_TAKE_ONE_OF,
   bandGroups,
+  cardLines,
+  cardOffer,
   choiceName,
   choicesToMake,
   countFields,
@@ -28,9 +31,12 @@ import {
   orderForSaving,
   priceLabel,
   putDownWeapon,
+  reconcileCards,
   reconcileOptions,
+  removeCard,
   removeItem,
   startingLines,
+  stepCard,
   stepCount,
   stepDatafax,
   stepSet,
@@ -49,7 +55,12 @@ import {
 import { equipmentOption, optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
 import { type UnitTaken, priceList } from "@/lib/pricing";
-import { type GoneRow, type SavedList, toSaveDocument } from "@/lib/saved-list";
+import {
+  type GoneRow,
+  type SavedList,
+  fromSavedRows,
+  toSaveDocument,
+} from "@/lib/saved-list";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -5622,6 +5633,1044 @@ const datafaxBlockCases: ListEditorCase[] = [
   },
 ];
 
+const CARDS_SOURCE =
+  "code brief part 4c-ii-a v3, rows read 8 December 2026; columns the brief does not give are filled by hand and marked made up";
+
+const ANY_ARMY = 1;
+const IMPERIUM = 2;
+const ORKS = 4;
+
+type CardProfileRow = [
+  id: number,
+  name: string,
+  min: number | null,
+  max: number | null,
+  limit: number | null,
+  gear?: { mastery?: number; armour?: number[]; cards?: [number, boolean][] },
+];
+
+const cardProfiles = (rows: CardProfileRow[]) =>
+  profiles(rows.map(([id, name, min, max]) => [id, name, min, max])).map(
+    (profile, index) => {
+      const [, , , , limit, gear = {}] = rows[index];
+      return {
+        ...profile,
+        wargear_cards_max: limit,
+        mastery_level: gear.mastery ?? null,
+        unit_profile_armour: (gear.armour ?? []).map((armour_id, position) => ({
+          armour_id,
+          alternative: 0,
+          position,
+          save_override: null,
+        })),
+        unit_profile_wargear_cards: (gear.cards ?? []).map(
+          ([wargear_card_id, counts_towards_limit], position) => ({
+            wargear_card_id,
+            position,
+            counts_towards_limit,
+          }),
+        ),
+      };
+    },
+  );
+
+const wargearCard = (
+  id: number,
+  name: string,
+  points: number,
+  deck: number,
+  rest: object = {},
+) => ({
+  id,
+  name,
+  points: String(points),
+  rarity: "Uncommon",
+  origin: "Dark Millennium",
+  restriction: null,
+  needs_mastery: false,
+  needs_terminator_armour: false,
+  wargear_cards_availabilities: [{ availability_id: deck }],
+  ...rest,
+});
+
+const unique = { rarity: "Unique" };
+const psykers = { restriction: "Psykers only", needs_mastery: true };
+
+const CARDS = [
+  wargearCard(10, "Combat Drugs", 25, ANY_ARMY),
+  wargearCard(14, "Psychic Hood", 25, ANY_ARMY, psykers),
+  wargearCard(21, "Force Sword", 10, ANY_ARMY, psykers),
+  wargearCard(22, "Master-crafted Bolt Pistol", 10, ANY_ARMY),
+  wargearCard(25, "Ammo Feed", 5, IMPERIUM, { origin: "Citadel Journal 2" }),
+  wargearCard(27, "Plasma Blaster", 16, IMPERIUM, {
+    restriction: "Space Marine Terminators only",
+    needs_terminator_armour: true,
+  }),
+  wargearCard(30, "Storm Shield", 10, IMPERIUM),
+  wargearCard(34, "Axe Morkai", 15, IMPERIUM, {
+    restriction: "Space Wolf Commander only",
+    ...unique,
+  }),
+  wargearCard(35, "Frostfang", 10, IMPERIUM, {
+    restriction: "Space Wolves only",
+    ...unique,
+  }),
+  wargearCard(36, "Pelt of Wulfen", 15, IMPERIUM, {
+    restriction: "Space Wolf Commander only",
+    ...unique,
+  }),
+  wargearCard(38, "Night Wing the Psyber Raven", 10, IMPERIUM, {
+    restriction: "Space Wolf Rune Priest only",
+    ...unique,
+  }),
+  wargearCard(39, "Rune Staff Stormcaller", 35, IMPERIUM, {
+    restriction: "Njal Stormcaller only",
+    ...unique,
+  }),
+  wargearCard(42, "Wulfen Stone", 30, IMPERIUM, {
+    restriction: "Space Wolves only",
+    ...unique,
+  }),
+  wargearCard(56, "Nemesis Force Weapon", 20, IMPERIUM, {
+    restriction: "Inquisitors & Grey Knights only",
+    needs_mastery: true,
+  }),
+  wargearCard(93, "Kustom Shoota", 20, ORKS),
+  wargearCard(137, "Bale Eye", 5, IMPERIUM, { restriction: "Yarrick only" }),
+  wargearCard(143, "Animus Malorum", 35, IMPERIUM, {
+    restriction: "Centurius only",
+    origin: "White Dwarf 195",
+    ...unique,
+  }),
+  wargearCard(144, "Purity Seal", 8, IMPERIUM, {
+    restriction: "Imperium only",
+  }),
+];
+
+const admits = (wargear_card_id: number, units: number[]) =>
+  units.map((unit_id) => ({
+    wargear_card_id,
+    unit_id,
+    unit_type_id: null,
+    excluded: false,
+    position: 1,
+  }));
+
+const CARD_ELIGIBILITY = [
+  ...admits(14, [203, 2, 44]),
+  ...admits(21, [203, 2, 44]),
+  ...admits(27, [8, 12, 201, 203, 217, 219]),
+  ...admits(34, [201, 215]),
+  ...admits(35, [201, 203, 217, 219]),
+  ...admits(36, [201, 215]),
+  ...admits(38, [203]),
+  ...admits(42, [201, 203, 215, 217, 219]),
+  ...admits(56, [2]),
+  {
+    wargear_card_id: 144,
+    unit_id: null,
+    unit_type_id: 1,
+    excluded: false,
+    position: 1,
+  },
+];
+
+const AVAILABILITIES = [
+  { id: ANY_ARMY, name: "Any Army", position: 1 },
+  { id: IMPERIUM, name: "Imperium", position: 2 },
+  { id: 3, name: "Eldar", position: 3 },
+  { id: ORKS, name: "Orks", position: 4 },
+  { id: 5, name: "Chaos", position: 5 },
+];
+
+const cardGrant = (id: number, unitId: number, wargear_card_id: number) =>
+  offeredOption(id, unitId, { wargear_card_id, optional: false });
+
+const cardCatalogue = (listId: number, deck: number, rest: object) =>
+  sectionCatalogue(listId, listId * 10, {
+    wargearCards: CARDS,
+    cardEligibility: CARD_ELIGIBILITY,
+    availabilities: AVAILABILITIES,
+    listDecks: [deck],
+    armour: [
+      { id: 8, name: "Power Armour", bars_bike: false, bars_jump_pack: false },
+      {
+        id: 10,
+        name: "Terminator Armour",
+        bars_bike: false,
+        bars_jump_pack: false,
+      },
+    ],
+    ...rest,
+  });
+
+// Option 9901, section 9902 and item 9903 are made up (LE-116); so are the
+// points of entries 241, 242 and 244 (null), the grades' prices (none), the
+// Legionnaire's and Pirate Boyz's model counts, and every origin and rarity
+// the brief does not give.
+const cardCatalogues = new Map([
+  [
+    12,
+    cardCatalogue(12, IMPERIUM, {
+      entries: [
+        entry(219, 120, 1, PER_ENTRY, 90, { unit_id: 201 }),
+        entry(240, 120, 2, PER_ENTRY, 141, { unit_id: 215 }),
+        entry(241, 120, 3, PER_ENTRY, null, { unit_id: 216 }),
+        entry(242, 120, 4, PER_ENTRY, null, { unit_id: 217 }),
+        entry(221, 120, 5, null, null, { unit_id: 203 }),
+        entry(244, 120, 6, PER_ENTRY, null, { unit_id: 219 }),
+      ],
+      units: [
+        unitRow(
+          201,
+          "Wolf Lord",
+          cardProfiles([[227, "Wolf Lord", 1, 1, 3, { armour: [8] }]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          215,
+          "Ragnar Blackmane",
+          cardProfiles([[248, "Ragnar Blackmane", 1, 1, 3]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          216,
+          "Njal Stormcaller",
+          cardProfiles([[249, "Njal Stormcaller", 1, 1, 3, { mastery: 4 }]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          217,
+          "Logan Grimnar",
+          cardProfiles([[250, "Logan Grimnar", 1, 1, 3]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          203,
+          "Rune Priest",
+          cardProfiles([
+            [229, "Rune Skald", 1, 1, 1, { mastery: 1 }],
+            [230, "Rune Priest", 1, 1, 2, { mastery: 2 }],
+            [231, "Rune Master", 1, 1, 3, { mastery: 3 }],
+            [232, "Rune Lord", 1, 1, 4, { mastery: 4 }],
+          ]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          219,
+          "Wolf Guard Ranulf",
+          cardProfiles([[252, "Wolf Guard Ranulf", 1, 1, 1, { armour: [10] }]]),
+          { unit_type_id: 1 },
+        ),
+      ],
+      unitOptions: [
+        cardGrant(317, 215, 22),
+        cardGrant(318, 215, 35),
+        cardGrant(319, 216, 14),
+        cardGrant(320, 216, 39),
+        cardGrant(321, 216, 38),
+        cardGrant(323, 217, 34),
+        cardGrant(324, 217, 36),
+        offeredOption(9901, 201, { ...opening(9902) }),
+      ],
+      sections: [sectionRow(9902, "Armour", "model", 1)],
+      items: [sectionItem(9903, 9902, null, { armour_id: 10 })],
+    }),
+  ],
+  [
+    3,
+    cardCatalogue(3, IMPERIUM, {
+      entries: [entry(64, 30, 1, null, null, { unit_id: 2 })],
+      units: [
+        unitRow(
+          2,
+          "Inquisitor",
+          cardProfiles([
+            [3, "Inquisitor", 1, 1, 3],
+            [5, "Master Inquisitor", 1, 1, 3],
+            [6, "Inquisitor Lord", 1, 1, 3],
+          ]),
+          { unit_type_id: 1 },
+        ),
+      ],
+      unitOptions: [
+        offeredOption(7, 2, { name: "Mastery Level", option_group: "special" }),
+      ],
+      entryOptions: [optionPrice(9907, 64, 7, 25, PER_MASTERY_LEVEL)],
+    }),
+  ],
+  [
+    5,
+    cardCatalogue(5, IMPERIUM, {
+      entries: [
+        entry(5, 50, 1, PER_ENTRY, null, { unit_id: 12 }),
+        entry(11, 50, 2, PER_ENTRY, 300, { unit_id: 6 }),
+        entry(9, 50, 3, PER_MODEL_UPGRADE, 10, { unit_id: 8 }),
+        entry(410, 50, 4, PER_ENTRY, 196, { unit_id: 306 }),
+      ],
+      units: [
+        unitRow(
+          12,
+          "Apothecary",
+          cardProfiles([[16, "Apothecary", 1, 1, 1, { cards: [[13, false]] }]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          6,
+          "Tactical Squad",
+          cardProfiles([
+            [9, "Sergeant", 1, 1, null],
+            [10, "Space Marine", 9, 9, null],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          8,
+          "Veteran Sergeant",
+          cardProfiles([[12, "Veteran Sergeant", 1, 1, 1]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          306,
+          "Veteran Sergeant Centurius",
+          cardProfiles([
+            [373, "Centurius", 1, 1, 1, { cards: [[143, true]] }],
+            [374, "Legionnaire", 4, 4, null],
+          ]),
+          { unit_type_id: 2 },
+        ),
+      ],
+      unitOptions: [
+        offeredOption(22, 6, { unit_profile_id: 9, to_unit_profile_id: 12 }),
+      ],
+    }),
+  ],
+  [
+    1,
+    cardCatalogue(1, IMPERIUM, {
+      entries: [entry(206, 10, 1, PER_ENTRY, null, { unit_id: 187 })],
+      units: [
+        unitRow(
+          187,
+          "Commissar Yarrick",
+          cardProfiles([[218, "Commissar Yarrick", 1, 1, null]]),
+          { unit_type_id: 1 },
+        ),
+      ],
+    }),
+  ],
+  [
+    14,
+    cardCatalogue(14, ORKS, {
+      entries: [entry(369, 140, 1, PER_MODEL, 12, { unit_id: 275 })],
+      entryOptions: [optionPrice(9953, 369, 453, 0, PER_ENTRY)],
+      unitOptions: [
+        offeredOption(453, 275, {
+          unit_profile_id: 323,
+          to_unit_profile_id: 324,
+          whole_unit: true,
+        }),
+      ],
+      units: [
+        unitRow(
+          275,
+          "Freebooter Pirates",
+          cardProfiles([
+            [323, "Pirate Boyz", 5, 20, null],
+            [324, "Flash Gitz", 0, 20, 1],
+          ]),
+          { unit_type_id: 2 },
+        ),
+      ],
+    }),
+  ],
+]);
+
+const cardList = (armyListId: number, rest: Partial<SavedList> = {}) =>
+  listOf({ armyListId, includeCitadelJournal: true, ...rest });
+
+function cardUnit(listId: number, entryId: number, grade?: number): UnitTaken {
+  const unit = unitToAdd(
+    cardCatalogues,
+    cardList(listId),
+    entryId,
+    grade,
+    `card-${entryId}`,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const offerOf = (unit: UnitTaken, list = cardList(unit.listId)) =>
+  cardOffer(cardCatalogues, list, unit);
+
+const decksOf = (unit: UnitTaken, list = cardList(unit.listId)) =>
+  offerOf(unit, list).map((group) => [
+    group.profileId,
+    group.limit,
+    group.decks.map((deck) => [deck.name, deck.cards.map((card) => card.name)]),
+  ]);
+
+const offeredCards = (unit: UnitTaken, list = cardList(unit.listId)) =>
+  offerOf(unit, list).flatMap((group) =>
+    group.decks.flatMap((deck) => deck.cards),
+  );
+
+const takingCards = (
+  unit: UnitTaken,
+  profileId: number,
+  ...cards: number[]
+): UnitTaken =>
+  cards.reduce(
+    (held, cardId) =>
+      stepCard(
+        cardCatalogues,
+        cardList(unit.listId),
+        held,
+        profileId,
+        cardId,
+        1,
+      ),
+    unit,
+  );
+
+const settled = (unit: UnitTaken) =>
+  reconcileCards(cardCatalogues, cardList(unit.listId), unit);
+
+const cardPrice = (unit: UnitTaken) =>
+  priceLabel(priceList(cardCatalogues, [unit]).units[0]);
+
+const cardBlock = (unit: UnitTaken) =>
+  cardLines(cardCatalogues, unit, priceList(cardCatalogues, [unit]).units[0]);
+
+const startCards = (unit: UnitTaken) =>
+  startingLines(cardCatalogues, unit).map((line) => line.label);
+
+const cardCases: ListEditorCase[] = [
+  {
+    id: "LE-108",
+    label:
+      "a Wolf Lord is offered his cards by deck in free mode (LB-208, LB-211, LB-214)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = cardUnit(12, 219);
+      expect(problems, "decks", decksOf(lord), [
+        [
+          227,
+          3,
+          [
+            ["Any Army", ["Combat Drugs", "Master-crafted Bolt Pistol"]],
+            [
+              "Imperium",
+              [
+                "Ammo Feed",
+                "Axe Morkai",
+                "Frostfang",
+                "Pelt of Wulfen",
+                "Purity Seal",
+                "Storm Shield",
+                "Wulfen Stone",
+              ],
+            ],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "label",
+        offerOf(lord).map((group) => group.label),
+        ["Wargear cards"],
+      );
+      expect(
+        problems,
+        "lines",
+        offeredCards(lord)
+          .filter((card) =>
+            [
+              "Combat Drugs",
+              "Master-crafted Bolt Pistol",
+              "Ammo Feed",
+            ].includes(card.name),
+          )
+          .map((card) => [card.name, card.price, card.source, card.open]),
+        [
+          ["Combat Drugs", "25pts", null, true],
+          ["Master-crafted Bolt Pistol", "10pts", null, true],
+          ["Ammo Feed", "5pts", "Citadel Journal 2", true],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-109",
+    label:
+      "in strict mode a Unique card a special character holds goes to that character alone (LB-224)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = cardUnit(12, 219);
+      expect(
+        problems,
+        "decks",
+        decksOf(lord, cardList(12, { mode: "strict" })),
+        [
+          [
+            227,
+            3,
+            [
+              ["Any Army", ["Combat Drugs", "Master-crafted Bolt Pistol"]],
+              [
+                "Imperium",
+                ["Ammo Feed", "Purity Seal", "Storm Shield", "Wulfen Stone"],
+              ],
+            ],
+          ],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-110",
+    label:
+      "at the limit every other card's + is off, and removing one turns them back on (LB-209)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = takingCards(cardUnit(12, 219), 227, 30, 42, 10);
+      expect(problems, "held", lord.wargearCards, [
+        { cardId: 30, profileId: 227 },
+        { cardId: 42, profileId: 227 },
+        { cardId: 10, profileId: 227 },
+      ]);
+      const cards = offeredCards(lord);
+      expect(
+        problems,
+        "taken",
+        cards.filter((card) => card.taken).map((card) => card.name),
+        ["Combat Drugs", "Storm Shield", "Wulfen Stone"],
+      );
+      expect(
+        problems,
+        "others off, no line",
+        cards
+          .filter((card) => !card.taken)
+          .filter((card) => card.open || card.why !== null)
+          .map((card) => card.name),
+        [],
+      );
+      expect(problems, "price", cardPrice(lord), "155pts");
+      expect(
+        problems,
+        "block",
+        cardBlock(lord).map((line) => [line.label, line.price, line.stepped]),
+        [
+          ["Storm Shield", "10pts", false],
+          ["Wulfen Stone", "30pts", false],
+          ["Combat Drugs", "25pts", false],
+        ],
+      );
+      expect(problems, "a fourth", takingCards(lord, 227, 25) === lord, true);
+      const two = removeCard(lord, 227, 42);
+      expect(
+        problems,
+        "after removing Wulfen Stone",
+        offeredCards(two)
+          .filter((card) => !card.taken && !card.open)
+          .map((card) => card.name),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-111",
+    label:
+      "Ragnar's compulsory cards count towards his limit and stand on his starting line (LB-210, LB-226)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const ragnar = cardUnit(12, 240);
+      expect(problems, "decks", decksOf(ragnar), [
+        [
+          248,
+          3,
+          [
+            ["Any Army", ["Combat Drugs"]],
+            [
+              "Imperium",
+              [
+                "Ammo Feed",
+                "Axe Morkai",
+                "Pelt of Wulfen",
+                "Purity Seal",
+                "Storm Shield",
+                "Wulfen Stone",
+              ],
+            ],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "all open",
+        offeredCards(ragnar).every((card) => card.open),
+        true,
+      );
+      expect(
+        problems,
+        "starting cards",
+        startCards(ragnar)
+          .at(-1)
+          ?.endsWith("Master-crafted Bolt Pistol, Frostfang"),
+        true,
+      );
+      expect(problems, "price before", cardPrice(ragnar), "161pts");
+      const shield = takingCards(ragnar, 248, 30);
+      expect(
+        problems,
+        "after Storm Shield",
+        offeredCards(shield)
+          .filter((card) => card.open)
+          .map((card) => card.name),
+        [],
+      );
+      expect(problems, "price after", cardPrice(shield), "171pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-112",
+    label:
+      "Njal's fixed cards fill his limit, so he is offered none (LB-219, LB-226)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const njal = cardUnit(12, 241);
+      expect(problems, "offer", offerOf(njal), []);
+      expect(
+        problems,
+        "starting cards",
+        startCards(njal).at(-1),
+        "Psychic Hood, Rune Staff Stormcaller, Night Wing the Psyber Raven",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-113",
+    label:
+      "an Inquisitor is offered the psyker cards once a level is bought (LB-218, LB-225)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const inquisitor = cardUnit(3, 64, 3);
+      expect(problems, "before", decksOf(inquisitor), [
+        [
+          3,
+          3,
+          [
+            ["Any Army", ["Combat Drugs", "Master-crafted Bolt Pistol"]],
+            ["Imperium", ["Ammo Feed", "Purity Seal", "Storm Shield"]],
+          ],
+        ],
+      ]);
+      const levelled = stepOption(cardCatalogues, inquisitor, 7, 1);
+      expect(problems, "level", levelled.options, [
+        { unitOptionId: 7, levels: 1 },
+      ]);
+      expect(problems, "after", decksOf(levelled), [
+        [
+          3,
+          3,
+          [
+            [
+              "Any Army",
+              [
+                "Combat Drugs",
+                "Force Sword",
+                "Master-crafted Bolt Pistol",
+                "Psychic Hood",
+              ],
+            ],
+            [
+              "Imperium",
+              [
+                "Ammo Feed",
+                "Nemesis Force Weapon",
+                "Purity Seal",
+                "Storm Shield",
+              ],
+            ],
+          ],
+        ],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-114",
+    label:
+      "a psyker card is dropped when the level that admitted it is stepped away (LB-218)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const levelled = stepOption(cardCatalogues, cardUnit(3, 64, 3), 7, 1);
+      const sword = takingCards(levelled, 3, 21);
+      expect(problems, "taken", sword.wargearCards, [
+        { cardId: 21, profileId: 3 },
+      ]);
+      const unlevelled = settled(stepOption(cardCatalogues, sword, 7, -1));
+      expect(problems, "level", unlevelled.options, []);
+      expect(problems, "cards", unlevelled.wargearCards ?? [], []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-115",
+    label:
+      "Wolf Guard Ranulf wears Terminator armour, so the Plasma Blaster is offered (LB-220, LB-225)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const ranulf = cardUnit(12, 244);
+      expect(
+        problems,
+        "Imperium",
+        offerOf(ranulf)
+          .flatMap((group) => group.decks)
+          .filter((deck) => deck.name === "Imperium")
+          .map((deck) => deck.cards.map((card) => [card.name, card.price])),
+        [
+          [
+            ["Ammo Feed", "5pts"],
+            ["Frostfang", "10pts"],
+            ["Plasma Blaster", "16pts"],
+            ["Purity Seal", "8pts"],
+            ["Storm Shield", "10pts"],
+            ["Wulfen Stone", "30pts"],
+          ],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-116",
+    label:
+      "made up: Terminator armour taken as an item admits the Plasma Blaster, and losing it drops the card (LB-225)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const blasters = (unit: UnitTaken) =>
+        offeredCards(unit)
+          .filter((card) => card.name === "Plasma Blaster")
+          .map((card) => card.taken);
+      const lord = cardUnit(12, 219);
+      const armour = slot(9903, 9901);
+      expect(problems, "before", blasters(lord), []);
+      const armoured = takeItem(cardCatalogues, lord, armour);
+      expect(problems, "item", armoured.items.length, 1);
+      expect(problems, "with the armour", blasters(armoured), [false]);
+      const taken = takingCards(armoured, 227, 27, 30);
+      expect(problems, "taken", blasters(taken), [true]);
+      const bare = settled(removeItem(cardCatalogues, taken, armour));
+      expect(problems, "armour removed", bare.wargearCards, [
+        { cardId: 30, profileId: 227 },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-117",
+    label:
+      "a Rune Skald is offered the psyker and Rune Priest cards, one at most (LB-218, LB-219)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const skald = cardUnit(12, 221, 229);
+      expect(
+        problems,
+        "label",
+        offerOf(skald).map((group) => group.label),
+        ["Wargear cards"],
+      );
+      expect(problems, "decks", decksOf(skald), [
+        [
+          229,
+          1,
+          [
+            [
+              "Any Army",
+              [
+                "Combat Drugs",
+                "Force Sword",
+                "Master-crafted Bolt Pistol",
+                "Psychic Hood",
+              ],
+            ],
+            [
+              "Imperium",
+              [
+                "Ammo Feed",
+                "Frostfang",
+                "Night Wing the Psyber Raven",
+                "Purity Seal",
+                "Storm Shield",
+                "Wulfen Stone",
+              ],
+            ],
+          ],
+        ],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-118",
+    label:
+      "a Citadel Journal card is off while its option is off, with the picker's line (LB-212)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const off = cardList(12, { includeCitadelJournal: false });
+      const lord = cardUnit(12, 219);
+      const cards = offeredCards(lord, off);
+      expect(
+        problems,
+        "Ammo Feed",
+        cards
+          .filter((card) => card.name === "Ammo Feed")
+          .map((card) => [card.open, card.why]),
+        [[false, "Include Citadel Journal material is off."]],
+      );
+      expect(
+        problems,
+        "the rest",
+        cards
+          .filter((card) => card.name !== "Ammo Feed")
+          .every((card) => card.open && card.why === null),
+        true,
+      );
+      expect(
+        problems,
+        "its +",
+        stepCard(cardCatalogues, off, lord, 227, 25, 1) === lord,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-119",
+    label: "Yarrick holds no card limit and is offered none (LB-208)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "offer", offerOf(cardUnit(1, 206)), []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-120",
+    label:
+      "Freebooter Pirates upgraded to Flash Gitz step a card by its holders, and fewer models take holders off (LB-213)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pirates = cardUnit(14, 369);
+      expect(problems, "Pirate Boyz", pirates.models[323], 5);
+      expect(problems, "without option 453", offerOf(pirates), []);
+      const gitz = settled(takeOption(cardCatalogues, pirates, 453));
+      expect(
+        problems,
+        "with option 453",
+        offerOf(gitz).map((group) => [
+          group.profileId,
+          group.limit,
+          group.decks
+            .filter((deck) => deck.name === "Orks")
+            .map((deck) => deck.cards.map((card) => [card.name, card.price])),
+        ]),
+        [[324, 1, [[["Kustom Shoota", "20pts"]]]]],
+      );
+      const shootas = takingCards(gitz, 324, 93, 93, 93, 93, 93);
+      expect(problems, "held", shootas.wargearCards, [
+        { cardId: 93, profileId: 324, holders: 5 },
+      ]);
+      expect(
+        problems,
+        "every + off",
+        offeredCards(shootas).some((card) => card.open),
+        false,
+      );
+      expect(
+        problems,
+        "a sixth",
+        takingCards(shootas, 324, 93) === shootas,
+        true,
+      );
+      expect(
+        problems,
+        "block",
+        cardBlock(shootas).map((line) => [
+          line.label,
+          line.price,
+          line.stepped,
+          line.more,
+        ]),
+        [["Kustom Shoota ×5", "100pts", true, false]],
+      );
+      const six = settled(stepCount(cardCatalogues, shootas, "323", 1));
+      expect(
+        problems,
+        "six models",
+        cardBlock(six).map((line) => [line.label, line.more]),
+        [["Kustom Shoota ×5", true]],
+      );
+      const sixth = takingCards(six, 324, 93);
+      expect(problems, "sixth held", sixth.wargearCards, [
+        { cardId: 93, profileId: 324, holders: 6 },
+      ]);
+      const five = settled(stepCount(cardCatalogues, sixth, "323", -1));
+      expect(problems, "lowered", five.wargearCards, [
+        { cardId: 93, profileId: 324, holders: 5 },
+      ]);
+      expect(
+        problems,
+        "lowered block",
+        cardBlock(five).map((line) => [line.label, line.price]),
+        [["Kustom Shoota ×5", "100pts"]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-121",
+    label:
+      "a counting starting card fills Centurius's limit; the Apothecary's Medi-Pack does not count (LB-210)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "Centurius", offerOf(cardUnit(5, 410)), []);
+      const apothecary = cardUnit(5, 5);
+      expect(
+        problems,
+        "Apothecary",
+        offerOf(apothecary).map((group) => [group.profileId, group.limit]),
+        [[16, 1]],
+      );
+      const cards = offeredCards(apothecary);
+      expect(
+        problems,
+        "nothing taken, all open",
+        cards.length > 0 && cards.every((card) => !card.taken && card.open),
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-122",
+    label:
+      "a Veteran Sergeant upgraded in a Tactical Squad is offered cards of his own (LB-208)",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = cardUnit(5, 11);
+      expect(problems, "without option 22", offerOf(squad), []);
+      const sergeant = takeOption(cardCatalogues, squad, 22);
+      const groups = offerOf(sergeant);
+      expect(
+        problems,
+        "group",
+        groups.map((group) => [group.profileId, group.label, group.limit]),
+        [[12, "Wargear cards", 1]],
+      );
+      const names = offeredCards(sergeant).map((card) => card.name);
+      expect(
+        problems,
+        "Storm Shield offered",
+        names.includes("Storm Shield"),
+        true,
+      );
+      expect(
+        problems,
+        "Plasma Blaster not offered",
+        names.includes("Plasma Blaster"),
+        false,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-123",
+    label: "a saved card is read back taken, and a draft keeps it",
+    source: CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const list = cardList(12);
+      const lord = takingCards(cardUnit(12, 219), 227, 30);
+      const document = toSaveDocument(
+        list,
+        [lord],
+        [],
+        priceList(cardCatalogues, [lord]),
+        cardCatalogues,
+        (ref) => choiceName(cardCatalogues, ref),
+      );
+      const read = fromSavedRows(
+        { list: document, units: document.units, choices: document.choices },
+        [],
+      );
+      const [unit] = read.units;
+      expect(problems, "read back", unit?.wargearCards, [
+        { cardId: 30, profileId: 227 },
+      ]);
+      expect(
+        problems,
+        "offered taken",
+        offeredCards(unit)
+          .filter((card) => card.taken)
+          .map((card) => card.name),
+        ["Storm Shield"],
+      );
+      const held = new Map<string, string>();
+      const storage: DraftStorage = {
+        get length() {
+          return held.size;
+        },
+        key: (index) => [...held.keys()][index] ?? null,
+        getItem: (key) => held.get(key) ?? null,
+        setItem: (key, value) => {
+          held.set(key, value);
+        },
+        removeItem: (key) => {
+          held.delete(key);
+        },
+      };
+      const savedAt = "2026-12-08T10:00:00+00:00";
+      writeDraft(storage, list.id, {
+        base: savedAt,
+        units: read.units,
+        gone: [],
+      });
+      const draft = readDraft(storage, list.id, savedAt, cardCatalogues, []);
+      expect(
+        problems,
+        "draft",
+        draft?.units.map((each) => each.wargearCards),
+        [[{ cardId: 30, profileId: 227 }]],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -6019,4 +7068,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...upgradeCases,
   ...datafaxCases,
   ...datafaxBlockCases,
+  ...cardCases,
 ];
