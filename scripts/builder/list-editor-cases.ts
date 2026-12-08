@@ -8,8 +8,10 @@ import {
   type ItemSlot,
   MUST_TAKE_ONE_OF,
   bandGroups,
+  cardAllowance,
   cardLines,
   cardOffer,
+  cardsHeld,
   choiceName,
   choicesToMake,
   countFields,
@@ -122,12 +124,22 @@ const entry = (
   ...rest,
 });
 
+const NAMED_CHARACTERS = new Set([187, 215, 216, 217, 219, 306]);
+
 const unitRow = (
   id: number,
   name: string,
   unit_profiles: ReturnType<typeof profiles>,
   rest: object = {},
-) => ({ id, name, source: null, datafaxes: null, unit_profiles, ...rest });
+) => ({
+  id,
+  name,
+  source: null,
+  named_character: NAMED_CHARACTERS.has(id),
+  datafaxes: null,
+  unit_profiles,
+  ...rest,
+});
 
 const grade = (
   id: number,
@@ -5690,23 +5702,29 @@ const wargearCard = (
   needs_mastery: false,
   needs_terminator_armour: false,
   wargear_cards_availabilities: [{ availability_id: deck }],
+  wargear_card_printings: [],
   ...rest,
 });
 
 const unique = { rarity: "Unique" };
+const rare = (...copies: number[]) => ({
+  rarity: "Rare",
+  wargear_card_printings: copies.map((each) => ({ copies: each })),
+});
 const psykers = { restriction: "Psykers only", needs_mastery: true };
 
 const CARDS = [
-  wargearCard(10, "Combat Drugs", 25, ANY_ARMY),
-  wargearCard(14, "Psychic Hood", 25, ANY_ARMY, psykers),
-  wargearCard(21, "Force Sword", 10, ANY_ARMY, psykers),
-  wargearCard(22, "Master-crafted Bolt Pistol", 10, ANY_ARMY),
+  wargearCard(10, "Combat Drugs", 25, ANY_ARMY, rare(1)),
+  wargearCard(14, "Psychic Hood", 25, ANY_ARMY, { ...psykers, ...rare(1) }),
+  wargearCard(21, "Force Sword", 10, ANY_ARMY, { ...psykers, ...rare(1) }),
+  wargearCard(22, "Master-crafted Bolt Pistol", 10, ANY_ARMY, rare(1, 1)),
   wargearCard(25, "Ammo Feed", 5, IMPERIUM, { origin: "Citadel Journal 2" }),
   wargearCard(27, "Plasma Blaster", 16, IMPERIUM, {
     restriction: "Space Marine Terminators only",
     needs_terminator_armour: true,
+    ...rare(1),
   }),
-  wargearCard(30, "Storm Shield", 10, IMPERIUM),
+  wargearCard(30, "Storm Shield", 10, IMPERIUM, rare(1)),
   wargearCard(34, "Axe Morkai", 15, IMPERIUM, {
     restriction: "Space Wolf Commander only",
     ...unique,
@@ -5734,9 +5752,13 @@ const CARDS = [
   wargearCard(56, "Nemesis Force Weapon", 20, IMPERIUM, {
     restriction: "Inquisitors & Grey Knights only",
     needs_mastery: true,
+    ...rare(1),
   }),
   wargearCard(93, "Kustom Shoota", 20, ORKS),
-  wargearCard(137, "Bale Eye", 5, IMPERIUM, { restriction: "Yarrick only" }),
+  wargearCard(137, "Bale Eye", 5, IMPERIUM, {
+    restriction: "Yarrick only",
+    ...unique,
+  }),
   wargearCard(143, "Animus Malorum", 35, IMPERIUM, {
     restriction: "Centurius only",
     origin: "White Dwarf 195",
@@ -6671,6 +6693,795 @@ const cardCases: ListEditorCase[] = [
   },
 ];
 
+const COUNT_SOURCE =
+  "code brief part 4c-ii-b v2, rows read 8 December 2026; columns the brief does not give are filled by hand and marked made up";
+
+const COUNT_CARDS = [
+  ...CARDS,
+  wargearCard(54, "Vortex Grenade", 50, ANY_ARMY, {
+    origin: "2nd Edition Box Set",
+    ...rare(2),
+  }),
+  wargearCard(101, "Kustom Force Field", 20, ORKS, {
+    origin: "Codex: Orks",
+    ...rare(1, 1),
+  }),
+];
+
+const countingCatalogue = (catalogue: Catalogue, rest: object = {}) =>
+  ({
+    ...catalogue,
+    wargearCards: COUNT_CARDS,
+    ...rest,
+  }) as unknown as Catalogue;
+
+// Band 139 is made up: live, the Bigboss is in category 49 and the Pirates in 50.
+const countCatalogues = new Map(
+  [...cardCatalogues].map(([id, catalogue]): [number, Catalogue] => [
+    id,
+    id === 14
+      ? countingCatalogue(catalogue, {
+          bands: [
+            { id: 139, category: "Band", position: 1 },
+            { id: 140, category: "Band", position: 2 },
+          ],
+          entries: [
+            ...catalogue.entries,
+            entry(355, 139, 2, PER_ENTRY, 35, { unit_id: 263 }),
+          ],
+          units: [
+            ...catalogue.units,
+            unitRow(263, "Bigboss", cardProfiles([[308, "Bigboss", 1, 1, 2]]), {
+              unit_type_id: 1,
+            }),
+          ],
+        })
+      : countingCatalogue(catalogue),
+  ]),
+);
+
+// Card 9904 is made up (LE-129).
+const journalCatalogues = new Map(
+  [...countCatalogues].map(([id, catalogue]): [number, Catalogue] => [
+    id,
+    id === 12
+      ? countingCatalogue(catalogue, {
+          wargearCards: [
+            ...COUNT_CARDS,
+            wargearCard(9904, "Journal Card", 15, IMPERIUM, {
+              origin: "Citadel Journal 2",
+              ...rare(1),
+            }),
+          ],
+        })
+      : catalogue,
+  ]),
+);
+
+function countUnit(
+  listId: number,
+  entryId: number,
+  key: string,
+  grade?: number,
+  from = countCatalogues,
+): UnitTaken {
+  const unit = unitToAdd(from, cardList(listId), entryId, grade, key);
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const countStep = (
+  unit: UnitTaken,
+  army: UnitTaken[],
+  profileId: number,
+  cardId: number,
+  from = countCatalogues,
+) =>
+  stepCard(
+    from,
+    cardList(unit.listId),
+    unit,
+    profileId,
+    cardId,
+    1,
+    false,
+    army,
+  );
+
+const countCard = (
+  unit: UnitTaken,
+  army: UnitTaken[],
+  cardId: number,
+  list = cardList(unit.listId),
+  from = countCatalogues,
+) => {
+  const card = cardOffer(from, list, unit, army)
+    .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+    .find((each) => each.cardId === cardId);
+  return (
+    card && [
+      card.taken,
+      card.open,
+      card.why,
+      card.heldBy.map((holder) => holder.name),
+    ]
+  );
+};
+
+const countLine = (unit: UnitTaken, army: UnitTaken[], cardId: number) => {
+  const line = cardLines(
+    countCatalogues,
+    unit,
+    priceList(countCatalogues, [unit]).units[0],
+    army,
+  ).find((each) => each.cardId === cardId);
+  return (
+    line && [
+      line.label,
+      line.price,
+      line.stepped,
+      line.more,
+      line.heldBy.map((holder) => holder.name),
+    ]
+  );
+};
+
+const heldRows = (army: UnitTaken[]) =>
+  [...cardsHeld(countCatalogues, army)]
+    .sort(([a], [b]) => a - b)
+    .map(([cardId, held]) => [
+      cardId,
+      held.count,
+      held.holders.map((holder) => holder.name),
+    ]);
+
+const countCases: ListEditorCase[] = [
+  {
+    id: "LE-124",
+    label:
+      "the army's count of Unique and Rare cards takes taken, compulsory and starting cards (LB-222, LB-227)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const plain = countUnit(12, 219, "lord");
+      const lord = countStep(
+        countStep(plain, [plain], 227, 30),
+        [plain],
+        227,
+        25,
+      );
+      expect(
+        problems,
+        "the Wolf Lord, Ragnar and Njal",
+        heldRows([
+          lord,
+          countUnit(12, 240, "ragnar"),
+          countUnit(12, 241, "njal"),
+        ]),
+        [
+          [14, 1, ["Njal Stormcaller"]],
+          [22, 1, ["Ragnar Blackmane"]],
+          [30, 1, ["the Wolf Lord"]],
+          [35, 1, ["Ragnar Blackmane"]],
+          [38, 1, ["Njal Stormcaller"]],
+          [39, 1, ["Njal Stormcaller"]],
+        ],
+      );
+      expect(
+        problems,
+        "Centurius",
+        heldRows([countUnit(5, 410, "centurius")]),
+        [[143, 1, ["Veteran Sergeant Centurius"]]],
+      );
+      const cards = countCatalogues.get(12)?.wargearCards ?? [];
+      expect(
+        problems,
+        "allowances",
+        [42, 22, 30, 25].map((id) => {
+          const card = cards.find((each) => each.id === id);
+          return card ? String(cardAllowance(card)) : null;
+        }),
+        ["1", "2", "1", "Infinity"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-125",
+    label:
+      "a Unique card held by another unit is off with its holder named, and open again when given up (LB-222, LB-222 · Later)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = countUnit(12, 219, "lord");
+      const ranulf = countUnit(12, 244, "ranulf");
+      const holding = countStep(lord, [lord, ranulf], 227, 42);
+      const army = [holding, ranulf];
+      expect(problems, "held", countCard(ranulf, army, 42), [
+        false,
+        false,
+        null,
+        ["the Wolf Lord"],
+      ]);
+      expect(
+        problems,
+        "step refused",
+        countStep(ranulf, army, 252, 42) === ranulf,
+        true,
+      );
+      const offer = cardOffer(countCatalogues, cardList(12), ranulf, army);
+      expect(
+        problems,
+        "Imperium",
+        offer
+          .flatMap((group) => group.decks)
+          .filter((deck) => deck.name === "Imperium")
+          .map((deck) => deck.cards.map((card) => [card.name, card.price])),
+        [
+          [
+            ["Ammo Feed", "5pts"],
+            ["Frostfang", "10pts"],
+            ["Plasma Blaster", "16pts"],
+            ["Purity Seal", "8pts"],
+            ["Storm Shield", "10pts"],
+            ["Wulfen Stone", "30pts"],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "the rest open",
+        offer
+          .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+          .filter((card) => card.cardId !== 42)
+          .every((card) => card.open && card.heldBy.length === 0),
+        true,
+      );
+      const given = removeCard(holding, 227, 42);
+      expect(problems, "given up", countCard(ranulf, [given, ranulf], 42), [
+        false,
+        true,
+        null,
+        [],
+      ]);
+      expect(
+        problems,
+        "strict",
+        countCard(ranulf, army, 42, cardList(12, { mode: "strict" })),
+        [false, false, null, ["the Wolf Lord"]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-126",
+    label:
+      "a Rare card printed twice closes at its second holder, a compulsory card among them (LB-222)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = countUnit(12, 219, "lord");
+      const ragnar = countUnit(12, 240, "ragnar");
+      const ranulf = countUnit(12, 244, "ranulf");
+      expect(
+        problems,
+        "before",
+        countCard(ranulf, [lord, ragnar, ranulf], 22),
+        [false, true, null, []],
+      );
+      const holding = countStep(lord, [lord, ragnar, ranulf], 227, 22);
+      const army = [holding, ragnar, ranulf];
+      expect(problems, "after", countCard(ranulf, army, 22), [
+        false,
+        false,
+        null,
+        ["the Wolf Lord", "Ragnar Blackmane"],
+      ]);
+      expect(problems, "the Wolf Lord's", countCard(holding, army, 22), [
+        true,
+        false,
+        null,
+        [],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-127",
+    label:
+      "Njal's compulsory cards close them to a Rune Skald in the same army (LB-222)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const njal = countUnit(12, 241, "njal");
+      const skald = countUnit(12, 221, "skald", 229);
+      const army = [njal, skald];
+      for (const id of [14, 38]) {
+        expect(problems, `card ${id}`, countCard(skald, army, id), [
+          false,
+          false,
+          null,
+          ["Njal Stormcaller"],
+        ]);
+      }
+      const offer = cardOffer(countCatalogues, cardList(12), skald, army);
+      expect(
+        problems,
+        "decks",
+        offer.map((group) => [
+          group.profileId,
+          group.limit,
+          group.decks.map((deck) => [
+            deck.name,
+            deck.cards.map((card) => card.name),
+          ]),
+        ]),
+        [
+          [
+            229,
+            1,
+            [
+              [
+                "Any Army",
+                [
+                  "Combat Drugs",
+                  "Force Sword",
+                  "Master-crafted Bolt Pistol",
+                  "Psychic Hood",
+                  "Vortex Grenade",
+                ],
+              ],
+              [
+                "Imperium",
+                [
+                  "Ammo Feed",
+                  "Frostfang",
+                  "Night Wing the Psyber Raven",
+                  "Purity Seal",
+                  "Storm Shield",
+                  "Wulfen Stone",
+                ],
+              ],
+            ],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "the rest open",
+        offer
+          .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+          .filter((card) => card.cardId !== 14 && card.cardId !== 38)
+          .every((card) => card.open && card.heldBy.length === 0),
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-128",
+    label:
+      "at a profile's limit an untaken card held elsewhere is dimmed with no line (LB-222 · Later)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const plain = countUnit(12, 219, "lord");
+      const lord = [30, 10, 22].reduce(
+        (held, id) => countStep(held, [held], 227, id),
+        plain,
+      );
+      expect(
+        problems,
+        "the Wolf Lord full",
+        (lord.wargearCards ?? []).length,
+        3,
+      );
+      const bare = countUnit(12, 244, "ranulf");
+      const ranulf = countStep(bare, [lord, bare], 252, 42);
+      const army = [lord, ranulf];
+      expect(problems, "Wulfen Stone", countCard(lord, army, 42), [
+        false,
+        false,
+        null,
+        [],
+      ]);
+      expect(
+        problems,
+        "no line",
+        cardOffer(countCatalogues, cardList(12), lord, army)
+          .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+          .every((card) => card.heldBy.length === 0),
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-129",
+    label: "made up: a magazine line wins over a held-by line (LB-222 · Later)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = countUnit(12, 219, "lord", undefined, journalCatalogues);
+      const ranulf = countUnit(12, 244, "ranulf", undefined, journalCatalogues);
+      const holding = countStep(
+        lord,
+        [lord, ranulf],
+        227,
+        9904,
+        journalCatalogues,
+      );
+      expect(
+        problems,
+        "taken",
+        (holding.wargearCards ?? []).map((taken) => taken.cardId),
+        [9904],
+      );
+      expect(
+        problems,
+        "Ranulf's",
+        countCard(
+          ranulf,
+          [holding, ranulf],
+          9904,
+          cardList(12, { includeCitadelJournal: false }),
+          journalCatalogues,
+        ),
+        [false, false, "Include Citadel Journal material is off.", []],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-130",
+    label:
+      "three Veteran Sergeants share a Vortex Grenade printed twice, held-by naming each squad (LB-222, LB-228)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [first, second, third] = ["squad-1", "squad-2", "squad-3"].map(
+        (key) => takeOption(countCatalogues, countUnit(5, 11, key), 22),
+      );
+      const one = countStep(first, [first, second, third], 12, 54);
+      expect(
+        problems,
+        "after the first",
+        countCard(second, [one, second, third], 54),
+        [false, true, null, []],
+      );
+      const two = countStep(second, [one, second, third], 12, 54);
+      const army = [one, two, third];
+      expect(problems, "taken twice", (two.wargearCards ?? []).length, 1);
+      expect(problems, "the third", countCard(third, army, 54), [
+        false,
+        false,
+        null,
+        ["the Tactical Squad", "the Tactical Squad"],
+      ]);
+      expect(
+        problems,
+        "keys",
+        cardOffer(countCatalogues, cardList(5), third, army)
+          .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+          .find((card) => card.cardId === 54)
+          ?.heldBy.map((holder) => holder.key),
+        ["squad-1", "squad-2"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-131",
+    label:
+      "the Flash Gitz' line names the other copy's holder, and a second Flash Git closes the Bigboss's card (LB-229)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pirates = countUnit(14, 369, "pirates");
+      const gitz = reconcileCards(
+        countCatalogues,
+        cardList(14),
+        takeOption(countCatalogues, pirates, 453),
+      );
+      const boss = countUnit(14, 355, "boss");
+      const holding = countStep(gitz, [gitz, boss], 324, 101);
+      const bossHolding = countStep(boss, [holding, boss], 308, 101);
+      const army = [holding, bossHolding];
+      expect(problems, "held twice", countLine(holding, army, 101), [
+        "Kustom Force Field",
+        "20pts",
+        true,
+        false,
+        ["the Bigboss"],
+      ]);
+      expect(
+        problems,
+        "step refused",
+        countStep(holding, army, 324, 101) === holding,
+        true,
+      );
+      const given = removeCard(bossHolding, 308, 101);
+      expect(problems, "given up", countLine(holding, [holding, given], 101), [
+        "Kustom Force Field",
+        "20pts",
+        true,
+        true,
+        [],
+      ]);
+      const two = countStep(holding, [holding, given], 324, 101);
+      expect(problems, "at 2", countLine(two, [two, given], 101), [
+        "Kustom Force Field ×2",
+        "40pts",
+        true,
+        false,
+        [],
+      ]);
+      expect(problems, "the Bigboss's", countCard(given, [two, given], 101), [
+        false,
+        false,
+        null,
+        ["the Freebooter Pirates"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-132",
+    label:
+      "a Rare card printed once stops at one Flash Git, with no line naming the unit itself (LB-229)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const gitz = reconcileCards(
+        countCatalogues,
+        cardList(14),
+        takeOption(countCatalogues, countUnit(14, 369, "pirates"), 453),
+      );
+      const holding = countStep(gitz, [gitz], 324, 10);
+      expect(problems, "held", holding.wargearCards, [
+        { cardId: 10, profileId: 324 },
+      ]);
+      expect(problems, "line", countLine(holding, [holding], 10), [
+        "Combat Drugs",
+        "25pts",
+        true,
+        false,
+        [],
+      ]);
+      expect(
+        problems,
+        "step refused",
+        countStep(holding, [holding], 324, 10) === holding,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-133",
+    label:
+      "a character whose compulsory card is held elsewhere is off in the picker, and cannot be added (LB-223)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const list = cardList(12);
+      const plain = countUnit(12, 219, "lord");
+      const lord = countStep(plain, [plain], 227, 35);
+      const lines = (army: UnitTaken[]) =>
+        offeredLines(countCatalogues, list, 120, army)
+          .filter((line) => [240, 241, 242].includes(line.entryId))
+          .map((line) => [
+            line.name,
+            Object.hasOwn(line, "held"),
+            (line.held ?? []).map((each) => [
+              each.cardId,
+              each.card,
+              each.unit,
+              each.holders.map((holder) => holder.name),
+            ]),
+          ]);
+      expect(problems, "held", lines([lord]), [
+        [
+          "Ragnar Blackmane",
+          true,
+          [[35, "Frostfang", "Ragnar Blackmane", ["the Wolf Lord"]]],
+        ],
+        ["Njal Stormcaller", false, []],
+        ["Logan Grimnar", false, []],
+      ]);
+      expect(
+        problems,
+        "not added",
+        unitToAdd(countCatalogues, list, 240, undefined, "ragnar", [lord]),
+        null,
+      );
+      const given = removeCard(lord, 227, 35);
+      expect(problems, "given up", lines([given]), [
+        ["Ragnar Blackmane", false, []],
+        ["Njal Stormcaller", false, []],
+        ["Logan Grimnar", false, []],
+      ]);
+      expect(
+        problems,
+        "added",
+        unitToAdd(countCatalogues, list, 240, undefined, "ragnar", [given])
+          ?.entryId,
+        240,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-134",
+    label:
+      "a character with two compulsory cards held elsewhere takes a line for each, in option order (LB-223)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const first = countUnit(12, 221, "priest-1", 229);
+      const second = countUnit(12, 221, "priest-2", 229);
+      const hood = countStep(first, [first, second], 229, 14);
+      const raven = countStep(second, [hood, second], 229, 38);
+      expect(
+        problems,
+        "Njal",
+        offeredLines(countCatalogues, cardList(12), 120, [hood, raven])
+          .find((line) => line.entryId === 241)
+          ?.held?.map((each) => [
+            each.cardId,
+            each.card,
+            each.unit,
+            each.holders.map((holder) => [holder.key, holder.name]),
+          ]),
+        [
+          [
+            14,
+            "Psychic Hood",
+            "Njal Stormcaller",
+            [["priest-1", "the Rune Priest"]],
+          ],
+          [
+            38,
+            "Night Wing the Psyber Raven",
+            "Njal Stormcaller",
+            [["priest-2", "the Rune Priest"]],
+          ],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-135",
+    label:
+      "an army past the count keeps its cards, and closes the card to a third unit (LB-222)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lordPlain = countUnit(12, 219, "lord");
+      const ranulfPlain = countUnit(12, 244, "ranulf");
+      const lord = countStep(lordPlain, [lordPlain], 227, 42);
+      const ranulf = countStep(ranulfPlain, [ranulfPlain], 252, 42);
+      const skald = countUnit(12, 221, "skald", 229);
+      const army = [lord, ranulf, skald];
+      expect(
+        problems,
+        "kept",
+        [lord, ranulf].map(
+          (unit) =>
+            reconcileCards(countCatalogues, cardList(12), unit) === unit,
+        ),
+        [true, true],
+      );
+      expect(
+        problems,
+        "taken",
+        [lord, ranulf].map((unit) => countCard(unit, army, 42)),
+        [
+          [true, false, null, []],
+          [true, false, null, []],
+        ],
+      );
+      expect(problems, "the Rune Skald's", countCard(skald, army, 42), [
+        false,
+        false,
+        null,
+        ["the Wolf Lord", "Wolf Guard Ranulf"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-136",
+    label:
+      "made up: a card held on another profile of the same unit is off with no line (LB-222 · Later, LB-229)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pair = countingCatalogue(countCatalogues.get(12) as Catalogue, {
+        entries: [
+          ...(countCatalogues.get(12)?.entries ?? []),
+          entry(9906, 120, 7, PER_ENTRY, 50, { unit_id: 9905 }),
+        ],
+        units: [
+          ...(countCatalogues.get(12)?.units ?? []),
+          unitRow(
+            9905,
+            "Pair",
+            cardProfiles([
+              [9907, "First", 1, 1, 1],
+              [9908, "Second", 1, 1, 1],
+            ]),
+            { unit_type_id: 1 },
+          ),
+        ],
+      });
+      const from = new Map([...countCatalogues, [12, pair]]);
+      const plain = countUnit(12, 9906, "pair", undefined, from);
+      const holding = countStep(plain, [plain], 9907, 30, from);
+      const second = cardOffer(from, cardList(12), holding, [holding])
+        .filter((group) => group.profileId === 9908)
+        .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+        .find((card) => card.cardId === 30);
+      expect(
+        problems,
+        "the Second's Storm Shield",
+        second && [second.taken, second.open, second.heldBy],
+        [false, false, []],
+      );
+      const lord = countUnit(12, 219, "lord", undefined, from);
+      expect(
+        problems,
+        "the Wolf Lord's",
+        countCard(lord, [holding, lord], 30, cardList(12), from),
+        [false, false, null, ["the Pair"]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-137",
+    label:
+      "made up: a kind of model that must take a card held elsewhere is named with The (LB-223 · Later)",
+    source: COUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const base = countCatalogues.get(12) as Catalogue;
+      const bearer = countingCatalogue(base, {
+        entries: [
+          ...base.entries,
+          entry(9911, 120, 8, PER_ENTRY, 50, { unit_id: 9909 }),
+        ],
+        units: [
+          ...base.units,
+          unitRow(9909, "Bearer", cardProfiles([[9910, "Bearer", 1, 1, 1]]), {
+            unit_type_id: 1,
+          }),
+        ],
+        unitOptions: [...base.unitOptions, cardGrant(9912, 9909, 30)],
+      });
+      const from = new Map([...countCatalogues, [12, bearer]]);
+      const plain = countUnit(12, 219, "lord", undefined, from);
+      const lord = countStep(plain, [plain], 227, 30, from);
+      expect(
+        problems,
+        "the Bearer",
+        offeredLines(from, cardList(12), 120, [lord])
+          .find((line) => line.entryId === 9911)
+          ?.held?.map((each) => [
+            each.unit,
+            each.card,
+            each.holders.map((holder) => holder.name),
+          ]),
+        [["The Bearer", "Storm Shield", ["the Wolf Lord"]]],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -7069,4 +7880,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...datafaxCases,
   ...datafaxBlockCases,
   ...cardCases,
+  ...countCases,
 ];

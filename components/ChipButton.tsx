@@ -20,9 +20,18 @@ export const ChipButton: React.FC<{
   label: string;
   disabled?: boolean;
   hold?: boolean;
+  describedBy?: string;
   onClick: () => void;
   onHold?: () => void;
-}> = ({ glyph, label, disabled, hold, onClick, onHold }): React.JSX.Element => {
+}> = ({
+  glyph,
+  label,
+  disabled,
+  hold,
+  describedBy,
+  onClick,
+  onHold,
+}): React.JSX.Element => {
   const holds = hold !== undefined;
   const timer = useRef<number | null>(null);
   const repeated = useRef(false);
@@ -56,6 +65,7 @@ export const ChipButton: React.FC<{
     <button
       type="button"
       aria-label={label}
+      aria-describedby={describedBy}
       disabled={disabled}
       onClick={() => {
         if (repeated.current) {

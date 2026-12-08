@@ -107,7 +107,17 @@ export type OfferedLine = {
   price?: string;
   grades?: OfferedGrade[];
   disabled?: { initials: string; option: string };
+  held?: HeldCard[];
 };
+
+export type HeldCard = {
+  cardId: number;
+  card: string;
+  unit: string;
+  holders: UnitHolder[];
+};
+
+export type UnitHolder = { key: string; name: string };
 
 export type BandGroup = {
   key: string;
@@ -304,6 +314,14 @@ export const unitName = (catalogues: Catalogues, unit: UnitTaken): string =>
     ?.units.find((row) => row.id === entryOf(catalogues, unit)?.unit_id)
     ?.name ?? "";
 
+export function holderName(catalogues: Catalogues, unit: UnitTaken): string {
+  const row = catalogues
+    .get(unit.listId)
+    ?.units.find((each) => each.id === entryOf(catalogues, unit)?.unit_id);
+  const name = row?.name ?? "";
+  return row?.named_character ? name : `the ${name}`;
+}
+
 export const isGoneUnit = (row: GoneRow): row is GoneUnit =>
   row.choiceId === undefined;
 
@@ -337,6 +355,7 @@ export function offeredLines(
   catalogues: Catalogues,
   list: SavedList,
   bandId: number,
+  army: UnitTaken[] = [],
 ): OfferedLine[] {
   const catalogue = catalogues.get(list.armyListId);
   if (!catalogue) {
@@ -356,6 +375,9 @@ export function offeredLines(
       const unit = catalogue.units.find((row) => row.id === entry.unit_id);
       const selection = smallestSelection(catalogue, entry.id);
       const disabled = magazineOff(list, unit?.source ?? null);
+      const held = selection[0]
+        ? heldCards(catalogues, selection[0], army)
+        : [];
       return {
         entryId: entry.id,
         name: unit?.name ?? "",
@@ -374,6 +396,7 @@ export function offeredLines(
             }
           : { price: selection[0] ? priced(selection[0]) : NO_PRICE }),
         ...(disabled ? { disabled } : {}),
+        ...(held.length > 0 ? { held } : {}),
       };
     });
 }
@@ -384,6 +407,7 @@ export function unitToAdd(
   entryId: number,
   grade: number | undefined,
   key: string,
+  army: UnitTaken[] = [],
 ): UnitTaken | null {
   const catalogue = catalogues.get(list.armyListId);
   const unit = catalogue
@@ -391,7 +415,7 @@ export function unitToAdd(
         (taken) => taken.grade === grade,
       )
     : undefined;
-  if (!unit) {
+  if (!unit || heldCards(catalogues, unit, army).length > 0) {
     return null;
   }
   const held = heldOf(catalogues, unit);
@@ -448,7 +472,6 @@ export function bandGroups(
     key: string,
     bandId: number | null,
     name: string,
-    lines: OfferedLine[],
   ): BandGroup => {
     const live = units
       .filter((unit) =>
@@ -479,21 +502,25 @@ export function bandGroups(
       count,
       points,
       note: bandNote(count, points, priced),
-      lines,
+      lines: [],
     };
   };
 
-  return [
-    ...bands.map((band) =>
-      group(
-        `band-${band.id}`,
-        band.id,
-        band.category,
-        offeredLines(catalogues, list, band.id),
-      ),
-    ),
-    ...strays.map((name) => group(`stray-${name}`, null, name, [])),
-  ].filter((band) => band.count > 0 || band.lines.length > 0);
+  const groups = [
+    ...bands.map((band) => group(`band-${band.id}`, band.id, band.category)),
+    ...strays.map((name) => group(`stray-${name}`, null, name)),
+  ];
+  const army = groups.flatMap((band) => band.units);
+  return groups
+    .map((band) =>
+      band.bandId === null
+        ? band
+        : {
+            ...band,
+            lines: offeredLines(catalogues, list, band.bandId, army),
+          },
+    )
+    .filter((band) => band.count > 0 || band.lines.length > 0);
 }
 
 export const orderForSaving = (groups: BandGroup[]): UnitTaken[] =>
@@ -3371,6 +3398,7 @@ export type OfferedCard = {
   taken: boolean;
   open: boolean;
   why: string | null;
+  heldBy: UnitHolder[];
 };
 
 export type OfferedCardGroup = {
@@ -3391,6 +3419,7 @@ export type CardLine = {
   more: boolean;
   holdFewer: boolean;
   holdMore: boolean;
+  heldBy: UnitHolder[];
 };
 
 type CardHolder = {
@@ -3525,6 +3554,93 @@ function cardHolders(held: Held, unit: UnitTaken): CardHolder[] {
         : [];
     }),
   ];
+}
+
+type CardCounts = Map<number, { count: number; holders: UnitHolder[] }>;
+
+export const cardAllowance = (card: Card): number =>
+  card.rarity === "Unique"
+    ? 1
+    : card.rarity === "Rare"
+      ? sum(card.wargear_card_printings.map((printing) => printing.copies))
+      : Infinity;
+
+export function cardsHeld(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+): CardCounts {
+  const counts: CardCounts = new Map();
+  for (const unit of army) {
+    const held = heldOf(catalogues, unit);
+    if (!held) {
+      continue;
+    }
+    const holder = { key: unit.key, name: holderName(catalogues, unit) };
+    const add = (cardId: number, by: number) => {
+      const card = held.catalogue.wargearCards.find(
+        (each) => each.id === cardId,
+      );
+      if (!card || by < 1 || card.rarity === "Uncommon") {
+        return;
+      }
+      const at = counts.get(cardId) ?? { count: 0, holders: [] };
+      counts.set(cardId, {
+        count: at.count + by,
+        holders: at.holders.some((each) => each.key === unit.key)
+          ? at.holders
+          : [...at.holders, holder],
+      });
+    };
+    for (const taken of unit.wargearCards ?? []) {
+      add(taken.cardId, taken.holders ?? 1);
+    }
+    for (const option of cardGrants(held)) {
+      add(option.wargear_card_id ?? 0, 1);
+    }
+    for (const each of cardHolders(held, unit)) {
+      for (const row of each.profile.unit_profile_wargear_cards) {
+        add(row.wargear_card_id, each.models);
+      }
+    }
+  }
+  return counts;
+}
+
+const withUnit = (army: UnitTaken[], unit: UnitTaken): UnitTaken[] =>
+  army.some((each) => each.key === unit.key)
+    ? army.map((each) => (each.key === unit.key ? unit : each))
+    : [...army, unit];
+
+const atCount = (counts: CardCounts, card: Card, adding: number) =>
+  (counts.get(card.id)?.count ?? 0) + adding > cardAllowance(card);
+
+function heldCards(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): HeldCard[] {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return [];
+  }
+  const counts = cardsHeld(catalogues, army);
+  const name = holderName(catalogues, unit);
+  const subject = name.charAt(0).toUpperCase() + name.slice(1);
+  return cardGrants(held).flatMap((option) => {
+    const card = held.catalogue.wargearCards.find(
+      (each) => each.id === option.wargear_card_id,
+    );
+    return card && atCount(counts, card, 1)
+      ? [
+          {
+            cardId: card.id,
+            card: card.name,
+            unit: subject,
+            holders: counts.get(card.id)?.holders ?? [],
+          },
+        ]
+      : [];
+  });
 }
 
 function hasMastery(held: Held, unit: UnitTaken, holder: CardHolder) {
@@ -3666,12 +3782,14 @@ export function cardOffer(
   catalogues: Catalogues,
   list: SavedList,
   unit: UnitTaken,
+  army: UnitTaken[] = [unit],
 ): OfferedCardGroup[] {
   const held = heldOf(catalogues, unit);
   if (!held) {
     return [];
   }
   const { catalogue } = held;
+  const counts = cardsHeld(catalogues, withUnit(army, unit));
   const named =
     cardHolders(held, unit).filter(
       (holder) => holder.limit > 0 && holder.models > 0,
@@ -3697,14 +3815,21 @@ export function cardOffer(
               const off = magazineOff(list, source);
               const points = cardPoints(catalogue, card.id);
               const isTaken = taken.some((each) => each.cardId === card.id);
+              const counted =
+                !isTaken && !full && off === null && atCount(counts, card, 1);
               return {
                 cardId: card.id,
                 name: card.name,
                 source,
                 price: typeof points === "number" ? formatPoints(points) : null,
                 taken: isTaken,
-                open: !isTaken && !full && off === null,
+                open: !isTaken && !full && off === null && !counted,
                 why: off && `${off.option} is off.`,
+                heldBy: counted
+                  ? (counts.get(card.id)?.holders ?? []).filter(
+                      (holder) => holder.key !== unit.key,
+                    )
+                  : [],
               };
             }),
         }))
@@ -3749,6 +3874,7 @@ export function stepCard(
   cardId: number,
   by: 1 | -1,
   holding = false,
+  army: UnitTaken[] = [unit],
 ): UnitTaken {
   const taken = takenCards(unit, profileId).find(
     (each) => each.cardId === cardId,
@@ -3770,7 +3896,8 @@ export function stepCard(
     offered &&
     count < group.holder.models &&
     cardsUsed(unit, profileId) < group.holder.room &&
-    magazineOff(list, cardSource(offered.card)) === null
+    magazineOff(list, cardSource(offered.card)) === null &&
+    !atCount(cardsHeld(catalogues, withUnit(army, unit)), offered.card, 1)
     ? withCardHolders(unit, profileId, cardId, count + 1)
     : unit;
 }
@@ -3839,22 +3966,29 @@ export function cardLines(
   catalogues: Catalogues,
   unit: UnitTaken,
   price: UnitPrice | undefined,
+  army: UnitTaken[] = [unit],
 ): CardLine[] {
   const held = heldOf(catalogues, unit);
   if (!held) {
     return [];
   }
   const holders = cardHolders(held, unit);
+  const counts = cardsHeld(catalogues, withUnit(army, unit));
   return (unit.wargearCards ?? []).map((taken): CardLine => {
     const name = cardName(held.catalogue, taken.cardId);
     const holder = holders.find((each) => each.profile.id === taken.profileId);
     const count = taken.holders ?? 1;
+    const card = held.catalogue.wargearCards.find(
+      (each) => each.id === taken.cardId,
+    );
     const stepped = (holder?.models ?? 0) > 1;
-    const more =
+    const room =
       stepped &&
       holder !== undefined &&
       count < holder.models &&
       cardsUsed(unit, taken.profileId) < holder.room;
+    const counted = card !== undefined && atCount(counts, card, 1);
+    const more = room && !counted;
     const lines = (price?.lines ?? []).filter(
       (line) =>
         line.key === "wargear_card" &&
@@ -3879,6 +4013,12 @@ export function cardLines(
       more,
       holdFewer: stepped && count > 1,
       holdMore: more,
+      heldBy:
+        room && counted
+          ? (counts.get(taken.cardId)?.holders ?? []).filter(
+              (each) => each.key !== unit.key,
+            )
+          : [],
     };
   });
 }

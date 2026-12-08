@@ -10,6 +10,7 @@ import {
   TEXT_BUTTON_CLASS,
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
+import { HighlighterLink } from "@/components/Highlighter";
 import { ItemWords } from "@/components/ItemWords";
 import { DASH, OptionSentence, TIMES } from "@/components/OptionSentence";
 import { SectionBar } from "@/components/SectionBar";
@@ -33,6 +34,7 @@ import {
   type OfferedItem,
   type OfferedLine,
   type StartingWeapon,
+  type UnitHolder,
   bandGroups,
   cardLines,
   cardOffer,
@@ -84,8 +86,8 @@ import {
 } from "@/lib/saved-list";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
 const BLOCK_CLASS = "flex flex-col gap-1 px-4 md:px-8 py-4";
@@ -95,12 +97,51 @@ const LEADER_CLASS =
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
 const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
 const PLAIN_CLASS = "py-2 text-lg";
+const REASON_CLASS = "-mt-1 pb-2 text-sm";
 const INDENTS = ["", "pl-6", "pl-12", "pl-18"];
 const GONE_NOTE = "No longer in the army list.";
 const KEPT = "carried as well as the";
 
 const whyOff = (line: OfferedLine) =>
   line.disabled && `${line.disabled.option} is off.`;
+
+const joinAnd = (parts: React.ReactNode[]): React.ReactNode[] =>
+  parts.flatMap((part, index) =>
+    index === 0 ? [part] : [index === parts.length - 1 ? " and " : ", ", part],
+  );
+
+const HolderLinks: React.FC<{ holders: UnitHolder[] }> = ({
+  holders,
+}): React.JSX.Element => {
+  const path = usePathname();
+  return (
+    <>
+      {joinAnd(
+        holders.map((holder) => (
+          <HighlighterLink
+            key={holder.key}
+            href={`${path}#unit-${holder.key}`}
+            className="underline underline-offset-4"
+          >
+            {holder.name}
+          </HighlighterLink>
+        )),
+      )}
+    </>
+  );
+};
+
+const Reason: React.FC<{ id: string } & React.PropsWithChildren> = ({
+  id,
+  children,
+}): React.JSX.Element => (
+  <p id={id} className={REASON_CLASS}>
+    {children}
+  </p>
+);
+
+const describedBy = (ids: (string | false)[]) =>
+  ids.filter(Boolean).join(" ") || undefined;
 
 const allowance = (limit: number) =>
   `up to ${limit} wargear card${limit === 1 ? "" : "s"}`;
@@ -113,6 +154,9 @@ const PickerLine: React.FC<{
   indented?: boolean;
   disabled?: boolean;
   why?: string;
+  held?: OfferedLine["held"];
+  reasonId?: string;
+  reasons?: string;
   onAdd?: () => void;
 }> = ({
   name,
@@ -122,6 +166,9 @@ const PickerLine: React.FC<{
   indented,
   disabled,
   why,
+  held,
+  reasonId,
+  reasons,
   onAdd,
 }): React.JSX.Element => (
   <li className="flex flex-col gap-1">
@@ -154,13 +201,26 @@ const PickerLine: React.FC<{
           glyph="+"
           label={`Add ${name}`}
           disabled={disabled}
+          describedBy={reasons}
           onClick={onAdd}
         />
       )}
     </div>
-    {why && <p className={PLAIN_CLASS}>{why}</p>}
+    {why && <Reason id={`${reasonId}-why`}>{why}</Reason>}
+    {held?.map((each) => (
+      <Reason key={each.cardId} id={`${reasonId}-${each.cardId}`}>
+        {each.unit} must take {each.card}, which is held by{" "}
+        <HolderLinks holders={each.holders} />.
+      </Reason>
+    ))}
   </li>
 );
+
+const lineReasons = (reasonId: string, line: OfferedLine) =>
+  describedBy([
+    Boolean(line.disabled) && `${reasonId}-why`,
+    ...(line.held ?? []).map((each) => `${reasonId}-${each.cardId}`),
+  ]);
 
 type Change = (key: string, next: (unit: UnitTaken) => UnitTaken) => void;
 
@@ -174,9 +234,10 @@ const TakenRow: React.FC<{
     holdFewer: boolean;
     holdMore: boolean;
   };
+  moreReason?: string;
   onStep: (by: 1 | -1, holding?: boolean) => void;
   onRemove: () => void;
-}> = ({ line, onStep, onRemove }): React.JSX.Element => (
+}> = ({ line, moreReason, onStep, onRemove }): React.JSX.Element => (
   <div className={LINE_CLASS}>
     <span className="min-w-0">{line.label}</span>
     <span className={LEADER_CLASS} aria-hidden="true" />
@@ -195,6 +256,7 @@ const TakenRow: React.FC<{
           label={`One more ${line.name}`}
           disabled={!line.more}
           hold={line.holdMore}
+          describedBy={moreReason}
           onClick={() => onStep(1)}
           onHold={() => onStep(1, true)}
         />
@@ -241,6 +303,7 @@ function SectionRows<T>({
 
 const UnitBlock: React.FC<{
   unit: UnitTaken;
+  army: UnitTaken[];
   list: SavedList;
   catalogues: ReadonlyMap<number, Catalogue>;
   price: UnitPrice | undefined;
@@ -252,6 +315,7 @@ const UnitBlock: React.FC<{
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
   unit,
+  army,
   list,
   catalogues,
   price,
@@ -283,11 +347,12 @@ const UnitBlock: React.FC<{
   const models = modelsLine(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
-  const offer = cardOffer(catalogues, list, unit);
+  const offer = cardOffer(catalogues, list, unit, army);
   const datafax = datafaxLines(catalogues, unit, price);
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
     const off = !card.taken && !card.open;
+    const reasonId = `reason-${unit.key}-${group.profileId}-${card.cardId}`;
     return (
       <li
         key={`card-${group.profileId}-${card.cardId}`}
@@ -312,6 +377,10 @@ const UnitBlock: React.FC<{
             glyph={card.taken ? TIMES : "+"}
             label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
             disabled={off}
+            describedBy={describedBy([
+              Boolean(card.why) && `${reasonId}-why`,
+              card.heldBy.length > 0 && `${reasonId}-held`,
+            ])}
             onClick={() =>
               onChange(unit.key, (held) =>
                 card.taken
@@ -323,12 +392,19 @@ const UnitBlock: React.FC<{
                       group.profileId,
                       card.cardId,
                       1,
+                      false,
+                      army,
                     ),
               )
             }
           />
         </div>
-        {card.why && <p className={PLAIN_CLASS}>{card.why}</p>}
+        {card.why && <Reason id={`${reasonId}-why`}>{card.why}</Reason>}
+        {card.heldBy.length > 0 && (
+          <Reason id={`${reasonId}-held`}>
+            {card.name} is held by <HolderLinks holders={card.heldBy} />.
+          </Reason>
+        )}
       </li>
     );
   };
@@ -635,29 +711,42 @@ const UnitBlock: React.FC<{
           }
         />
       ))}
-      {cardLines(catalogues, unit, price).map((line) => (
-        <TakenRow
-          key={line.key}
-          line={line}
-          onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
-              stepCard(
-                catalogues,
-                list,
-                held,
-                line.profileId,
-                line.cardId,
-                by,
-                holding,
-              ),
-            )
-          }
-          onRemove={() =>
-            onChange(unit.key, (held) =>
-              removeCard(held, line.profileId, line.cardId),
-            )
-          }
-        />
+      {cardLines(catalogues, unit, price, army).map((line) => (
+        <Fragment key={line.key}>
+          <TakenRow
+            line={line}
+            moreReason={
+              line.heldBy.length > 0
+                ? `reason-${unit.key}-${line.key}`
+                : undefined
+            }
+            onStep={(by, holding) =>
+              onChange(unit.key, (held) =>
+                stepCard(
+                  catalogues,
+                  list,
+                  held,
+                  line.profileId,
+                  line.cardId,
+                  by,
+                  holding,
+                  army,
+                ),
+              )
+            }
+            onRemove={() =>
+              onChange(unit.key, (held) =>
+                removeCard(held, line.profileId, line.cardId),
+              )
+            }
+          />
+          {line.heldBy.length > 0 && (
+            <Reason id={`reason-${unit.key}-${line.key}`}>
+              The other {line.name} is held by{" "}
+              <HolderLinks holders={line.heldBy} />.
+            </Reason>
+          )}
+        </Fragment>
       ))}
       {toMake && <p className={PLAIN_CLASS}>{toMake}</p>}
       {goneChoices.map((row) => (
@@ -1033,6 +1122,7 @@ const UnitBlock: React.FC<{
 
 const Band: React.FC<{
   group: BandGroup;
+  army: UnitTaken[];
   list: SavedList;
   catalogues: ReadonlyMap<number, Catalogue>;
   prices: ReadonlyMap<string, UnitPrice>;
@@ -1045,6 +1135,7 @@ const Band: React.FC<{
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
   group,
+  army,
   list,
   catalogues,
   prices,
@@ -1077,6 +1168,7 @@ const Band: React.FC<{
       <UnitBlock
         key={unit.key}
         unit={unit}
+        army={army}
         list={list}
         catalogues={catalogues}
         price={prices.get(unit.key)}
@@ -1118,14 +1210,24 @@ const Band: React.FC<{
   return (
     <section className="border-t-4 border-frame">
       <SectionBar as="h2" title={group.name} note={group.note} />
-      {blocks.map((block, index) => (
-        <article
-          key={keys[index]}
-          className={clsx(BLOCK_CLASS, index > 0 && "border-t-4 border-frame")}
-        >
-          {block}
-        </article>
-      ))}
+      {blocks.map((block, index) => {
+        const live = index < group.units.length;
+        return (
+          <article
+            key={keys[index]}
+            id={live ? `unit-${keys[index]}` : undefined}
+            tabIndex={live ? -1 : undefined}
+            className={clsx(
+              BLOCK_CLASS,
+              index > 0 && "border-t-4 border-frame",
+              live &&
+                "outline-none target:outline-solid target:outline-4 target:-outline-offset-4 target:outline-2ed-light-yellow",
+            )}
+          >
+            {block}
+          </article>
+        );
+      })}
       {group.lines.length > 0 &&
         (open ? (
           <div
@@ -1159,8 +1261,10 @@ const Band: React.FC<{
                         name={line.name}
                         source={line.source}
                         allowance={line.allowance}
-                        disabled={Boolean(line.disabled)}
+                        disabled={Boolean(line.disabled || line.held)}
                         why={whyOff(line)}
+                        held={line.held}
+                        reasonId={`reason-${group.key}-${line.entryId}`}
                       />,
                       ...line.grades.map((grade) => (
                         <PickerLine
@@ -1168,7 +1272,11 @@ const Band: React.FC<{
                           name={grade.name}
                           price={grade.price}
                           indented
-                          disabled={Boolean(line.disabled)}
+                          reasons={lineReasons(
+                            `reason-${group.key}-${line.entryId}`,
+                            line,
+                          )}
+                          disabled={Boolean(line.disabled || line.held)}
                           onAdd={() => onAdd(line.entryId, grade.profileId)}
                         />
                       )),
@@ -1180,8 +1288,14 @@ const Band: React.FC<{
                         source={line.source}
                         allowance={line.allowance}
                         price={line.price}
-                        disabled={Boolean(line.disabled)}
+                        disabled={Boolean(line.disabled || line.held)}
                         why={whyOff(line)}
+                        held={line.held}
+                        reasonId={`reason-${group.key}-${line.entryId}`}
+                        reasons={lineReasons(
+                          `reason-${group.key}-${line.entryId}`,
+                          line,
+                        )}
                         onAdd={() => onAdd(line.entryId)}
                       />,
                     ],
@@ -1279,6 +1393,26 @@ export const ListEditor: React.FC<{
     () => bandGroups(catalogues, list, units, gone, prices),
     [catalogues, list, prices, units, gone],
   );
+  const army = useMemo(() => orderForSaving(groups), [groups]);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const element = barRef.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const publish = () =>
+      root.style.setProperty(
+        "--jump-bar-height",
+        `${Math.round(element.getBoundingClientRect().height)}px`,
+      );
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    publish();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--jump-bar-height");
+    };
+  }, []);
   const priceOf = useMemo(
     () => new Map(prices.units.map((price) => [price.unitKey, price])),
     [prices],
@@ -1307,6 +1441,7 @@ export const ListEditor: React.FC<{
       entryId,
       grade,
       crypto.randomUUID(),
+      army,
     );
     if (!unit) return;
     setUnits((held) => [...held, unit]);
@@ -1387,6 +1522,7 @@ export const ListEditor: React.FC<{
   return (
     <>
       <div
+        ref={barRef}
         aria-busy={pending}
         className="sticky top-0 z-10 bg-background flex flex-wrap items-center gap-x-8 gap-y-4 px-4 md:px-8 py-4 border-b-4 border-frame -mb-1"
       >
@@ -1441,6 +1577,7 @@ export const ListEditor: React.FC<{
         <Band
           key={group.key}
           group={group}
+          army={army}
           list={list}
           catalogues={catalogues}
           prices={priceOf}
