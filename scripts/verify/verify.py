@@ -75,7 +75,11 @@ requirement_profile holds a row's subject_profile_id to the subject entry's
 unit, and requirement_points an ally_scope points row to a percentage.
 item_eligibility holds LB14D-9 (b): an item with eligibility rows has a
 restriction, and a restriction saying "only" or "Not" has eligibility rows or
-an affiliation_id. affiliation_list holds LB14D-4: an affiliation gates or
+an affiliation_id. card_eligibility holds LB-211 and LB-217 for wargear cards in
+the same form: a card with eligibility rows has a restriction, and a restriction
+saying "only" has rows or is held by a compulsory option or a profile row
+(LB-219); a card whose bearer is not yet held is exempted.
+affiliation_list holds LB14D-4: an affiliation gates or
 fixes only rows on its own list, and an entry's affiliation_label names a
 label some affiliation on that list carries. mastery_level_max holds BF-3 (a):
 an entry that buys Mastery Levels at a per-level price states its cap, and
@@ -757,6 +761,19 @@ def eligibility_checks(req):
                    f"{head}: {restriction!r} has no eligibility rows and no affiliation")
 
 
+def card_eligibility_checks(req):
+    for card in req.get("cards", ()):
+        label = f"{card['id']}:{card['n']}"
+        head = f"wargear_cards {card['id']}"
+        restriction = card.get("r")
+        if card.get("e") and not restriction:
+            yield ("card_eligibility", "wargear_card", label,
+                   f"{head}: has eligibility rows and no restriction")
+        if restriction and GATED.search(restriction) and not (card.get("e") or card.get("h")):
+            yield ("card_eligibility", "wargear_card", label,
+                   f"{head}: {restriction!r} has no eligibility rows and no character holds it")
+
+
 def affiliation_checks(req):
     values = {a["id"]: a for a in req.get("affiliations", [])}
     labels = {(a["l"], a["label"]) for a in values.values()}
@@ -1204,6 +1221,7 @@ def main():
         found += alternative_checks(requirements)
         found += replaces_checks(requirements)
         found += eligibility_checks(requirements)
+        found += card_eligibility_checks(requirements)
         found += affiliation_checks(requirements)
         found += mastery_checks(requirements)
         found += replaced_checks(requirements)

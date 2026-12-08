@@ -196,6 +196,16 @@ for e in sorted(rows("wargear_item_eligibility",
                 key=lambda e: (e["wargear_item_id"], e["position"])):
     eligibility.setdefault(e["wargear_item_id"], []).append(
         stripped({"u": e["unit_id"], "ut": e["unit_type_id"], "x": e["excluded"]}))
+card_eligibility = {}
+for e in sorted(rows("wargear_card_eligibility",
+                     "wargear_card_id,unit_id,unit_type_id,excluded,position"),
+                key=lambda e: (e["wargear_card_id"], e["position"])):
+    card_eligibility.setdefault(e["wargear_card_id"], []).append(
+        stripped({"u": e["unit_id"], "ut": e["unit_type_id"], "x": e["excluded"]}))
+held_cards = ({o["wargear_card_id"] for o in rows("unit_options", "wargear_card_id,optional")
+               if o["wargear_card_id"] is not None and not o["optional"]}
+              | {c["wargear_card_id"] for c in rows("unit_profile_wargear_cards", "wargear_card_id")})
+restricted_cards = sorted(rows("wargear_cards", "id,name,restriction"), key=lambda c: c["id"])
 sections = sorted(rows("wargear_categories", "id,army_list_id,category,note,limit_scope,"
                        "limit_max,limit_min,combination_counts_as_one,distinct_items"),
                   key=lambda c: c["id"])
@@ -356,6 +366,9 @@ requirements = {
     "items": [stripped({"id": i["id"], "c": i["wargear_category_id"], "r": i["restriction"],
                         "a": i["affiliation_id"], "e": eligibility.get(i["id"])})
               for i in items],
+    "cards": [stripped({"id": c["id"], "n": c["name"], "r": c["restriction"],
+                        "e": card_eligibility.get(c["id"]), "h": c["id"] in held_cards or None})
+              for c in restricted_cards if c["restriction"] or c["id"] in card_eligibility],
     "affiliations": [{"id": a["id"], "l": a["army_list_id"], "label": a["label"], "n": a["name"]}
                      for a in sorted(rows("affiliations", "id,army_list_id,label,name"),
                                      key=lambda a: a["id"])],
