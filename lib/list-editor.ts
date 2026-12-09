@@ -4465,6 +4465,114 @@ function toMake(
   return { count, weapons };
 }
 
+const BLOCK_LABELS = [
+  "Weapons",
+  "Armour",
+  "Wargear",
+  "Vehicle",
+  "Special",
+  "Support",
+] as const;
+
+export type BlockLabel = (typeof BLOCK_LABELS)[number];
+
+const STARTING_LABELS: Record<string, BlockLabel> = {
+  weapons: "Weapons",
+  armour: "Armour",
+  cards: "Wargear",
+};
+
+const GROUP_LABELS: Record<string, BlockLabel> = {
+  wargear: "Wargear",
+  special: "Special",
+  support: "Support",
+};
+
+export type BlockLine =
+  | { kind: "starting"; key: string; line: StartingLine }
+  | { kind: "plain"; key: string; label: string }
+  | { kind: "option"; key: string; line: TakenLine }
+  | { kind: "datafax"; key: string; line: DatafaxLine }
+  | { kind: "item"; key: string; line: ItemLine }
+  | { kind: "card"; key: string; line: CardLine }
+  | { kind: "vehicleCard"; key: string; line: VehicleCardLine };
+
+export type BlockGroup = { label: BlockLabel; lines: BlockLine[] };
+
+export function blockGroups(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  price: UnitPrice | undefined,
+  army: UnitTaken[] = [unit],
+): BlockGroup[] {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return [];
+  }
+  const groupOf = (optionId: number): BlockLabel =>
+    GROUP_LABELS[
+      held.catalogue.unitOptions.find((option) => option.id === optionId)
+        ?.option_group ?? ""
+    ] ?? "Wargear";
+  const datafax = datafaxLines(catalogues, unit, price);
+  const vehicleCards = vehicleCardLines(catalogues, list, unit, price);
+  const placed: [BlockLabel, BlockLine][] = [
+    ...startingLines(catalogues, unit).map((line): [BlockLabel, BlockLine] => [
+      STARTING_LABELS[line.key.split("-")[0]] ?? "Wargear",
+      { kind: "starting", key: `starting-${line.key}`, line },
+    ]),
+    ...(datafax.fixed
+      ? [
+          [
+            "Weapons",
+            { kind: "plain", key: "datafax-fixed", label: datafax.fixed },
+          ] satisfies [BlockLabel, BlockLine],
+        ]
+      : []),
+    ...(vehicleCards.carried
+      ? [
+          [
+            "Vehicle",
+            {
+              kind: "plain",
+              key: "vehicle-cards-carried",
+              label: vehicleCards.carried,
+            },
+          ] satisfies [BlockLabel, BlockLine],
+        ]
+      : []),
+    ...takenLines(catalogues, unit, price).map(
+      (line): [BlockLabel, BlockLine] => [
+        groupOf(line.optionId),
+        { kind: "option", key: `option-${line.optionId}`, line },
+      ],
+    ),
+    ...datafax.taken.map((line): [BlockLabel, BlockLine] => [
+      "Wargear",
+      { kind: "datafax", key: `datafax-${line.rowId}`, line },
+    ]),
+    ...itemLines(catalogues, unit).map((line): [BlockLabel, BlockLine] => [
+      groupOf(line.slot.viaOptionId),
+      { kind: "item", key: `item-${line.key}`, line },
+    ]),
+    ...cardLines(catalogues, unit, price, army).map(
+      (line): [BlockLabel, BlockLine] => [
+        "Wargear",
+        { kind: "card", key: `card-${line.key}`, line },
+      ],
+    ),
+    ...vehicleCards.taken.map((line): [BlockLabel, BlockLine] => [
+      "Vehicle",
+      { kind: "vehicleCard", key: line.key, line },
+    ]),
+  ];
+  return BLOCK_LABELS.map((label) => ({
+    label,
+    lines: placed.filter(([at]) => at === label).map(([, line]) => line),
+  })).filter((group) => group.lines.length > 0);
+}
+
 export const choicesToMake = (catalogues: Catalogues, unit: UnitTaken) =>
   toMake(catalogues, unit).count;
 

@@ -25,6 +25,7 @@ import {
 } from "@/lib/list-draft";
 import {
   type BandGroup,
+  type BlockLine,
   type CountLine,
   type GoneChoice,
   MUST_TAKE_ONE_OF,
@@ -37,19 +38,17 @@ import {
   type StartingWeapon,
   type UnitHolder,
   bandGroups,
+  blockGroups,
   cardKey,
-  cardLines,
   cardOffer,
   choiceName,
   countLines,
-  datafaxLines,
   dropDatafax,
   dropOption,
   fitDatafax,
   inPanelOrder,
   isGoneChoice,
   itemKey,
-  itemLines,
   listChoicesToMake,
   loadDatafax,
   modelsLine,
@@ -64,7 +63,6 @@ import {
   removeCard,
   removeItem,
   removeVehicleCard,
-  startingLines,
   stepCard,
   stepSet,
   stepStarting,
@@ -77,11 +75,9 @@ import {
   takeItem,
   takeBackWeapon,
   takeOption,
-  takenLines,
   toMakeLine,
   unitName,
   unitToAdd,
-  vehicleCardLines,
   vehicleCardOffer,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
@@ -107,6 +103,7 @@ const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
 const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
 const PLAIN_CLASS = "py-2 text-lg";
 const REASON_CLASS = "-mt-1 pb-2 text-sm";
+const LABEL_CLASS = "font-subtitle text-xs uppercase tracking-widest";
 const INDENTS = ["", "pl-6", "pl-12", "pl-18"];
 const GONE_NOTE = "No longer in the army list.";
 const KEPT = "carried as well as the";
@@ -352,6 +349,25 @@ const TakenRow: React.FC<{
   </div>
 );
 
+const Labelled: React.FC<{
+  label: string;
+  repeated: boolean;
+  children: React.ReactNode;
+}> = ({ label, repeated, children }): React.JSX.Element => (
+  <div className="flex flex-col md:flex-row md:items-baseline md:gap-x-3">
+    <dt
+      className={clsx(
+        LABEL_CLASS,
+        "md:shrink-0 md:w-24",
+        !repeated && "pt-2 md:pt-0",
+      )}
+    >
+      <span className={clsx(repeated && "sr-only")}>{label}</span>
+    </dt>
+    <dd className="min-w-0 grow">{children}</dd>
+  </div>
+);
+
 function SectionRows<T>({
   name,
   items,
@@ -430,8 +446,7 @@ const UnitBlock: React.FC<{
   const panel = optionPanel(catalogues, unit);
   const offer = cardOffer(catalogues, list, unit, army);
   const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
-  const vehicleCards = vehicleCardLines(catalogues, list, unit, price);
-  const datafax = datafaxLines(catalogues, unit, price);
+  const groups = blockGroups(catalogues, list, unit, price, army);
   const pairs = panelPairs(catalogues, list, unit, army);
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
@@ -674,6 +689,206 @@ const UnitBlock: React.FC<{
     </div>
   );
 
+  const blockLine = (each: BlockLine) => {
+    if (each.kind === "plain") {
+      return <p className={PLAIN_CLASS}>{each.label}</p>;
+    }
+    if (each.kind === "starting") {
+      const { line } = each;
+      const set = line.set;
+      if (!set) {
+        return <p className={PLAIN_CLASS}>{line.label}</p>;
+      }
+      return (
+        <div className={LINE_CLASS}>
+          <span className="min-w-0">{line.label}</span>
+          <span className="grow" />
+          {set.single ? (
+            <ChipButton
+              glyph={TIMES}
+              label={`Remove ${set.name}`}
+              onClick={() =>
+                onChange(unit.key, (held) =>
+                  removeSet(catalogues, held, set.profileId, set.alternative),
+                )
+              }
+            />
+          ) : (
+            <span className="flex shrink-0 items-baseline gap-x-6">
+              <ChipButton
+                glyph={MINUS}
+                label={`One fewer ${set.name}`}
+                hold={set.holdFewer}
+                onClick={() =>
+                  onChange(unit.key, (held) =>
+                    stepSet(
+                      catalogues,
+                      held,
+                      set.profileId,
+                      set.alternative,
+                      -1,
+                    ),
+                  )
+                }
+                onHold={() =>
+                  onChange(unit.key, (held) =>
+                    stepSet(
+                      catalogues,
+                      held,
+                      set.profileId,
+                      set.alternative,
+                      -1,
+                      true,
+                    ),
+                  )
+                }
+              />
+              <ChipButton
+                glyph="+"
+                label={`One more ${set.name}`}
+                disabled={!set.more}
+                hold={set.holdMore}
+                onClick={() =>
+                  onChange(unit.key, (held) =>
+                    stepSet(
+                      catalogues,
+                      held,
+                      set.profileId,
+                      set.alternative,
+                      1,
+                    ),
+                  )
+                }
+                onHold={() =>
+                  onChange(unit.key, (held) =>
+                    stepSet(
+                      catalogues,
+                      held,
+                      set.profileId,
+                      set.alternative,
+                      1,
+                      true,
+                    ),
+                  )
+                }
+              />
+            </span>
+          )}
+        </div>
+      );
+    }
+    if (each.kind === "option") {
+      const { line } = each;
+      return (
+        <TakenRow
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepOption(catalogues, held, line.optionId, by, holding),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              dropOption(catalogues, held, line.optionId),
+            )
+          }
+        />
+      );
+    }
+    if (each.kind === "datafax") {
+      const { line } = each;
+      return (
+        <TakenRow
+          line={line}
+          onStep={(by) =>
+            onChange(unit.key, (held) =>
+              stepDatafax(catalogues, held, line.rowId, by),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              dropDatafax(catalogues, held, line.rowId),
+            )
+          }
+        />
+      );
+    }
+    if (each.kind === "item") {
+      const { line } = each;
+      return (
+        <TakenRow
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepItem(catalogues, held, line.slot, by, holding),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              removeItem(catalogues, held, line.slot),
+            )
+          }
+        />
+      );
+    }
+    if (each.kind === "vehicleCard") {
+      const { line } = each;
+      return (
+        <TakenRow
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepVehicleCard(catalogues, list, held, line.cardId, by, holding),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              removeVehicleCard(catalogues, held, line.cardId),
+            )
+          }
+        />
+      );
+    }
+    const { line } = each;
+    return (
+      <>
+        <TakenRow
+          line={line}
+          moreReason={
+            line.heldBy.length > 0
+              ? `reason-${unit.key}-${line.key}`
+              : undefined
+          }
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepCard(
+                catalogues,
+                list,
+                held,
+                line.profileId,
+                line.cardId,
+                by,
+                holding,
+                army,
+              ),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              removeCard(held, line.profileId, line.cardId),
+            )
+          }
+        />
+        {line.heldBy.length > 0 && (
+          <Reason id={`reason-${unit.key}-${line.key}`}>
+            The other {line.name} is held by{" "}
+            <HolderLinks holders={line.heldBy} />.
+          </Reason>
+        )}
+      </>
+    );
+  };
+
   return (
     <>
       <div className={clsx(HEAD_CLASS, "pb-2")}>
@@ -697,201 +912,20 @@ const UnitBlock: React.FC<{
       {counts.filter((line) => line.entry).map(countLine)}
       {models && <p className={PLAIN_CLASS}>{models}</p>}
       {counts.filter((line) => !line.entry).map(countLine)}
-      {startingLines(catalogues, unit).map((line) => {
-        const set = line.set;
-        if (!set) {
-          return (
-            <p key={line.key} className={PLAIN_CLASS}>
-              {line.label}
-            </p>
-          );
-        }
-        return (
-          <div key={line.key} className={LINE_CLASS}>
-            <span className="min-w-0">{line.label}</span>
-            <span className="grow" />
-            {set.single ? (
-              <ChipButton
-                glyph={TIMES}
-                label={`Remove ${set.name}`}
-                onClick={() =>
-                  onChange(unit.key, (held) =>
-                    removeSet(catalogues, held, set.profileId, set.alternative),
-                  )
-                }
-              />
-            ) : (
-              <span className="flex shrink-0 items-baseline gap-x-6">
-                <ChipButton
-                  glyph={MINUS}
-                  label={`One fewer ${set.name}`}
-                  hold={set.holdFewer}
-                  onClick={() =>
-                    onChange(unit.key, (held) =>
-                      stepSet(
-                        catalogues,
-                        held,
-                        set.profileId,
-                        set.alternative,
-                        -1,
-                      ),
-                    )
-                  }
-                  onHold={() =>
-                    onChange(unit.key, (held) =>
-                      stepSet(
-                        catalogues,
-                        held,
-                        set.profileId,
-                        set.alternative,
-                        -1,
-                        true,
-                      ),
-                    )
-                  }
-                />
-                <ChipButton
-                  glyph="+"
-                  label={`One more ${set.name}`}
-                  disabled={!set.more}
-                  hold={set.holdMore}
-                  onClick={() =>
-                    onChange(unit.key, (held) =>
-                      stepSet(
-                        catalogues,
-                        held,
-                        set.profileId,
-                        set.alternative,
-                        1,
-                      ),
-                    )
-                  }
-                  onHold={() =>
-                    onChange(unit.key, (held) =>
-                      stepSet(
-                        catalogues,
-                        held,
-                        set.profileId,
-                        set.alternative,
-                        1,
-                        true,
-                      ),
-                    )
-                  }
-                />
-              </span>
-            )}
-          </div>
-        );
-      })}
-      {datafax.fixed && <p className={PLAIN_CLASS}>{datafax.fixed}</p>}
-      {vehicleCards.carried && (
-        <p className={PLAIN_CLASS}>{vehicleCards.carried}</p>
-      )}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
-      {takenLines(catalogues, unit, price).map((line) => (
-        <TakenRow
-          key={line.optionId}
-          line={line}
-          onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
-              stepOption(catalogues, held, line.optionId, by, holding),
-            )
-          }
-          onRemove={() =>
-            onChange(unit.key, (held) =>
-              dropOption(catalogues, held, line.optionId),
-            )
-          }
-        />
-      ))}
-      {datafax.taken.map((line) => (
-        <TakenRow
-          key={`datafax-${line.rowId}`}
-          line={line}
-          onStep={(by) =>
-            onChange(unit.key, (held) =>
-              stepDatafax(catalogues, held, line.rowId, by),
-            )
-          }
-          onRemove={() =>
-            onChange(unit.key, (held) =>
-              dropDatafax(catalogues, held, line.rowId),
-            )
-          }
-        />
-      ))}
-      {vehicleCards.taken.map((line) => (
-        <TakenRow
-          key={line.key}
-          line={line}
-          onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
-              stepVehicleCard(catalogues, list, held, line.cardId, by, holding),
-            )
-          }
-          onRemove={() =>
-            onChange(unit.key, (held) =>
-              removeVehicleCard(catalogues, held, line.cardId),
-            )
-          }
-        />
-      ))}
-      {itemLines(catalogues, unit).map((line) => (
-        <TakenRow
-          key={line.key}
-          line={line}
-          onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
-              stepItem(catalogues, held, line.slot, by, holding),
-            )
-          }
-          onRemove={() =>
-            onChange(unit.key, (held) =>
-              removeItem(catalogues, held, line.slot),
-            )
-          }
-        />
-      ))}
-      {cardLines(catalogues, unit, price, army).map((line) => (
-        <Fragment key={line.key}>
-          <TakenRow
-            line={line}
-            moreReason={
-              line.heldBy.length > 0
-                ? `reason-${unit.key}-${line.key}`
-                : undefined
-            }
-            onStep={(by, holding) =>
-              onChange(unit.key, (held) =>
-                stepCard(
-                  catalogues,
-                  list,
-                  held,
-                  line.profileId,
-                  line.cardId,
-                  by,
-                  holding,
-                  army,
-                ),
-              )
-            }
-            onRemove={() =>
-              onChange(unit.key, (held) =>
-                removeCard(held, line.profileId, line.cardId),
-              )
-            }
-          />
-          {line.heldBy.length > 0 && (
-            <Reason id={`reason-${unit.key}-${line.key}`}>
-              The other {line.name} is held by{" "}
-              <HolderLinks holders={line.heldBy} />.
-            </Reason>
+      {groups.length > 0 && (
+        <dl className="flex flex-col gap-1">
+          {groups.map((group) =>
+            group.lines.map((each, index) => (
+              <Labelled key={each.key} label={group.label} repeated={index > 0}>
+                {blockLine(each)}
+              </Labelled>
+            )),
           )}
-        </Fragment>
-      ))}
+        </dl>
+      )}
       {toMake && <p className={PLAIN_CLASS}>{toMake}</p>}
       {goneChoices.map((row) => (
         <div key={row.choiceId} className="flex flex-col gap-1">

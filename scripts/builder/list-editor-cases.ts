@@ -5,6 +5,7 @@ import { itemName, wordedItem } from "@/lib/item-words";
 import { type DraftStorage, readDraft, writeDraft } from "@/lib/list-draft";
 import {
   type BandGroup,
+  type BlockGroup,
   type ItemSlot,
   MUST_TAKE_ONE_OF,
   type PanelPairs,
@@ -12,6 +13,7 @@ import {
   itemKey,
   panelPairs,
   bandGroups,
+  blockGroups,
   cardAllowance,
   cardLines,
   cardOffer,
@@ -8462,6 +8464,322 @@ const pairCases: ListEditorCase[] = [
   },
 ];
 
+const BLOCK_SOURCE = "LB-239 and LB-239 · Later, read 9 December 2026";
+
+const blockView = (groups: BlockGroup[]) =>
+  groups.map((group) => [
+    group.label,
+    group.lines.map((each) => [
+      each.kind,
+      each.kind === "plain" ? each.label : each.line.label,
+    ]),
+  ]);
+
+const mixedCatalogues = new Map([
+  [
+    14,
+    {
+      ...vehicleCatalogues.get(14)!,
+      unitOptions: [
+        ...vehicleCatalogues.get(14)!.unitOptions,
+        offeredOption(9901, 298, {
+          name: "Special option",
+          option_group: "special",
+          whole_unit: true,
+        }),
+        offeredOption(9902, 298, { name: "Wargear option", whole_unit: true }),
+      ],
+      entryOptions: [
+        ...vehicleCatalogues.get(14)!.entryOptions,
+        optionPrice(9901, 402, 9901, 10, PER_ENTRY),
+        optionPrice(9902, 402, 9902, 5, PER_ENTRY),
+      ],
+    } as unknown as Catalogue,
+  ],
+]);
+
+const blockCases: ListEditorCase[] = [
+  {
+    id: "LE-155",
+    label:
+      "what a unit starts with stands under Weapons, Armour and Wargear, in that order (LB-239)",
+    source: BLOCK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const blockOf = (unit: UnitTaken) =>
+        blockView(
+          blockGroups(
+            startCatalogues,
+            listOf({ armyListId: unit.listId }),
+            unit,
+            undefined,
+          ),
+        );
+      expect(problems, "two profiles", blockOf(startUnit(7, 21, "squad")), [
+        [
+          "Weapons",
+          [
+            ["starting", "Sergeant – Laspistol, Sword, Frag Grenade"],
+            ["starting", "Guardsman – Lasgun, Frag Grenade"],
+          ],
+        ],
+        ["Armour", [["starting", "Flak Armour"]]],
+      ]);
+      expect(
+        problems,
+        "a starting card",
+        blockOf(startUnit(5, 10, "terminators")),
+        [
+          ["Weapons", [["starting", "Storm Bolter, Power Fist"]]],
+          ["Armour", [["starting", "Terminator Armour"]]],
+          ["Wargear", [["starting", "Targeter"]]],
+        ],
+      );
+      expect(
+        problems,
+        "no catalogue",
+        blockGroups(
+          startCatalogues,
+          listOf({ armyListId: 99 }),
+          { ...startUnit(7, 21, "squad"), listId: 99 },
+          undefined,
+        ),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-156",
+    label:
+      "under Wargear the starting cards come first, then a taken item or card (LB-239 · Later)",
+    source: BLOCK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const armed = guardTaking(startUnit(7, 21, "squad"), "Bolt Pistol");
+      expect(
+        problems,
+        "an item",
+        blockView(
+          blockGroups(
+            startCatalogues,
+            listOf({ armyListId: 7 }),
+            armed,
+            undefined,
+          ),
+        ),
+        [
+          [
+            "Weapons",
+            [
+              ["starting", "Sergeant – Laspistol, Sword, Frag Grenade"],
+              ["starting", "Guardsman – Lasgun, Frag Grenade"],
+            ],
+          ],
+          ["Armour", [["starting", "Flak Armour"]]],
+          ["Wargear", [["item", "Sergeant – Bolt Pistol"]]],
+        ],
+      );
+      const ragnar = takingCards(settled(cardUnit(12, 240)), 248, 30);
+      expect(
+        problems,
+        "a card",
+        blockView(blockGroups(cardCatalogues, cardList(12), ragnar, undefined)),
+        [
+          [
+            "Wargear",
+            [
+              ["starting", "Master-crafted Bolt Pistol, Frostfang"],
+              ["card", "Storm Shield"],
+            ],
+          ],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-157",
+    label:
+      "a taken option or item takes the label of its group, Wargear before Special (LB-239 · Later)",
+    source: BLOCK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const offerBlock = (unit: UnitTaken) =>
+        blockView(
+          blockGroups(
+            offerCatalogues,
+            listOf({ armyListId: unit.listId }),
+            unit,
+            offerPrice(unit),
+          ),
+        );
+      expect(
+        problems,
+        "wargear options",
+        offerBlock(taking(taking(servitors(), 290, 2), 291, 3)),
+        [
+          [
+            "Wargear",
+            [
+              ["option", "Hand Flamer ×2"],
+              ["option", "Laspistol ×3"],
+            ],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "a special option",
+        offerBlock(taking(offerUnit(7, 41, "lord"), 102, 2)),
+        [["Special", [["option", "Mastery Level ×2"]]]],
+      );
+      const squad = takingItems(
+        sectionUnit(1, 176, "squad"),
+        slot(379, 392),
+        slot(353, 237, 196),
+      );
+      expect(
+        problems,
+        "items of two groups",
+        blockView(
+          blockGroups(
+            sectionCatalogues,
+            listOf({ armyListId: 1 }),
+            squad,
+            undefined,
+          ),
+        ),
+        [
+          ["Wargear", [["item", "Colonel – Chainsword"]]],
+          ["Special", [["item", "Crazed"]]],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-158",
+    label:
+      "a vehicle's fixed datafax weapons stand under Weapons and a datafax pick under Wargear (LB-239, LB-239 · Later)",
+    source: BLOCK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const picked = faxStep(vehicle(410), 34);
+      expect(
+        problems,
+        "block",
+        blockView(
+          blockGroups(
+            datafaxCatalogues,
+            listOf({ armyListId: 40 }),
+            picked,
+            priceList(datafaxCatalogues, [picked]).units[0],
+          ),
+        ),
+        [
+          ["Weapons", [["plain", "Multilaser"]]],
+          ["Wargear", [["datafax", "Lascannon"]]],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-159",
+    label:
+      "under Vehicle the cards a profile starts with come first, then the vehicle cards taken (LB-239 · Later)",
+    source: BLOCK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const vehicleBlockOf = (unit: UnitTaken) =>
+        blockView(
+          blockGroups(
+            vehicleCatalogues,
+            vehicleList(unit.listId),
+            unit,
+            vehiclePrice(unit),
+          ),
+        );
+      expect(
+        problems,
+        "Wazdakka",
+        vehicleBlockOf(fitting(vehicleUnit(14, 402), 10)),
+        [
+          [
+            "Vehicle",
+            [
+              [
+                "plain",
+                "Kustom Force Field, Squig Fuel Injector, Supercharged Engine, Reinforced Armour",
+              ],
+              ["vehicleCard", "Searchlight"],
+            ],
+          ],
+        ],
+      );
+      const three: UnitTaken = { ...vehicleUnit(1, 204), vehicles: 3 };
+      expect(
+        problems,
+        "Sentinels",
+        vehicleBlockOf(fitting(fitting(three, 10), 10)),
+        [["Vehicle", [["vehicleCard", "Searchlight ×2"]]]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-160",
+    label:
+      "the block runs Wargear, Vehicle, Special whatever order the lines were taken in (LB-239 · Later)",
+    source: BLOCK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const list = vehicleList(14);
+      const added = unitToAdd(mixedCatalogues, list, 402, undefined, "mixed");
+      if (!added) {
+        return ["entry 402 gave no unit to add"];
+      }
+      const taken = takeOption(
+        mixedCatalogues,
+        takeOption(
+          mixedCatalogues,
+          stepVehicleCard(mixedCatalogues, list, added, 10, 1, false),
+          9901,
+        ),
+        9902,
+      );
+      expect(
+        problems,
+        "block",
+        blockView(
+          blockGroups(
+            mixedCatalogues,
+            list,
+            taken,
+            priceList(mixedCatalogues, [taken]).units[0],
+          ),
+        ),
+        [
+          ["Wargear", [["option", "Wargear option"]]],
+          [
+            "Vehicle",
+            [
+              [
+                "plain",
+                "Kustom Force Field, Squig Fuel Injector, Supercharged Engine, Reinforced Armour",
+              ],
+              ["vehicleCard", "Searchlight"],
+            ],
+          ],
+          ["Special", [["option", "Special option"]]],
+        ],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -8863,4 +9181,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...countCases,
   ...vehicleCardCases,
   ...pairCases,
+  ...blockCases,
 ];
