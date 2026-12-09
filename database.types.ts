@@ -3298,6 +3298,7 @@ export type Database = {
           discard_after_use: boolean
           id: number
           name: string
+          narrower_than_deck: boolean
           needs_vehicle_card_id: number | null
           origin: string
           points: number
@@ -3312,6 +3313,7 @@ export type Database = {
           discard_after_use?: boolean
           id?: number
           name: string
+          narrower_than_deck?: boolean
           needs_vehicle_card_id?: number | null
           origin: string
           points: number
@@ -3325,6 +3327,7 @@ export type Database = {
           discard_after_use?: boolean
           id?: number
           name?: string
+          narrower_than_deck?: boolean
           needs_vehicle_card_id?: number | null
           origin?: string
           points?: number

@@ -206,6 +206,14 @@ held_cards = ({o["wargear_card_id"] for o in rows("unit_options", "wargear_card_
                if o["wargear_card_id"] is not None and not o["optional"]}
               | {c["wargear_card_id"] for c in rows("unit_profile_wargear_cards", "wargear_card_id")})
 restricted_cards = sorted(rows("wargear_cards", "id,name,restriction"), key=lambda c: c["id"])
+vehicle_card_eligibility = {}
+for e in sorted(rows("vehicle_card_eligibility",
+                     "vehicle_card_id,unit_id,unit_type_id,excluded,position"),
+                key=lambda e: (e["vehicle_card_id"], e["position"])):
+    vehicle_card_eligibility.setdefault(e["vehicle_card_id"], []).append(
+        stripped({"u": e["unit_id"], "ut": e["unit_type_id"], "x": e["excluded"]}))
+narrowed_cards = sorted(rows("vehicle_cards", "id,name,narrower_than_deck"), key=lambda c: c["id"])
+unit_factions = {u["id"]: u["faction_id"] for u in rows("units", "id,faction_id")}
 sections = sorted(rows("wargear_categories", "id,army_list_id,category,note,limit_scope,"
                        "limit_max,limit_min,combination_counts_as_one,distinct_items"),
                   key=lambda c: c["id"])
@@ -369,6 +377,14 @@ requirements = {
     "cards": [stripped({"id": c["id"], "n": c["name"], "r": c["restriction"],
                         "e": card_eligibility.get(c["id"]), "h": c["id"] in held_cards or None})
               for c in restricted_cards if c["restriction"] or c["id"] in card_eligibility],
+    "vehicle_cards": [stripped({"id": c["id"], "n": c["name"], "m": c["narrower_than_deck"] or None,
+                                "e": vehicle_card_eligibility.get(c["id"])})
+                      for c in narrowed_cards
+                      if c["narrower_than_deck"] or c["id"] in vehicle_card_eligibility],
+    "datafax_decks": [{"id": d["id"], "f": unit_factions[d["unit_id"]],
+                       "d": d["vehicle_card_availability_id"]}
+                      for d in sorted(rows("datafaxes", "id,unit_id,vehicle_card_availability_id"),
+                                      key=lambda d: d["id"])],
     "affiliations": [{"id": a["id"], "l": a["army_list_id"], "label": a["label"], "n": a["name"]}
                      for a in sorted(rows("affiliations", "id,army_list_id,label,name"),
                                      key=lambda a: a["id"])],

@@ -77,6 +77,11 @@
     {"key": "wargear_card:146:Chalice of Lives", "reason": "Pestilaan only: no unit holds the bearer yet, LB-217"},
     {"key": "wargear_card:148:Polymorphine", "reason": "Callidus Assassins only: the temple Assassin is not yet written, LB-221"}
   ],
+  "vehicle_card_eligibility": [
+    {"key": "vehicle_card:37:Spiked Hubs", "reason": "Pirate Bikes only: no Pirate Bike is held yet, so the card is offered to no one, LB-231"},
+    {"key": "vehicle_card:38:Evil Ginevil Test Engine", "reason": "Pirate Bikes only: no Pirate Bike is held yet, so the card is offered to no one, LB-231"},
+    {"key": "vehicle_card:39:Big Smokey", "reason": "Pirate Bikes only: no Pirate Bike is held yet, so the card is offered to no one, LB-231"}
+  ],
   "design_components": [
     {"key": "components/FilterField.tsx", "reason": "rendered through RowFilter in the JumpBar specimen"},
     {"key": "components/ItemWords.tsx", "reason": "the words of the list page's Equipment row; the row's form stays in the page"},

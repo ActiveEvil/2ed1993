@@ -79,6 +79,10 @@ an affiliation_id. card_eligibility holds LB-211 and LB-217 for wargear cards in
 the same form: a card with eligibility rows has a restriction, and a restriction
 saying "only" has rows or is held by a compulsory option or a profile row
 (LB-219); a card whose bearer is not yet held is exempted.
+vehicle_card_eligibility holds LB-231: a vehicle card marked narrower_than_deck
+has eligibility rows, and only a marked card has them; a card whose vehicle is
+not yet held is exempted. datafax_deck holds LB-232: the datafaxes of one
+faction all hold the same deck, a null deck counting as one.
 affiliation_list holds LB14D-4: an affiliation gates or
 fixes only rows on its own list, and an entry's affiliation_label names a
 label some affiliation on that list carries. mastery_level_max holds BF-3 (a):
@@ -774,6 +778,30 @@ def card_eligibility_checks(req):
                    f"{head}: {restriction!r} has no eligibility rows and no character holds it")
 
 
+def vehicle_card_eligibility_checks(req):
+    for card in req.get("vehicle_cards", ()):
+        label = f"{card['id']}:{card['n']}"
+        head = f"vehicle_cards {card['id']}"
+        if card.get("e") and not card.get("m"):
+            yield ("vehicle_card_eligibility", "vehicle_card", label,
+                   f"{head}: has eligibility rows and is not marked narrower_than_deck")
+        if card.get("m") and not card.get("e"):
+            yield ("vehicle_card_eligibility", "vehicle_card", label,
+                   f"{head}: is marked narrower_than_deck and has no eligibility rows")
+
+
+def datafax_deck_checks(req):
+    factions = {}
+    for datafax in req.get("datafax_decks", ()):
+        factions.setdefault(datafax["f"], {}).setdefault(datafax["d"], []).append(datafax["id"])
+    for faction, decks in sorted(factions.items(), key=lambda f: (f[0] is None, f[0] or 0)):
+        if len(decks) > 1:
+            held = "; ".join(f"deck {'none' if d is None else d}: datafaxes {', '.join(map(str, ids))}"
+                             for d, ids in sorted(decks.items(), key=lambda h: (h[0] is None, h[0] or 0)))
+            yield ("datafax_deck", "faction", str(faction),
+                   f"faction {faction}: its datafaxes hold more than one deck ({held})")
+
+
 def affiliation_checks(req):
     values = {a["id"]: a for a in req.get("affiliations", [])}
     labels = {(a["l"], a["label"]) for a in values.values()}
@@ -1222,6 +1250,8 @@ def main():
         found += replaces_checks(requirements)
         found += eligibility_checks(requirements)
         found += card_eligibility_checks(requirements)
+        found += vehicle_card_eligibility_checks(requirements)
+        found += datafax_deck_checks(requirements)
         found += affiliation_checks(requirements)
         found += mastery_checks(requirements)
         found += replaced_checks(requirements)
