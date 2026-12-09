@@ -76,6 +76,12 @@ add("mission", "mission_cards",
     "name,description,primary_objective,secondary_objective,special_rules", "name",
     "description", "primary_objective", "secondary_objective", "special_rules")
 add("strategy", "strategy_cards", "name,description", "name", "description")
+for card in rows("strategy_cards", "name,restriction,restriction_link"):
+    if card["restriction"]:
+        text = card["restriction"]
+        if card["restriction_link"]:
+            text = f'<a href="{card["restriction_link"]}">{text}</a>'
+        texts.append({"k": "strategy_restriction", "n": card["name"], "t": text})
 add("psychic", "psychic_power_cards", "name,description,note", "name", "description", "note")
 add("warp", "special_warp_cards", "name,description", "name", "description")
 add("unit", "units", "name,profile_description", "name", "profile_description")

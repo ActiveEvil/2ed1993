@@ -13,7 +13,11 @@ export const StrategyCardRandomiser: React.FC<{
   }[];
 }> = ({ baseHref, cards }): React.JSX.Element => {
   const [origins, setOrigins] = useState(
-    new Set(cards.map(({ origin }) => origin)),
+    new Set(
+      cards
+        .map(({ origin }) => origin)
+        .filter((origin) => !origin.startsWith("Citadel Journal")),
+    ),
   );
   const [excludeVirusOutbreak, setExcludeVirusOutbreak] = useState(true);
   const [fightingTyranids, setFightingTyranids] = useState(false);
@@ -149,7 +153,11 @@ export const MissionCardRandomiser: React.FC<{
     new Set(
       cards
         .map(({ origin }) => origin)
-        .filter((origin) => origin !== originCodexTyranids),
+        .filter(
+          (origin) =>
+            origin !== originCodexTyranids &&
+            !origin.startsWith("Citadel Journal"),
+        ),
     ),
   );
   const [fightingAsTyranids, setFightingAsTyranids] = useState(false);

@@ -1,5 +1,6 @@
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { MissionCardRandomiser } from "@/components/CardRandomisers";
+import { SectionHeading } from "@/components/Heading";
 import { Highlighter } from "@/components/Highlighter";
 import { dimensionsOf } from "@/components/ImageWithCredit";
 import { Panel } from "@/components/Panel";
@@ -18,6 +19,77 @@ export function generateMetadata(): Metadata {
       "The Mission cards of Warhammer 40,000 2nd Edition, giving the primary objective, any secondary objective and the victory points, each marked with its source.",
   };
 }
+
+const MissionCard: React.FC<{
+  card: {
+    anchor: string;
+    name: string;
+    origin: string;
+    description: string | null;
+    primary_objective: string;
+    secondary_objective: string | null;
+    special_rules: string | null;
+  };
+}> = ({ card }): React.JSX.Element => (
+  <article
+    id={card.anchor}
+    className="flex flex-col items-center gap-2 p-4 border-4 border-frame bg-2ed-dark-blue target:border-2ed-dark-yellow shadow-lg"
+  >
+    <h3 className="font-subtitle uppercase text-2xl text-2ed-light-yellow text-center">
+      {card.name}
+    </h3>
+    <div className="flex flex-col gap-4 p-4 w-full h-full bg-card-face text-2ed-black">
+      {card.description && (
+        <p
+          className="text-lg"
+          dangerouslySetInnerHTML={{
+            __html: card.description,
+          }}
+        />
+      )}
+      <div className="flex flex-col gap-2">
+        <h4 className="font-subtitle font-bold text-xl text-2ed-dark-red text-center">
+          Primary Objective
+        </h4>
+        <div
+          className="dynamic-content flex flex-col gap-2"
+          dangerouslySetInnerHTML={{
+            __html: card.primary_objective,
+          }}
+        />
+      </div>
+      {card.secondary_objective && (
+        <div className="flex flex-col gap-2">
+          <h4 className="font-subtitle font-bold text-xl text-2ed-dark-red text-center">
+            Secondary Objective
+          </h4>
+          <div
+            className="dynamic-content flex flex-col gap-2"
+            dangerouslySetInnerHTML={{
+              __html: card.secondary_objective,
+            }}
+          />
+        </div>
+      )}
+      {card.special_rules && (
+        <div className="flex flex-col gap-2">
+          <h4 className="font-subtitle font-bold text-xl text-2ed-dark-red text-center">
+            Special Rules
+          </h4>
+          <div
+            className="dynamic-content flex flex-col gap-2"
+            dangerouslySetInnerHTML={{
+              __html: card.special_rules,
+            }}
+          />
+        </div>
+      )}
+    </div>
+    <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-4 w-full">
+      <p className="font-block text-sm text-2ed-white">{card.origin}</p>
+    </div>
+  </article>
+);
 
 export default async function Page() {
   const [
@@ -50,6 +122,12 @@ export default async function Page() {
       anchor: deckCardAnchorId(card.name, card.origin),
     }));
     const origins = [...new Set(cards.map(({ origin }) => origin))];
+    const journal = cards.filter(({ origin }) =>
+      origin.startsWith("Citadel Journal"),
+    );
+    const standard = cards.filter(
+      ({ origin }) => !origin.startsWith("Citadel Journal"),
+    );
 
     return (
       <>
@@ -92,71 +170,26 @@ export default async function Page() {
                 }))}
               />
             </section>
-            <section className="grid md:grid-cols-2 gap-4">
-              {cards.map((card) => (
-                <article
-                  key={card.anchor}
-                  id={card.anchor}
-                  className="flex flex-col items-center gap-2 p-4 border-4 border-frame bg-2ed-dark-blue target:border-2ed-dark-yellow shadow-lg"
-                >
-                  <h2 className="font-subtitle uppercase text-2xl text-2ed-light-yellow text-center">
-                    {card.name}
-                  </h2>
-                  <div className="flex flex-col gap-4 p-4 w-full h-full bg-card-face text-2ed-black">
-                    {card.description && (
-                      <p
-                        className="text-lg"
-                        dangerouslySetInnerHTML={{
-                          __html: card.description,
-                        }}
-                      />
-                    )}
-                    <div className="flex flex-col gap-2">
-                      <h3 className="font-subtitle font-bold text-xl text-2ed-dark-red text-center">
-                        Primary Objective
-                      </h3>
-                      <div
-                        className="dynamic-content flex flex-col gap-2"
-                        dangerouslySetInnerHTML={{
-                          __html: card.primary_objective,
-                        }}
-                      />
-                    </div>
-                    {card.secondary_objective && (
-                      <div className="flex flex-col gap-2">
-                        <h3 className="font-subtitle font-bold text-xl text-2ed-dark-red text-center">
-                          Secondary Objective
-                        </h3>
-                        <div
-                          className="dynamic-content flex flex-col gap-2"
-                          dangerouslySetInnerHTML={{
-                            __html: card.secondary_objective,
-                          }}
-                        />
-                      </div>
-                    )}
-                    {card.special_rules && (
-                      <div className="flex flex-col gap-2">
-                        <h3 className="font-subtitle font-bold text-xl text-2ed-dark-red text-center">
-                          Special Rules
-                        </h3>
-                        <div
-                          className="dynamic-content flex flex-col gap-2"
-                          dangerouslySetInnerHTML={{
-                            __html: card.special_rules,
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-4 w-full">
-                    <p className="font-block text-sm text-2ed-white">
-                      {card.origin}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </section>
+            {standard.length > 0 && (
+              <section id="Standard_Deck" className="flex flex-col gap-4">
+                <SectionHeading>Standard Deck</SectionHeading>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {standard.map((card) => (
+                    <MissionCard key={card.anchor} card={card} />
+                  ))}
+                </div>
+              </section>
+            )}
+            {journal.length > 0 && (
+              <section id="Citadel_Journal" className="flex flex-col gap-4">
+                <SectionHeading>Citadel Journal</SectionHeading>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {journal.map((card) => (
+                    <MissionCard key={card.anchor} card={card} />
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         </Panel>
       </>

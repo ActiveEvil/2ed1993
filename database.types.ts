@@ -2471,6 +2471,8 @@ export type Database = {
           id: number
           name: string
           origin: string
+          restriction: string | null
+          restriction_link: string | null
           updated_at: string | null
         }
         ComputedFields: never
@@ -2480,6 +2482,8 @@ export type Database = {
           id?: number
           name: string
           origin: string
+          restriction?: string | null
+          restriction_link?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -2488,6 +2492,8 @@ export type Database = {
           id?: number
           name?: string
           origin?: string
+          restriction?: string | null
+          restriction_link?: string | null
           updated_at?: string | null
         }
         Relationships: []

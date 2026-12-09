@@ -29,6 +29,9 @@ army_list_entries.note are rendered through dangerouslySetInnerHTML, so
 `unit_wargear`, `damage_chart`, `datafax_location`, `datafax_annotation`,
 `unit_rule`, `unit_rule_note`, `wargear_cat_intro`, `army_list` and `entry`
 are HTML kinds.
+strategy_cards.restriction is plain JSX, the kind `strategy_restriction`; the
+dump wraps it in a link to restriction_link where it has one, so the link
+checks reach the stored URL.
 A unit rule's prose may carry a D6 chart, so `unit_rule` ids join the
 duplicate_id cross-check under a namespace of their own — every unit rule on
 an army-list page shares that page.
