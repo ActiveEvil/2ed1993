@@ -1605,6 +1605,7 @@ export type Database = {
           transport_detail: string | null
           unit_id: number
           updated_at: string | null
+          vehicle_card_availability_id: number | null
         }
         ComputedFields: never
         Insert: {
@@ -1632,6 +1633,7 @@ export type Database = {
           transport_detail?: string | null
           unit_id: number
           updated_at?: string | null
+          vehicle_card_availability_id?: number | null
         }
         Update: {
           capacity_inside?: number | null
@@ -1658,6 +1660,7 @@ export type Database = {
           transport_detail?: string | null
           unit_id?: number
           updated_at?: string | null
+          vehicle_card_availability_id?: number | null
         }
         Relationships: [
           {
@@ -1672,6 +1675,13 @@ export type Database = {
             columns: ["unit_id"]
             isOneToOne: true
             referencedRelation: "units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datafaxes_vehicle_card_availability_id_fkey"
+            columns: ["vehicle_card_availability_id"]
+            isOneToOne: false
+            referencedRelation: "availabilities"
             referencedColumns: ["id"]
           },
         ]
@@ -3234,6 +3244,53 @@ export type Database = {
           },
         ]
       }
+      vehicle_card_eligibility: {
+        Row: {
+          excluded: boolean
+          position: number
+          unit_id: number | null
+          unit_type_id: number | null
+          vehicle_card_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          excluded?: boolean
+          position?: number
+          unit_id?: number | null
+          unit_type_id?: number | null
+          vehicle_card_id: number
+        }
+        Update: {
+          excluded?: boolean
+          position?: number
+          unit_id?: number | null
+          unit_type_id?: number | null
+          vehicle_card_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_card_eligibility_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "units"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_card_eligibility_unit_type_id_fkey"
+            columns: ["unit_type_id"]
+            isOneToOne: false
+            referencedRelation: "unit_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_card_eligibility_vehicle_card_id_fkey"
+            columns: ["vehicle_card_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_cards: {
         Row: {
           created_at: string
@@ -3241,6 +3298,7 @@ export type Database = {
           discard_after_use: boolean
           id: number
           name: string
+          needs_vehicle_card_id: number | null
           origin: string
           points: number
           points_basis_id: number | null
@@ -3254,6 +3312,7 @@ export type Database = {
           discard_after_use?: boolean
           id?: number
           name: string
+          needs_vehicle_card_id?: number | null
           origin: string
           points: number
           points_basis_id?: number | null
@@ -3266,6 +3325,7 @@ export type Database = {
           discard_after_use?: boolean
           id?: number
           name?: string
+          needs_vehicle_card_id?: number | null
           origin?: string
           points?: number
           points_basis_id?: number | null
@@ -3273,6 +3333,13 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "vehicle_cards_needs_vehicle_card_id_fkey"
+            columns: ["needs_vehicle_card_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_cards"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "vehicle_cards_points_basis_id_fkey"
             columns: ["points_basis_id"]
