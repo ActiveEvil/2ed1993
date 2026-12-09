@@ -37,6 +37,7 @@ import {
   type StartingWeapon,
   type UnitHolder,
   bandGroups,
+  cardKey,
   cardLines,
   cardOffer,
   choiceName,
@@ -47,11 +48,13 @@ import {
   fitDatafax,
   inPanelOrder,
   isGoneChoice,
+  itemKey,
   itemLines,
   listChoicesToMake,
   loadDatafax,
   modelsLine,
   optionPanel,
+  panelPairs,
   removeSet,
   orderForSaving,
   priceLabel,
@@ -241,6 +244,7 @@ const CardRow: React.FC<
     indent?: string;
     reasonId: string;
     reasons?: (string | false)[];
+    pair?: React.ReactNode;
     onClick: () => void;
   } & React.PropsWithChildren
 > = ({
@@ -248,6 +252,7 @@ const CardRow: React.FC<
   indent,
   reasonId,
   reasons = [],
+  pair,
   onClick,
   children,
 }): React.JSX.Element => {
@@ -269,16 +274,18 @@ const CardRow: React.FC<
             </span>
           </>
         )}
-        <ChipButton
-          glyph={card.taken ? TIMES : "+"}
-          label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
-          disabled={off}
-          describedBy={describedBy([
-            Boolean(card.why) && `${reasonId}-why`,
-            ...reasons,
-          ])}
-          onClick={onClick}
-        />
+        {pair ?? (
+          <ChipButton
+            glyph={card.taken ? TIMES : "+"}
+            label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
+            disabled={off}
+            describedBy={describedBy([
+              Boolean(card.why) && `${reasonId}-why`,
+              ...reasons,
+            ])}
+            onClick={onClick}
+          />
+        )}
       </div>
       {card.why && <Reason id={`${reasonId}-why`}>{card.why}</Reason>}
       {children}
@@ -287,6 +294,33 @@ const CardRow: React.FC<
 };
 
 type Change = (key: string, next: (unit: UnitTaken) => UnitTaken) => void;
+
+type Step = (by: 1 | -1, holding?: boolean) => void;
+
+const StepPair: React.FC<{
+  line: { name: string; more: boolean; holdFewer: boolean; holdMore: boolean };
+  moreReason?: string;
+  onStep: Step;
+}> = ({ line, moreReason, onStep }): React.JSX.Element => (
+  <span className="flex shrink-0 items-baseline gap-x-6">
+    <ChipButton
+      glyph={MINUS}
+      label={`One fewer ${line.name}`}
+      hold={line.holdFewer}
+      onClick={() => onStep(-1)}
+      onHold={() => onStep(-1, true)}
+    />
+    <ChipButton
+      glyph="+"
+      label={`One more ${line.name}`}
+      disabled={!line.more}
+      hold={line.holdMore}
+      describedBy={moreReason}
+      onClick={() => onStep(1)}
+      onHold={() => onStep(1, true)}
+    />
+  </span>
+);
 
 const TakenRow: React.FC<{
   line: {
@@ -299,7 +333,7 @@ const TakenRow: React.FC<{
     holdMore: boolean;
   };
   moreReason?: string;
-  onStep: (by: 1 | -1, holding?: boolean) => void;
+  onStep: Step;
   onRemove: () => void;
 }> = ({ line, moreReason, onStep, onRemove }): React.JSX.Element => (
   <div className={LINE_CLASS}>
@@ -307,24 +341,7 @@ const TakenRow: React.FC<{
     <span className={LEADER_CLASS} aria-hidden="true" />
     <span className={FIGURE_CLASS}>{line.price}</span>
     {line.stepped ? (
-      <span className="flex shrink-0 items-baseline gap-x-6">
-        <ChipButton
-          glyph={MINUS}
-          label={`One fewer ${line.name}`}
-          hold={line.holdFewer}
-          onClick={() => onStep(-1)}
-          onHold={() => onStep(-1, true)}
-        />
-        <ChipButton
-          glyph="+"
-          label={`One more ${line.name}`}
-          disabled={!line.more}
-          hold={line.holdMore}
-          describedBy={moreReason}
-          onClick={() => onStep(1)}
-          onHold={() => onStep(1, true)}
-        />
-      </span>
+      <StepPair line={line} moreReason={moreReason} onStep={onStep} />
     ) : (
       <ChipButton
         glyph={TIMES}
@@ -415,9 +432,11 @@ const UnitBlock: React.FC<{
   const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
   const vehicleCards = vehicleCardLines(catalogues, list, unit, price);
   const datafax = datafaxLines(catalogues, unit, price);
+  const pairs = panelPairs(catalogues, list, unit, army);
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
     const reasonId = `reason-${unit.key}-${group.profileId}-${card.cardId}`;
+    const pair = pairs.cards.get(cardKey(group.profileId, card.cardId));
     return (
       <CardRow
         key={`card-${group.profileId}-${card.cardId}`}
@@ -425,6 +444,32 @@ const UnitBlock: React.FC<{
         indent={INDENTS[at]}
         reasonId={reasonId}
         reasons={[card.heldBy.length > 0 && `${reasonId}-held`]}
+        pair={
+          pair && (
+            <StepPair
+              line={pair}
+              moreReason={
+                pair.heldBy.length > 0
+                  ? `reason-${unit.key}-${pair.key}`
+                  : undefined
+              }
+              onStep={(by, holding) =>
+                onChange(unit.key, (held) =>
+                  stepCard(
+                    catalogues,
+                    list,
+                    held,
+                    group.profileId,
+                    card.cardId,
+                    by,
+                    holding,
+                    army,
+                  ),
+                )
+              }
+            />
+          )
+        }
         onClick={() =>
           onChange(unit.key, (held) =>
             card.taken
@@ -451,21 +496,43 @@ const UnitBlock: React.FC<{
     );
   };
 
-  const vehicleCardRow = (card: OfferedVehicleCard, at: number) => (
-    <CardRow
-      key={`vehicle-card-${card.cardId}`}
-      card={card}
-      indent={INDENTS[at]}
-      reasonId={`reason-${unit.key}-vehicle-${card.cardId}`}
-      onClick={() =>
-        onChange(unit.key, (held) =>
-          card.taken
-            ? removeVehicleCard(catalogues, held, card.cardId)
-            : stepVehicleCard(catalogues, list, held, card.cardId, 1),
-        )
-      }
-    />
-  );
+  const vehicleCardRow = (card: OfferedVehicleCard, at: number) => {
+    const pair = pairs.vehicleCards.get(card.cardId);
+    return (
+      <CardRow
+        key={`vehicle-card-${card.cardId}`}
+        card={card}
+        indent={INDENTS[at]}
+        reasonId={`reason-${unit.key}-vehicle-${card.cardId}`}
+        pair={
+          pair && (
+            <StepPair
+              line={pair}
+              onStep={(by, holding) =>
+                onChange(unit.key, (held) =>
+                  stepVehicleCard(
+                    catalogues,
+                    list,
+                    held,
+                    card.cardId,
+                    by,
+                    holding,
+                  ),
+                )
+              }
+            />
+          )
+        }
+        onClick={() =>
+          onChange(unit.key, (held) =>
+            card.taken
+              ? removeVehicleCard(catalogues, held, card.cardId)
+              : stepVehicleCard(catalogues, list, held, card.cardId, 1),
+          )
+        }
+      />
+    );
+  };
 
   const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
     <li key={`datafax-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
@@ -982,18 +1049,35 @@ const UnitBlock: React.FC<{
                             <span className={FIGURE_CLASS}>{item.price}</span>
                           </>
                         )}
-                        <ChipButton
-                          glyph={item.taken ? TIMES : "+"}
-                          label={`${item.taken ? "Remove" : "Add"} ${item.name}`}
-                          disabled={!item.taken && !item.open}
-                          onClick={() =>
-                            onChange(unit.key, (held) =>
-                              item.taken
-                                ? removeItem(catalogues, held, item.slot)
-                                : takeItem(catalogues, held, item.slot),
-                            )
-                          }
-                        />
+                        {pairs.items.has(itemKey(item.slot)) ? (
+                          <StepPair
+                            line={pairs.items.get(itemKey(item.slot))!}
+                            onStep={(by, holding) =>
+                              onChange(unit.key, (held) =>
+                                stepItem(
+                                  catalogues,
+                                  held,
+                                  item.slot,
+                                  by,
+                                  holding,
+                                ),
+                              )
+                            }
+                          />
+                        ) : (
+                          <ChipButton
+                            glyph={item.taken ? TIMES : "+"}
+                            label={`${item.taken ? "Remove" : "Add"} ${item.name}`}
+                            disabled={!item.taken && !item.open}
+                            onClick={() =>
+                              onChange(unit.key, (held) =>
+                                item.taken
+                                  ? removeItem(catalogues, held, item.slot)
+                                  : takeItem(catalogues, held, item.slot),
+                              )
+                            }
+                          />
+                        )}
                       </li>
                     );
                     const startingRow = (weapon: StartingWeapon) => (
@@ -1141,18 +1225,35 @@ const UnitBlock: React.FC<{
                             <span className={FIGURE_CLASS}>{offered.cost}</span>
                           </>
                         )}
-                        <ChipButton
-                          glyph={offered.taken ? TIMES : "+"}
-                          label={`${offered.taken ? "Remove" : "Add"} ${offered.name}`}
-                          disabled={!offered.taken && !offered.open}
-                          onClick={() =>
-                            onChange(unit.key, (held) =>
-                              offered.taken
-                                ? dropOption(catalogues, held, offered.id)
-                                : takeOption(catalogues, held, offered.id),
-                            )
-                          }
-                        />
+                        {pairs.options.has(offered.id) ? (
+                          <StepPair
+                            line={pairs.options.get(offered.id)!}
+                            onStep={(by, holding) =>
+                              onChange(unit.key, (held) =>
+                                stepOption(
+                                  catalogues,
+                                  held,
+                                  offered.id,
+                                  by,
+                                  holding,
+                                ),
+                              )
+                            }
+                          />
+                        ) : (
+                          <ChipButton
+                            glyph={offered.taken ? TIMES : "+"}
+                            label={`${offered.taken ? "Remove" : "Add"} ${offered.name}`}
+                            disabled={!offered.taken && !offered.open}
+                            onClick={() =>
+                              onChange(unit.key, (held) =>
+                                offered.taken
+                                  ? dropOption(catalogues, held, offered.id)
+                                  : takeOption(catalogues, held, offered.id),
+                              )
+                            }
+                          />
+                        )}
                       </li>,
                     ];
                   })}

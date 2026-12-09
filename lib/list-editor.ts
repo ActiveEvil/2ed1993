@@ -2715,6 +2715,9 @@ export function takenLines(
   });
 }
 
+export const itemKey = (slot: ItemSlot): string =>
+  `${slot.viaOptionId}-${slot.profileId ?? ""}-${slot.itemId}`;
+
 export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
   const held = heldOf(catalogues, unit);
   if (!held) {
@@ -2737,7 +2740,7 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
         const stepped = rule.mode !== "uniform" && rule.each > 1;
         return [
           {
-            key: `${slot.viaOptionId}-${slot.profileId ?? ""}-${slot.itemId}`,
+            key: itemKey(slot),
             slot,
             name,
             label: withPlace(
@@ -3964,6 +3967,9 @@ export function reconcileCards(
   return same ? unit : withCards(unit, kept);
 }
 
+export const cardKey = (profileId: number, cardId: number): string =>
+  `card-${profileId}-${cardId}`;
+
 export function cardLines(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -4002,7 +4008,7 @@ export function cardLines(
         ),
     );
     return {
-      key: `card-${taken.profileId}-${taken.cardId}`,
+      key: cardKey(taken.profileId, taken.cardId),
       profileId: taken.profileId,
       cardId: taken.cardId,
       name,
@@ -4355,6 +4361,45 @@ export function vehicleCardLines(
         holdMore: more,
       };
     }),
+  };
+}
+
+export type PanelPairs = {
+  options: Map<number, TakenLine>;
+  items: Map<string, ItemLine>;
+  cards: Map<string, CardLine>;
+  vehicleCards: Map<number, VehicleCardLine>;
+};
+
+export function panelPairs(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[] = [unit],
+): PanelPairs {
+  const aboveOne = <Line extends { holdFewer: boolean }>(lines: Line[]) =>
+    lines.filter((line) => line.holdFewer);
+  return {
+    options: new Map(
+      aboveOne(takenLines(catalogues, unit, undefined)).map((line) => [
+        line.optionId,
+        line,
+      ]),
+    ),
+    items: new Map(
+      aboveOne(itemLines(catalogues, unit)).map((line) => [line.key, line]),
+    ),
+    cards: new Map(
+      aboveOne(cardLines(catalogues, unit, undefined, army)).map((line) => [
+        line.key,
+        line,
+      ]),
+    ),
+    vehicleCards: new Map(
+      aboveOne(vehicleCardLines(catalogues, list, unit, undefined).taken).map(
+        (line) => [line.cardId, line],
+      ),
+    ),
   };
 }
 

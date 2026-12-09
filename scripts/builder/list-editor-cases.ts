@@ -7,6 +7,10 @@ import {
   type BandGroup,
   type ItemSlot,
   MUST_TAKE_ONE_OF,
+  type PanelPairs,
+  cardKey,
+  itemKey,
+  panelPairs,
   bandGroups,
   cardAllowance,
   cardLines,
@@ -8330,6 +8334,134 @@ const vehicleCardCases: ListEditorCase[] = [
   },
 ];
 
+const PAIRS_SOURCE = "LB-238 and LB-238 · Later, read 9 December 2026";
+
+const pairView = (pairs: PanelPairs) => ({
+  options: [...pairs.options].map(([id, line]) => [
+    id,
+    line.more,
+    line.holdMore,
+  ]),
+  items: [...pairs.items].map(([key, line]) => [key, line.more, line.holdMore]),
+  cards: [...pairs.cards].map(([key, line]) => [
+    key,
+    line.more,
+    line.heldBy.map((holder) => holder.name),
+  ]),
+  vehicleCards: [...pairs.vehicleCards].map(([id, line]) => [
+    id,
+    line.more,
+    line.holdMore,
+  ]),
+});
+
+const NO_PAIRS = { options: [], items: [], cards: [], vehicleCards: [] };
+
+const pairCases: ListEditorCase[] = [
+  {
+    id: "LE-151",
+    label:
+      "an option counted above one takes the pair in the panel, by models and by mastery levels (LB-238)",
+    source: PAIRS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pairsOf = (unit: UnitTaken) =>
+        pairView(panelPairs(offerCatalogues, cardList(unit.listId), unit));
+      const five = servitors();
+      expect(problems, "at one", pairsOf(taking(five, 290)), NO_PAIRS);
+      const armed = taking(taking(five, 290, 2), 291, 3);
+      expect(problems, "above one", pairsOf(armed), {
+        ...NO_PAIRS,
+        options: [
+          [290, true, false],
+          [291, true, false],
+        ],
+      });
+      expect(
+        problems,
+        "back to one",
+        pairsOf(stepping(stepping(armed, 290, -1), 291, -1, 2)),
+        NO_PAIRS,
+      );
+      const lord = offerUnit(7, 41, "lord");
+      expect(problems, "level 1", pairsOf(taking(lord, 102)), NO_PAIRS);
+      expect(problems, "level 2", pairsOf(taking(lord, 102, 2)), {
+        ...NO_PAIRS,
+        options: [[102, true, true]],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-152",
+    label:
+      "an item held twice takes the pair in the panel (LB-238 · Later, LB-187)",
+    source: PAIRS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pairsOf = (unit: UnitTaken) =>
+        pairView(panelPairs(sectionCatalogues, cardList(unit.listId), unit));
+      const veteran = upgraded(sectionUnit(5, 11, "tactical"), 22);
+      const fist = slot(62, 21, 12);
+      const one = takingItems(veteran, fist);
+      expect(problems, "at one", pairsOf(one), NO_PAIRS);
+      expect(problems, "at two", pairsOf(steppingItem(one, fist, 1)), {
+        ...NO_PAIRS,
+        items: [[itemKey(fist), true, true]],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-153",
+    label:
+      "a wargear card held by two models takes the pair in the panel (LB-238)",
+    source: PAIRS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pairsOf = (unit: UnitTaken, army: UnitTaken[]) =>
+        pairView(panelPairs(countCatalogues, cardList(14), unit, army));
+      const gitz = reconcileCards(
+        countCatalogues,
+        cardList(14),
+        takeOption(countCatalogues, countUnit(14, 369, "pirates"), 453),
+      );
+      const one = countStep(gitz, [gitz], 324, 101);
+      expect(problems, "at one", pairsOf(one, [one]), NO_PAIRS);
+      const two = countStep(one, [one], 324, 101);
+      expect(problems, "at two", pairsOf(two, [two]), {
+        ...NO_PAIRS,
+        cards: [[cardKey(324, 101), false, []]],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-154",
+    label:
+      "a vehicle card on two Sentinels takes the pair in the panel, and its plus is off on all three (LB-238)",
+    source: PAIRS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pairsOf = (unit: UnitTaken) =>
+        pairView(panelPairs(vehicleCatalogues, vehicleList(1), unit));
+      const three: UnitTaken = { ...vehicleUnit(1, 204), vehicles: 3 };
+      const one = fitting(three, 10);
+      expect(problems, "at one", pairsOf(one), NO_PAIRS);
+      const two = fitting(one, 10);
+      expect(problems, "at two", pairsOf(two), {
+        ...NO_PAIRS,
+        vehicleCards: [[10, true, true]],
+      });
+      expect(problems, "at three", pairsOf(fitting(two, 10)), {
+        ...NO_PAIRS,
+        vehicleCards: [[10, false, false]],
+      });
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -8730,4 +8862,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...cardCases,
   ...countCases,
   ...vehicleCardCases,
+  ...pairCases,
 ];
