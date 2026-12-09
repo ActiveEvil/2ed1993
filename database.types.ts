@@ -2471,6 +2471,7 @@ export type Database = {
           id: number
           name: string
           origin: string
+          position: number | null
           restriction: string | null
           restriction_link: string | null
           updated_at: string | null
@@ -2482,6 +2483,7 @@ export type Database = {
           id?: number
           name: string
           origin: string
+          position?: number | null
           restriction?: string | null
           restriction_link?: string | null
           updated_at?: string | null
@@ -2492,6 +2494,7 @@ export type Database = {
           id?: number
           name?: string
           origin?: string
+          position?: number | null
           restriction?: string | null
           restriction_link?: string | null
           updated_at?: string | null

@@ -1,11 +1,12 @@
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { StrategyCardRandomiser } from "@/components/CardRandomisers";
+import { CHIP_CLASS } from "@/components/Chip";
 import { SectionHeading } from "@/components/Heading";
-import { Highlighter } from "@/components/Highlighter";
+import { Highlighter, HighlighterLink } from "@/components/Highlighter";
 import { dimensionsOf } from "@/components/ImageWithCredit";
 import { Panel } from "@/components/Panel";
 import { TitleBand } from "@/components/TitleBand";
-import { deckCardAnchorId } from "@/lib/anchors";
+import { deckCardAnchorId, generateAnchorId } from "@/lib/anchors";
 import { pageTitle } from "@/lib/metadata";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import Link from "next/link";
@@ -30,15 +31,16 @@ const StrategyCard: React.FC<{
     restriction: string | null;
     restriction_link: string | null;
   };
-}> = ({ card }): React.JSX.Element => (
+  as?: "h3" | "h4";
+}> = ({ card, as: Heading = "h3" }): React.JSX.Element => (
   <article
     id={card.anchor}
     className="flex flex-col items-center gap-2 p-4 border-4 border-frame bg-2ed-dark-red target:border-2ed-light-yellow shadow-xl"
   >
     <div className="flex flex-col gap-4 p-4 w-full h-full bg-card-face text-2ed-black">
-      <h3 className="font-subtitle uppercase text-2xl text-2ed-dark-blue text-center">
+      <Heading className="font-subtitle uppercase text-2xl text-2ed-dark-blue text-center">
         {card.name}
-      </h3>
+      </Heading>
       <div
         className="dynamic-content flex flex-col gap-2"
         dangerouslySetInnerHTML={{
@@ -78,7 +80,9 @@ export default async function Page() {
       .single(),
     supabase
       .from("strategy_cards")
-      .select("id, origin, name, description, restriction, restriction_link")
+      .select(
+        "id, origin, name, description, restriction, restriction_link, position",
+      )
       .order("name"),
   ]);
   const hero = heroImage?.images ?? null;
@@ -95,9 +99,37 @@ export default async function Page() {
       anchor: deckCardAnchorId(card.name, card.origin),
     }));
     const origins = [...new Set(cards.map(({ origin }) => origin))];
-    const journal = cards.filter(({ origin }) =>
-      origin.startsWith("Citadel Journal"),
-    );
+    const journal = origins
+      .filter((origin) => origin.startsWith("Citadel Journal"))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+      .map((origin) => {
+        const inOrigin = cards
+          .filter((card) => card.origin === origin)
+          .sort(
+            (a, b) =>
+              (a.position ?? Infinity) - (b.position ?? Infinity) ||
+              a.name.localeCompare(b.name),
+          );
+        const restrictions = [
+          ...new Set(inOrigin.map(({ restriction }) => restriction)),
+        ].filter((restriction) => restriction !== null);
+
+        return {
+          origin,
+          unrestricted: inOrigin.filter(({ restriction }) => !restriction),
+          groups: restrictions.map((restriction) => {
+            const heading = restriction.replace(/ only$/, "");
+
+            return {
+              heading,
+              id: generateAnchorId(`${origin} ${heading}`),
+              cards: inOrigin.filter(
+                (card) => card.restriction === restriction,
+              ),
+            };
+          }),
+        };
+      });
     const standard = cards.filter(
       ({ origin }) => !origin.startsWith("Citadel Journal"),
     );
@@ -153,16 +185,59 @@ export default async function Page() {
                 </div>
               </section>
             )}
-            {journal.length > 0 && (
-              <section id="Citadel_Journal" className="flex flex-col gap-4">
-                <SectionHeading>Citadel Journal</SectionHeading>
-                <div className="grid md:grid-cols-2 gap-4">
-                  {journal.map((card) => (
-                    <StrategyCard key={card.anchor} card={card} />
-                  ))}
-                </div>
+            {journal.map(({ origin, unrestricted, groups }) => (
+              <section
+                key={origin}
+                id={generateAnchorId(origin)}
+                className="flex flex-col gap-4"
+              >
+                <SectionHeading>{origin}</SectionHeading>
+                {groups.length > 0 && (
+                  <div className="flex flex-wrap gap-x-2 gap-y-4">
+                    {groups.map((group) => (
+                      <HighlighterLink
+                        key={group.id}
+                        href={`/card-decks/strategy-cards#${group.id}`}
+                        className={CHIP_CLASS}
+                      >
+                        {group.heading}
+                      </HighlighterLink>
+                    ))}
+                  </div>
+                )}
+                {unrestricted.length > 0 && (
+                  <div className="grid md:grid-cols-2 gap-4">
+                    {unrestricted.map((card) => (
+                      <StrategyCard key={card.anchor} card={card} />
+                    ))}
+                  </div>
+                )}
+                {groups.length > 0 && (
+                  <div className="flex flex-col gap-8">
+                    {groups.map((group) => (
+                      <section
+                        key={group.id}
+                        id={group.id}
+                        className="flex flex-col gap-4"
+                      >
+                        <h3 className="font-subtitle text-2xl">
+                          {group.heading}
+                        </h3>
+                        <div className="grid md:grid-cols-2 gap-4">
+                          {group.cards.map((card) => (
+                            <StrategyCard
+                              key={card.anchor}
+                              card={card}
+                              as="h4"
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                )}
               </section>
-            )}
+            ))}
           </div>
         </Panel>
       </>

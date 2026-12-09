@@ -5,7 +5,7 @@ import { Highlighter } from "@/components/Highlighter";
 import { dimensionsOf } from "@/components/ImageWithCredit";
 import { Panel } from "@/components/Panel";
 import { TitleBand } from "@/components/TitleBand";
-import { deckCardAnchorId } from "@/lib/anchors";
+import { deckCardAnchorId, generateAnchorId } from "@/lib/anchors";
 import { pageTitle } from "@/lib/metadata";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import { Metadata } from "next/types";
@@ -122,9 +122,13 @@ export default async function Page() {
       anchor: deckCardAnchorId(card.name, card.origin),
     }));
     const origins = [...new Set(cards.map(({ origin }) => origin))];
-    const journal = cards.filter(({ origin }) =>
-      origin.startsWith("Citadel Journal"),
-    );
+    const journal = origins
+      .filter((origin) => origin.startsWith("Citadel Journal"))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+      .map((origin) => ({
+        origin,
+        cards: cards.filter((card) => card.origin === origin),
+      }));
     const standard = cards.filter(
       ({ origin }) => !origin.startsWith("Citadel Journal"),
     );
@@ -180,16 +184,20 @@ export default async function Page() {
                 </div>
               </section>
             )}
-            {journal.length > 0 && (
-              <section id="Citadel_Journal" className="flex flex-col gap-4">
-                <SectionHeading>Citadel Journal</SectionHeading>
+            {journal.map(({ origin, cards }) => (
+              <section
+                key={origin}
+                id={generateAnchorId(origin)}
+                className="flex flex-col gap-4"
+              >
+                <SectionHeading>{origin}</SectionHeading>
                 <div className="grid md:grid-cols-2 gap-4">
-                  {journal.map((card) => (
+                  {cards.map((card) => (
                     <MissionCard key={card.anchor} card={card} />
                   ))}
                 </div>
               </section>
-            )}
+            ))}
           </div>
         </Panel>
       </>
