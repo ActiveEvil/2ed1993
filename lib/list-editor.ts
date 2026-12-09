@@ -37,6 +37,7 @@ import {
   type SetTaken,
   type UnitPrice,
   type UnitTaken,
+  type VehicleCardTaken,
   type WargearCardTaken,
   type WeaponPutDown,
   cardPoints,
@@ -46,6 +47,7 @@ import {
   priceRow,
   smallestSelection,
   upgradeTarget,
+  vehicleCardRate,
 } from "@/lib/pricing";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 
@@ -4021,6 +4023,339 @@ export function cardLines(
           : [],
     };
   });
+}
+
+const VEHICLE_CARDS = "Vehicle cards";
+
+type VehicleCard = Catalogue["vehicleCards"][number];
+
+export type OfferedVehicleCard = {
+  cardId: number;
+  name: string;
+  source: string | null;
+  price: string | null;
+  taken: boolean;
+  open: boolean;
+  why: string | null;
+};
+
+export type VehicleCardOffer = {
+  label: string;
+  decks: { id: number; name: string; cards: OfferedVehicleCard[] }[];
+};
+
+export type VehicleCardLine = {
+  key: string;
+  cardId: number;
+  name: string;
+  label: string;
+  price: string;
+  stepped: boolean;
+  more: boolean;
+  holdFewer: boolean;
+  holdMore: boolean;
+};
+
+function vehicleOf(held: Held) {
+  const { catalogue } = held;
+  const unitIds = [
+    held.entry.unit_id,
+    ...byPosition(held.options)
+      .filter((option) => !option.optional && option.alternative === 0)
+      .map((option) => option.granted_unit_id),
+  ];
+  for (const unitId of unitIds) {
+    const row = catalogue.units.find((each) => each.id === unitId);
+    if (row?.datafaxes) {
+      return { unit: row, datafax: row.datafaxes };
+    }
+  }
+  return null;
+}
+
+const carriedCards = (held: Held): number[] =>
+  byPosition(
+    held.catalogue.units.find((row) => row.id === held.entry.unit_id)
+      ?.unit_profiles ?? [],
+  ).flatMap((profile) =>
+    byPosition(profile.unit_profile_vehicle_cards).map(
+      (row) => row.vehicle_card_id,
+    ),
+  );
+
+function vehicleAdmitted(
+  catalogue: Catalogue,
+  card: VehicleCard,
+  unit: { id: number; unit_type_id: number | null },
+) {
+  if (!card.narrower_than_deck) {
+    return true;
+  }
+  const rows = catalogue.vehicleCardEligibility.filter(
+    (row) =>
+      row.vehicle_card_id === card.id &&
+      (row.unit_id === unit.id ||
+        (row.unit_type_id !== null && row.unit_type_id === unit.unit_type_id)),
+  );
+  return rows.length > 0 && rows.every((row) => !row.excluded);
+}
+
+function fittingCards(
+  held: Held,
+  unit: UnitTaken,
+): { card: VehicleCard; deckId: number }[] {
+  const { catalogue } = held;
+  const vehicle = vehicleOf(held);
+  if (!vehicle) {
+    return [];
+  }
+  const own = vehicle.datafax.vehicle_card_availability_id;
+  const carried = carriedCards(held);
+  return catalogue.vehicleCards.flatMap((card) => {
+    const holds = (deckId: number | null) =>
+      card.vehicle_cards_availabilities.some(
+        (row) => row.availability_id === deckId,
+      );
+    const deckId = holds(own) ? own : holds(ANY_ARMY) ? ANY_ARMY : null;
+    return deckId !== null &&
+      vehicleCardRate(catalogue, unit, card) !== null &&
+      vehicleAdmitted(catalogue, card, vehicle.unit) &&
+      !carried.includes(card.id)
+      ? [{ card, deckId }]
+      : [];
+  });
+}
+
+const vehicleCardSource = (card: VehicleCard) =>
+  MAGAZINES.some((name) => card.origin.startsWith(name)) ? card.origin : null;
+
+const vehicleCardsOn = (unit: UnitTaken, cardId: number) =>
+  (unit.vehicleCards ?? []).find((taken) => taken.cardId === cardId);
+
+const needMet = (unit: UnitTaken, card: VehicleCard) =>
+  card.needs_vehicle_card_id === null ||
+  vehicleCardsOn(unit, card.needs_vehicle_card_id) !== undefined;
+
+export function vehicleCardOffer(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+): VehicleCardOffer | null {
+  const held = heldOf(catalogues, unit);
+  const fitting = held ? fittingCards(held, unit) : [];
+  if (!held || fitting.length === 0) {
+    return null;
+  }
+  const { catalogue } = held;
+  return {
+    label: VEHICLE_CARDS,
+    decks: [...catalogue.availabilities]
+      .sort(
+        (a, b) =>
+          Number(b.id === ANY_ARMY) - Number(a.id === ANY_ARMY) ||
+          a.position - b.position,
+      )
+      .map((deck) => ({
+        id: deck.id,
+        name: deck.name,
+        cards: fitting
+          .filter((each) => each.deckId === deck.id)
+          .map(({ card }) => card)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((card): OfferedVehicleCard => {
+            const source = vehicleCardSource(card);
+            const off = magazineOff(list, source);
+            const rate = vehicleCardRate(catalogue, unit, card);
+            const taken = vehicleCardsOn(unit, card.id) !== undefined;
+            return {
+              cardId: card.id,
+              name: card.name,
+              source,
+              price:
+                rate === null
+                  ? null
+                  : "points" in rate
+                    ? formatPoints(rate.points)
+                    : `+${rate.percent}%`,
+              taken,
+              open: !taken && off === null && needMet(unit, card),
+              why: off && `${off.option} is off.`,
+            };
+          }),
+      }))
+      .filter((deck) => deck.cards.length > 0),
+  };
+}
+
+function withVehicleCards(
+  unit: UnitTaken,
+  cards: VehicleCardTaken[],
+): UnitTaken {
+  const next: UnitTaken = { ...unit, vehicleCards: cards };
+  if (cards.length === 0) {
+    delete next.vehicleCards;
+  }
+  return next;
+}
+
+function onVehicles(taken: VehicleCardTaken, vehicles: number) {
+  const next: VehicleCardTaken = { ...taken, vehicles };
+  if (vehicles <= 1) {
+    delete next.vehicles;
+  }
+  return next;
+}
+
+export function stepVehicleCard(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  cardId: number,
+  by: 1 | -1,
+  holding = false,
+): UnitTaken {
+  const cards = unit.vehicleCards ?? [];
+  const taken = vehicleCardsOn(unit, cardId);
+  const count = taken ? (taken.vehicles ?? 1) : 0;
+  if (by < 0) {
+    if (!taken || (holding && count <= 1)) {
+      return unit;
+    }
+    return count <= 1
+      ? removeVehicleCard(catalogues, unit, cardId)
+      : withVehicleCards(
+          unit,
+          cards.map((each) =>
+            each === taken ? onVehicles(each, count - 1) : each,
+          ),
+        );
+  }
+  const held = heldOf(catalogues, unit);
+  const card = held
+    ? fittingCards(held, unit).find((each) => each.card.id === cardId)?.card
+    : undefined;
+  if (
+    !card ||
+    count >= (unit.vehicles ?? 1) ||
+    magazineOff(list, vehicleCardSource(card)) !== null ||
+    !needMet(unit, card)
+  ) {
+    return unit;
+  }
+  return withVehicleCards(
+    unit,
+    taken
+      ? cards.map((each) =>
+          each === taken ? onVehicles(each, count + 1) : each,
+        )
+      : [...cards, { cardId }],
+  );
+}
+
+export function removeVehicleCard(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  cardId: number,
+): UnitTaken {
+  const cards = catalogues.get(unit.listId)?.vehicleCards ?? [];
+  const needs = (taken: VehicleCardTaken) =>
+    cards.find((card) => card.id === taken.cardId)?.needs_vehicle_card_id ===
+    cardId;
+  return withVehicleCards(
+    unit,
+    (unit.vehicleCards ?? []).filter(
+      (taken) => taken.cardId !== cardId && !needs(taken),
+    ),
+  );
+}
+
+export function reconcileVehicleCards(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): UnitTaken {
+  const taken = unit.vehicleCards ?? [];
+  if (taken.length === 0) {
+    return unit;
+  }
+  const held = heldOf(catalogues, unit);
+  const fitting = held ? fittingCards(held, unit) : [];
+  const most = unit.vehicles ?? 1;
+  let kept = taken
+    .filter(
+      (each, index) =>
+        fitting.some(({ card }) => card.id === each.cardId) &&
+        taken.findIndex((other) => other.cardId === each.cardId) === index,
+    )
+    .map((each) =>
+      (each.vehicles ?? 1) > most ? onVehicles(each, most) : each,
+    );
+  for (;;) {
+    const met = kept.filter((each) => {
+      const need = fitting.find(({ card }) => card.id === each.cardId)?.card
+        .needs_vehicle_card_id;
+      return need === null || kept.some((other) => other.cardId === need);
+    });
+    if (met.length === kept.length) {
+      break;
+    }
+    kept = met;
+  }
+  return kept.length === taken.length &&
+    kept.every((each, index) => each === taken[index])
+    ? unit
+    : withVehicleCards(unit, kept);
+}
+
+export function vehicleCardLines(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  price: UnitPrice | undefined,
+): { carried: string | null; taken: VehicleCardLine[] } {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return { carried: null, taken: [] };
+  }
+  const cards = held.catalogue.vehicleCards;
+  const nameOf = (cardId: number) =>
+    cards.find((card) => card.id === cardId)?.name ?? "";
+  const most = unit.vehicles ?? 1;
+  const stepped = most > 1;
+  return {
+    carried: carriedCards(held).map(nameOf).join(", ") || null,
+    taken: (unit.vehicleCards ?? []).map((taken): VehicleCardLine => {
+      const card = cards.find((each) => each.id === taken.cardId);
+      const name = card?.name ?? "";
+      const count = taken.vehicles ?? 1;
+      const lines = (price?.lines ?? []).filter(
+        (line) =>
+          (line.key === "vehicle_card" ||
+            line.key === "vehicle_card_percent") &&
+          line.rows.some(
+            (row) => row.table === "vehicle_cards" && row.id === taken.cardId,
+          ),
+      );
+      const more =
+        stepped &&
+        count < most &&
+        card !== undefined &&
+        magazineOff(list, vehicleCardSource(card)) === null;
+      return {
+        key: `vehicle-card-${taken.cardId}`,
+        cardId: taken.cardId,
+        name,
+        label: count > 1 ? `${name} ${TIMES}${count}` : name,
+        price:
+          lines.length === 0
+            ? NO_PRICE
+            : formatPoints(sum(lines.map((line) => line.amount))),
+        stepped,
+        more,
+        holdFewer: stepped && count > 1,
+        holdMore: more,
+      };
+    }),
+  };
 }
 
 function toMake(

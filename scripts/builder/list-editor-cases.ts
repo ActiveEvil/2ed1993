@@ -35,8 +35,10 @@ import {
   putDownWeapon,
   reconcileCards,
   reconcileOptions,
+  reconcileVehicleCards,
   removeCard,
   removeItem,
+  removeVehicleCard,
   startingLines,
   stepCard,
   stepCount,
@@ -45,6 +47,7 @@ import {
   stepStarting,
   stepItem,
   stepOption,
+  stepVehicleCard,
   summaryLine,
   takeBackWeapon,
   takeItem,
@@ -52,6 +55,8 @@ import {
   takenLines,
   toMakeLine,
   unitToAdd,
+  vehicleCardLines,
+  vehicleCardOffer,
   withCount,
 } from "@/lib/list-editor";
 import { equipmentOption, optionName } from "@/lib/option-words";
@@ -7482,6 +7487,849 @@ const countCases: ListEditorCase[] = [
   },
 ];
 
+const VEHICLE_CARDS_SOURCE =
+  "code brief part 4c-iii-a v2, rows read 9 December 2026; the datafax weapons are left out, and the infantry entry 9001 is made up";
+
+const ELDAR = 3;
+const CHAOS = 5;
+const PER_WEAPON_UPGRADE = 7;
+const PER_LOCATION = 8;
+const PER_CENT_OF_VEHICLE = 9;
+const WD = (issue: number) => `White Dwarf ${issue}`;
+const CJ = (issue: number) => `Citadel Journal ${issue}`;
+
+const vehicleCard = (
+  id: number,
+  name: string,
+  points: number,
+  decks: number[],
+  rest: object = {},
+) => ({
+  id,
+  name,
+  points,
+  points_basis_id: null,
+  origin: "Dark Millennium",
+  needs_vehicle_card_id: null,
+  narrower_than_deck: false,
+  vehicle_cards_availabilities: decks.map((availability_id) => ({
+    availability_id,
+  })),
+  ...rest,
+});
+
+const NARROW = { narrower_than_deck: true };
+const GOD = { origin: "Codex: Chaos", needs_vehicle_card_id: 40 };
+
+const VEHICLE_CARDS = [
+  vehicleCard(1, "Bulldozer Blade", 15, [IMPERIUM, CHAOS]),
+  vehicleCard(2, "Heavy Flamer", 10, [IMPERIUM, CHAOS], {
+    points_basis_id: PER_WEAPON_UPGRADE,
+  }),
+  vehicleCard(3, "Storm Bolters", 5, [IMPERIUM], {
+    points_basis_id: PER_WEAPON_UPGRADE,
+  }),
+  vehicleCard(4, "Hunter-Killer Missile", 30, [IMPERIUM]),
+  vehicleCard(5, "Squig Fuel Injector", 5, [ORKS]),
+  vehicleCard(6, "Kustom Force Field", 20, [ORKS]),
+  vehicleCard(7, "Reinforced Armour", 10, [ANY_ARMY]),
+  vehicleCard(8, "Null-Shield", 35, [ANY_ARMY]),
+  vehicleCard(9, "Supercharged Engine", 5, [ANY_ARMY]),
+  vehicleCard(10, "Searchlight", 5, [ANY_ARMY]),
+  vehicleCard(11, "Vortex Detonator", 50, [ANY_ARMY], { origin: WD(178) }),
+  vehicleCard(12, "Electro-Hull", 10, [ANY_ARMY], { origin: WD(178) }),
+  vehicleCard(13, "Ceramite Armour", 50, [ANY_ARMY], { origin: WD(178) }),
+  vehicleCard(14, "Ablative Armour", 15, [ANY_ARMY], { origin: WD(178) }),
+  vehicleCard(15, "Moto-X", 10, [ORKS], { origin: WD(192), ...NARROW }),
+  vehicleCard(16, "Skrabbla", 10, [ORKS], { origin: WD(192), ...NARROW }),
+  vehicleCard(17, "'Oooge Xhausts", 5, [ORKS], {
+    origin: WD(192),
+    ...NARROW,
+  }),
+  vehicleCard(18, "Recon Pack", 20, [IMPERIUM], {
+    origin: WD(207),
+    ...NARROW,
+  }),
+  vehicleCard(19, "Command Comm-Link", 30, [IMPERIUM], {
+    origin: WD(207),
+    ...NARROW,
+  }),
+  vehicleCard(20, "Ammo Feed", 5, [IMPERIUM], {
+    origin: WD(207),
+    points_basis_id: PER_WEAPON_UPGRADE,
+    ...NARROW,
+  }),
+  vehicleCard(21, "Crystal Targeting Matrix", 5, [ELDAR], { origin: WD(207) }),
+  vehicleCard(22, "Vectored Engines", 25, [ELDAR], {
+    origin: WD(207),
+    ...NARROW,
+  }),
+  vehicleCard(23, "Spirit Stone", 15, [ELDAR], { origin: WD(207) }),
+  vehicleCard(24, "Holo-Field", 30, [ELDAR], { origin: WD(207), ...NARROW }),
+  vehicleCard(25, "Scythes", 5, [ANY_ARMY], { origin: WD(207) }),
+  vehicleCard(26, "Psycho-Sonic Screamers", 20, [ELDAR], { origin: WD(216) }),
+  vehicleCard(27, "Talons", 30, [ELDAR], { origin: WD(216) }),
+  vehicleCard(28, "Spectral Shield", 15, [ELDAR], { origin: WD(216) }),
+  vehicleCard(29, "Crystalline Web", 25, [ELDAR], {
+    origin: WD(216),
+    points_basis_id: PER_LOCATION,
+  }),
+  vehicleCard(30, "Ejector Seats", 5, [ANY_ARMY], { origin: CJ(6) }),
+  vehicleCard(31, "Fire Control System", 25, [ANY_ARMY], { origin: CJ(6) }),
+  vehicleCard(32, "Composite Armour", 30, [ANY_ARMY], { origin: CJ(6) }),
+  vehicleCard(33, "Scythes", 10, [ELDAR], { origin: CJ(8) }),
+  vehicleCard(34, "Spirit Controls", 10, [ELDAR], { origin: CJ(8) }),
+  vehicleCard(35, "Falcon Jets", 15, [ELDAR], { origin: CJ(8) }),
+  vehicleCard(36, "Star Engines", 10, [ELDAR], { origin: CJ(8) }),
+  vehicleCard(37, "Spiked Hubs", 10, [ORKS], { origin: CJ(14), ...NARROW }),
+  vehicleCard(38, "Evil Ginevil Test Engine", 10, [ORKS], {
+    origin: CJ(14),
+    ...NARROW,
+  }),
+  vehicleCard(39, "Big Smokey", 10, [ORKS], { origin: CJ(14), ...NARROW }),
+  vehicleCard(40, "Daemonic Possession", 25, [CHAOS], {
+    origin: "Codex: Chaos",
+    points_basis_id: PER_CENT_OF_VEHICLE,
+    ...NARROW,
+  }),
+  vehicleCard(41, "Nurgle Infestation", 20, [CHAOS], GOD),
+  vehicleCard(42, "Destroyer", 25, [CHAOS], { ...GOD, ...NARROW }),
+  vehicleCard(43, "Coruscating Warp Flame", 45, [CHAOS], GOD),
+  vehicleCard(44, "Warp Amp", 25, [CHAOS], { ...GOD, ...NARROW }),
+  vehicleCard(45, "Combi-Bolter", 5, [CHAOS], {
+    origin: "Codex: Chaos",
+    points_basis_id: PER_WEAPON_UPGRADE,
+    ...NARROW,
+  }),
+];
+
+const SPACE_MARINE_VEHICLES = [3, 4, 20, 21, 22, 23, 24, 200];
+const CHAOS_VEHICLES = [152, 153, 154, 155];
+
+const VEHICLE_CARD_ELIGIBILITY = (
+  [
+    [15, [174]],
+    [16, [174]],
+    [17, [174]],
+    [18, [21]],
+    [19, SPACE_MARINE_VEHICLES],
+    [20, SPACE_MARINE_VEHICLES],
+    [22, [165, 250]],
+    [24, [165, 250]],
+    [40, CHAOS_VEHICLES],
+    [42, [152, 153, 154]],
+    [44, [152, 153, 154]],
+    [45, CHAOS_VEHICLES],
+  ] as [number, number[]][]
+).flatMap(([vehicle_card_id, units]) =>
+  units.map((unit_id, position) => ({
+    vehicle_card_id,
+    unit_id,
+    unit_type_id: null,
+    excluded: false,
+    position,
+  })),
+);
+
+type VehicleRow = [
+  entryId: number,
+  unitId: number,
+  name: string,
+  datafaxId: number,
+  deck: number | null,
+  points: number,
+  motive: number,
+  squadron?: number,
+];
+
+const vehicleCatalogue = (
+  listId: number,
+  rows: VehicleRow[],
+  rest: { entries?: object[]; units?: object[]; [key: string]: unknown } = {},
+) =>
+  sectionCatalogue(listId, listId * 10, {
+    wargearCards: [],
+    cardEligibility: [],
+    listDecks: [],
+    availabilities: AVAILABILITIES,
+    vehicleCards: VEHICLE_CARDS,
+    vehicleCardEligibility: VEHICLE_CARD_ELIGIBILITY,
+    ...rest,
+    entries: [
+      ...rows.map(([id, unit_id, , , , , , squadron_max = null], index) =>
+        entry(id, listId * 10, index + 1, SEE_DATAFAX, null, {
+          unit_id,
+          squadron_max,
+        }),
+      ),
+      ...(rest.entries ?? []),
+    ],
+    units: [
+      ...rows.map(([, id, name, datafaxId, deck, points, motive_type_id]) =>
+        unitRow(id, name, profiles([]), {
+          unit_type_id: 3,
+          datafaxes: {
+            id: datafaxId,
+            points,
+            motive_type_id,
+            vehicle_card_availability_id: deck,
+          },
+        }),
+      ),
+      ...(rest.units ?? []),
+    ],
+  });
+
+const vehicleCatalogues = new Map([
+  [1, vehicleCatalogue(1, [[204, 149, "Sentinel", 9, IMPERIUM, 75, 4, 3]])],
+  [
+    5,
+    vehicleCatalogue(5, [[22, 3, "Rhino", 1, IMPERIUM, 50, 1]], {
+      entries: [entry(9001, 50, 2, PER_ENTRY, 30)],
+      units: [
+        unitRow(9001, "Scouts", profiles([[9001, "Scout", 1, 1]]), {
+          unit_type_id: 2,
+        }),
+      ],
+    }),
+  ],
+  [7, vehicleCatalogue(7, [[183, 168, "Heavy Weapons Bike", 20, null, 85, 3]])],
+  [
+    11,
+    vehicleCatalogue(11, [
+      [168, 152, "Rhino", 12, CHAOS, 50, 1],
+      [171, 155, "Chaos Dreadnought", 15, CHAOS, 135, 4],
+    ]),
+  ],
+  [
+    13,
+    vehicleCatalogue(13, [
+      [300, 164, "Dreadnought", 16, ELDAR, 160, 4],
+      [307, 165, "Jetbike", 17, ELDAR, 20, 5],
+    ]),
+  ],
+  [
+    14,
+    vehicleCatalogue(
+      14,
+      [
+        [395, 174, "Warbike", 26, ORKS, 45, 3],
+        [394, 171, "Nobz Bike", 23, ORKS, 20, 3],
+        [390, 169, "Battlewagon", 21, ORKS, 50, 2],
+      ],
+      {
+        entries: [entry(402, 140, 4, PER_ENTRY, 66, { unit_id: 298 })],
+        units: [
+          unitRow(
+            298,
+            "Wazdakka Gutzmek",
+            profiles([[351, "Wazdakka Gutzmek", 1, 1]]).map((profile) => ({
+              ...profile,
+              unit_profile_vehicle_cards: [6, 5, 9, 7].map(
+                (vehicle_card_id, position) => ({ vehicle_card_id, position }),
+              ),
+            })),
+            { unit_type_id: 1 },
+          ),
+        ],
+        unitOptions: [
+          offeredOption(506, 298, {
+            optional: false,
+            option_group: "support",
+            granted_unit_id: 174,
+          }),
+        ],
+        entryOptions: [optionPrice(5060, 402, 506, 126, PER_ENTRY)],
+      },
+    ),
+  ],
+]);
+
+const vehicleList = (armyListId: number, rest: Partial<SavedList> = {}) =>
+  listOf({ armyListId, includeCitadelJournal: true, ...rest });
+
+function vehicleUnit(listId: number, entryId: number): UnitTaken {
+  const unit = unitToAdd(
+    vehicleCatalogues,
+    vehicleList(listId),
+    entryId,
+    undefined,
+    `vehicle-${entryId}`,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const vehicleOffer = (unit: UnitTaken, list = vehicleList(unit.listId)) =>
+  vehicleCardOffer(vehicleCatalogues, list, unit);
+
+const vehicleDecks = (unit: UnitTaken, list = vehicleList(unit.listId)) =>
+  (vehicleOffer(unit, list)?.decks ?? []).map((deck) => [
+    deck.name,
+    deck.cards.map((card) => card.name),
+  ]);
+
+const vehicleCardsOffered = (
+  unit: UnitTaken,
+  list = vehicleList(unit.listId),
+) => (vehicleOffer(unit, list)?.decks ?? []).flatMap((deck) => deck.cards);
+
+const offeredAs = (
+  unit: UnitTaken,
+  names: string[],
+  list = vehicleList(unit.listId),
+) =>
+  vehicleCardsOffered(unit, list)
+    .filter((card) => names.includes(card.name))
+    .map((card) => [card.name, card.price, card.open, card.why]);
+
+const fitting = (
+  unit: UnitTaken,
+  cardId: number,
+  by: 1 | -1 = 1,
+  holding = false,
+  list = vehicleList(unit.listId),
+) => stepVehicleCard(vehicleCatalogues, list, unit, cardId, by, holding);
+
+const vehiclePrice = (unit: UnitTaken) =>
+  priceList(vehicleCatalogues, [unit]).units[0];
+
+const vehicleBlock = (unit: UnitTaken, list = vehicleList(unit.listId)) =>
+  vehicleCardLines(vehicleCatalogues, list, unit, vehiclePrice(unit));
+
+const vehicleTaken = (unit: UnitTaken, list = vehicleList(unit.listId)) =>
+  vehicleBlock(unit, list).taken.map((line) => [
+    line.label,
+    line.price,
+    line.stepped,
+    line.more,
+  ]);
+
+const vehicleSettled = (unit: UnitTaken) =>
+  reconcileVehicleCards(vehicleCatalogues, unit);
+
+const ANY_ARMY_TWELVE = [
+  "Ablative Armour",
+  "Ceramite Armour",
+  "Composite Armour",
+  "Ejector Seats",
+  "Electro-Hull",
+  "Fire Control System",
+  "Null-Shield",
+  "Reinforced Armour",
+  "Scythes",
+  "Searchlight",
+  "Supercharged Engine",
+  "Vortex Detonator",
+];
+
+const ELDAR_NINE = [
+  "Crystal Targeting Matrix",
+  "Falcon Jets",
+  "Psycho-Sonic Screamers",
+  "Scythes",
+  "Spectral Shield",
+  "Spirit Controls",
+  "Spirit Stone",
+  "Star Engines",
+  "Talons",
+];
+
+const GOD_CARDS = [
+  "Coruscating Warp Flame",
+  "Destroyer",
+  "Nurgle Infestation",
+  "Warp Amp",
+];
+
+const vehicleCardCases: ListEditorCase[] = [
+  {
+    id: "LE-138",
+    label:
+      "a Space Marine Rhino is offered the Any Army and Imperium vehicle cards, without the cards priced by fitting (LB-231)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const rhino = vehicleUnit(5, 22);
+      expect(problems, "label", vehicleOffer(rhino)?.label, "Vehicle cards");
+      expect(problems, "decks", vehicleDecks(rhino), [
+        ["Any Army", ANY_ARMY_TWELVE],
+        [
+          "Imperium",
+          ["Bulldozer Blade", "Command Comm-Link", "Hunter-Killer Missile"],
+        ],
+      ]);
+      expect(
+        problems,
+        "lines",
+        offeredAs(rhino, [
+          "Bulldozer Blade",
+          "Command Comm-Link",
+          "Hunter-Killer Missile",
+          "Scythes",
+        ]),
+        [
+          ["Scythes", "5pts", true, null],
+          ["Bulldozer Blade", "15pts", true, null],
+          ["Command Comm-Link", "30pts", true, null],
+          ["Hunter-Killer Missile", "30pts", true, null],
+        ],
+      );
+      expect(
+        problems,
+        "all open",
+        vehicleCardsOffered(rhino).every((card) => card.open && !card.taken),
+        true,
+      );
+      expect(
+        problems,
+        "sources",
+        vehicleCardsOffered(rhino)
+          .filter((card) =>
+            ["Searchlight", "Scythes", "Ejector Seats"].includes(card.name),
+          )
+          .map((card) => [card.name, card.source]),
+        [
+          ["Ejector Seats", "Citadel Journal 6"],
+          ["Scythes", "White Dwarf 207"],
+          ["Searchlight", null],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-139",
+    label:
+      "a Rhino fielded by an Ork army takes the same cards: the offer follows the vehicle, not the army (LB-231)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const rhino = vehicleUnit(5, 22);
+      expect(
+        problems,
+        "decks",
+        vehicleDecks(rhino, vehicleList(14)),
+        vehicleDecks(rhino),
+      );
+      expect(
+        problems,
+        "names",
+        vehicleDecks(rhino, vehicleList(14)).map(([name]) => name),
+        ["Any Army", "Imperium"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-140",
+    label:
+      "a Chaos Rhino takes the god cards only with Daemonic Possession, which is priced last and takes them with it (LB-231, LB-236)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const rhino = vehicleUnit(11, 168);
+      expect(problems, "chaos deck", vehicleDecks(rhino)[1], [
+        "Chaos",
+        [
+          "Bulldozer Blade",
+          "Coruscating Warp Flame",
+          "Daemonic Possession",
+          "Destroyer",
+          "Nurgle Infestation",
+          "Warp Amp",
+        ],
+      ]);
+      expect(
+        problems,
+        "before",
+        offeredAs(rhino, [...GOD_CARDS, "Daemonic Possession"]),
+        [
+          ["Coruscating Warp Flame", "45pts", false, null],
+          ["Daemonic Possession", "+25%", true, null],
+          ["Destroyer", "25pts", false, null],
+          ["Nurgle Infestation", "20pts", false, null],
+          ["Warp Amp", "25pts", false, null],
+        ],
+      );
+      expect(
+        problems,
+        "a god card before Possession",
+        fitting(rhino, 41),
+        rhino,
+      );
+      const possessed = fitting(rhino, 40);
+      expect(
+        problems,
+        "possessed",
+        offeredAs(possessed, GOD_CARDS).map(([, , open]) => open),
+        [true, true, true, true],
+      );
+      expect(problems, "possessed lines", vehicleTaken(possessed), [
+        ["Daemonic Possession", "12.5pts", false, false],
+      ]);
+      expect(
+        problems,
+        "possessed total",
+        priceLabel(vehiclePrice(possessed)),
+        "62.5pts",
+      );
+      const infested = fitting(possessed, 41);
+      expect(problems, "infested lines", vehicleTaken(infested), [
+        ["Daemonic Possession", "17.5pts", false, false],
+        ["Nurgle Infestation", "20pts", false, false],
+      ]);
+      expect(
+        problems,
+        "infested total",
+        priceLabel(vehiclePrice(infested)),
+        "87.5pts",
+      );
+      const cleansed = removeVehicleCard(vehicleCatalogues, infested, 40);
+      expect(problems, "removed", cleansed.vehicleCards, undefined);
+      expect(
+        problems,
+        "removed total",
+        priceLabel(vehiclePrice(cleansed)),
+        "50pts",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-141",
+    label:
+      "a Chaos Dreadnought is never offered Destroyer or Warp Amp, possessed or not (LB-236)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = vehicleUnit(11, 171);
+      const chaos = [
+        "Chaos",
+        [
+          "Bulldozer Blade",
+          "Coruscating Warp Flame",
+          "Daemonic Possession",
+          "Nurgle Infestation",
+        ],
+      ];
+      expect(problems, "plain", vehicleDecks(dreadnought)[1], chaos);
+      expect(
+        problems,
+        "possessed",
+        vehicleDecks(fitting(dreadnought, 40))[1],
+        chaos,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-142",
+    label: "a Squat bike takes Any Army cards alone (LB-231, LB-232)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "decks", vehicleDecks(vehicleUnit(7, 183)), [
+        ["Any Army", ANY_ARMY_TWELVE],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-143",
+    label:
+      "a Warbike takes the Ork cards and its own three, and no Pirate Bike card (LB-235, LB-237)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "orks", vehicleDecks(vehicleUnit(14, 395))[1], [
+        "Orks",
+        [
+          "'Oooge Xhausts",
+          "Kustom Force Field",
+          "Moto-X",
+          "Skrabbla",
+          "Squig Fuel Injector",
+        ].sort((a, b) => a.localeCompare(b)),
+      ]);
+      expect(
+        problems,
+        "prices",
+        offeredAs(vehicleUnit(14, 395), [
+          "'Oooge Xhausts",
+          "Kustom Force Field",
+          "Moto-X",
+          "Skrabbla",
+          "Squig Fuel Injector",
+        ])
+          .map(([name, price]) => `${name} ${price}`)
+          .sort(),
+        [
+          "'Oooge Xhausts 5pts",
+          "Kustom Force Field 20pts",
+          "Moto-X 10pts",
+          "Skrabbla 10pts",
+          "Squig Fuel Injector 5pts",
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-144",
+    label:
+      "the Nobz Bike and the Battlewagon, with no weapon row, are offered the two open Ork cards (LB-235)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      for (const entryId of [394, 390]) {
+        const unit = vehicleUnit(14, entryId);
+        expect(
+          problems,
+          `${entryId} has no panel`,
+          optionPanel(vehicleCatalogues, unit),
+          null,
+        );
+        expect(problems, `${entryId} orks`, vehicleDecks(unit)[1], [
+          "Orks",
+          ["Kustom Force Field", "Squig Fuel Injector"],
+        ]);
+      }
+      return problems;
+    },
+  },
+  {
+    id: "LE-145",
+    label:
+      "Wazdakka's bike prints its four cards, is offered the rest through the Warbike and cannot take a carried card again (LB-234)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const wazdakka = vehicleUnit(14, 402);
+      expect(problems, "decks", vehicleDecks(wazdakka), [
+        [
+          "Any Army",
+          ANY_ARMY_TWELVE.filter(
+            (name) =>
+              !["Reinforced Armour", "Supercharged Engine"].includes(name),
+          ),
+        ],
+        ["Orks", ["'Oooge Xhausts", "Moto-X", "Skrabbla"]],
+      ]);
+      expect(
+        problems,
+        "carried",
+        vehicleBlock(wazdakka).carried,
+        "Kustom Force Field, Squig Fuel Injector, Supercharged Engine, Reinforced Armour",
+      );
+      const lit = fitting(wazdakka, 10);
+      expect(problems, "taken", vehicleTaken(lit), [
+        ["Searchlight", "5pts", false, false],
+      ]);
+      expect(problems, "a second Searchlight", fitting(lit, 10), lit);
+      expect(problems, "a carried card", fitting(wazdakka, 6), wazdakka);
+      return problems;
+    },
+  },
+  {
+    id: "LE-146",
+    label:
+      "in a Sentinel squadron a card steps by the Sentinels carrying it, and follows the squadron down (LB-25, defaults 11 and 13)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lone = vehicleUnit(1, 204);
+      const three: UnitTaken = { ...lone, vehicles: 3 };
+      expect(problems, "imperium", vehicleDecks(three)[1], [
+        "Imperium",
+        ["Bulldozer Blade", "Hunter-Killer Missile"],
+      ]);
+      const one = fitting(three, 10);
+      expect(problems, "one", vehicleTaken(one), [
+        ["Searchlight", "5pts", true, true],
+      ]);
+      const two = fitting(one, 10);
+      expect(problems, "two", vehicleTaken(two), [
+        ["Searchlight ×2", "10pts", true, true],
+      ]);
+      const all = fitting(two, 10);
+      expect(problems, "three", vehicleTaken(all), [
+        ["Searchlight ×3", "15pts", true, false],
+      ]);
+      expect(problems, "a fourth", fitting(all, 10), all);
+      const held = fitting(
+        fitting(fitting(all, 10, -1, true), 10, -1, true),
+        10,
+        -1,
+        true,
+      );
+      expect(problems, "held down", held.vehicleCards, [{ cardId: 10 }]);
+      expect(
+        problems,
+        "one more press",
+        fitting(held, 10, -1).vehicleCards,
+        undefined,
+      );
+      const cut = vehicleSettled({ ...all, vehicles: 2 });
+      expect(problems, "cut", vehicleTaken(cut), [
+        ["Searchlight ×2", "10pts", true, false],
+      ]);
+      const single = fitting(lone, 10);
+      expect(problems, "lone", vehicleTaken(single), [
+        ["Searchlight", "5pts", false, false],
+      ]);
+      expect(problems, "lone second", fitting(single, 10), single);
+      return problems;
+    },
+  },
+  {
+    id: "LE-147",
+    label:
+      "a held card the vehicle is not offered is dropped, and a unit with nothing to drop comes back as it was",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const holding = (
+        listId: number,
+        entryId: number,
+        ...cards: number[]
+      ) => ({
+        ...vehicleUnit(listId, entryId),
+        vehicleCards: cards.map((cardId) => ({ cardId })),
+      });
+      const dropped: [string, UnitTaken][] = [
+        ["Storm Bolters on a Chaos Rhino", holding(11, 168, 3)],
+        ["Moto-X on a Nobz Bike", holding(14, 394, 15)],
+        ["Destroyer with no Possession", holding(11, 168, 42)],
+        ["Combi-Bolter until part (c-iii-b)", holding(11, 168, 45)],
+      ];
+      for (const [what, unit] of dropped) {
+        expect(problems, what, vehicleSettled(unit).vehicleCards, undefined);
+      }
+      const kept = holding(5, 22, 1);
+      expect(problems, "kept", vehicleSettled(kept) === kept, true);
+      const twice = holding(5, 22, 1, 1);
+      expect(problems, "a second row", vehicleSettled(twice).vehicleCards, [
+        { cardId: 1 },
+      ]);
+      const scouts = {
+        ...vehicleUnit(5, 9001),
+        vehicleCards: [{ cardId: 10 }],
+      };
+      expect(
+        problems,
+        "no vehicle",
+        vehicleSettled(scouts).vehicleCards,
+        undefined,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-148",
+    label:
+      "with White Dwarf material off a magazine vehicle card is off with its reason, and one already held stays and can be removed (LB-212)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const off = vehicleList(14, { includeWhiteDwarf: false });
+      const bike = vehicleUnit(14, 395);
+      const why = "Include White Dwarf material is off.";
+      expect(
+        problems,
+        "offer",
+        offeredAs(
+          bike,
+          ["'Oooge Xhausts", "Kustom Force Field", "Moto-X", "Skrabbla"],
+          off,
+        ),
+        [
+          ["'Oooge Xhausts", "5pts", false, why],
+          ["Kustom Force Field", "20pts", true, null],
+          ["Moto-X", "10pts", false, why],
+          ["Skrabbla", "10pts", false, why],
+        ],
+      );
+      expect(problems, "not taken", fitting(bike, 15, 1, false, off), bike);
+      const held: UnitTaken = { ...bike, vehicleCards: [{ cardId: 15 }] };
+      expect(
+        problems,
+        "held",
+        vehicleCardsOffered(held, off)
+          .filter((card) => card.name === "Moto-X")
+          .map((card) => [card.taken, card.open, card.why]),
+        [[true, false, why]],
+      );
+      expect(problems, "kept", vehicleSettled(held) === held, true);
+      expect(
+        problems,
+        "removed",
+        removeVehicleCard(vehicleCatalogues, held, 15).vehicleCards,
+        undefined,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-149",
+    label: "a unit with no vehicle has no vehicle card offer and no lines",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const scouts = vehicleUnit(5, 9001);
+      expect(problems, "offer", vehicleOffer(scouts), null);
+      expect(problems, "block", vehicleBlock(scouts), {
+        carried: null,
+        taken: [],
+      });
+      expect(problems, "step", fitting(scouts, 10), scouts);
+      return problems;
+    },
+  },
+  {
+    id: "LE-150",
+    label:
+      "an Eldar Dreadnought pays double for Talons and is not offered the skimmer cards; a Jetbike is (LB-231)",
+    source: VEHICLE_CARDS_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = vehicleUnit(13, 300);
+      const jetbike = vehicleUnit(13, 307);
+      expect(problems, "dreadnought", vehicleDecks(dreadnought)[1], [
+        "Eldar",
+        ELDAR_NINE,
+      ]);
+      expect(problems, "jetbike", vehicleDecks(jetbike)[1], [
+        "Eldar",
+        [...ELDAR_NINE, "Holo-Field", "Vectored Engines"].sort((a, b) =>
+          a.localeCompare(b),
+        ),
+      ]);
+      expect(
+        problems,
+        "prices",
+        [dreadnought, jetbike].map((unit) =>
+          offeredAs(unit, ["Talons", "Holo-Field", "Vectored Engines"]).map(
+            ([name, price]) => `${name} ${price}`,
+          ),
+        ),
+        [
+          ["Talons 60pts"],
+          ["Holo-Field 30pts", "Talons 30pts", "Vectored Engines 25pts"],
+        ],
+      );
+      const clawed = fitting(dreadnought, 27);
+      expect(problems, "taken", vehicleTaken(clawed), [
+        ["Talons", "60pts", false, false],
+      ]);
+      expect(problems, "total", priceLabel(vehiclePrice(clawed)), "220pts");
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -7881,4 +8729,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...datafaxBlockCases,
   ...cardCases,
   ...countCases,
+  ...vehicleCardCases,
 ];

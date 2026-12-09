@@ -821,6 +821,34 @@ function datafaxOf(catalogue: Catalogue, unit: UnitTaken) {
   return (entry && unitOf(catalogue, entry)?.datafaxes) ?? null;
 }
 
+type VehicleCard = Catalogue["vehicleCards"][number];
+
+function flatCardPoints(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  card: VehicleCard,
+): number {
+  const walker =
+    card.id === VEHICLE_CARD.talons &&
+    datafaxOf(catalogue, unit)?.motive_type_id === MOTIVE_TYPE_WALKERS;
+  return card.points * (walker ? 2 : 1);
+}
+
+export function vehicleCardRate(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  card: VehicleCard,
+): { points: number } | { percent: number } | null {
+  switch (card.points_basis_id) {
+    case null:
+      return { points: flatCardPoints(catalogue, unit, card) };
+    case BASIS.perCentOfVehicle:
+      return { percent: card.points };
+    default:
+      return null;
+  }
+}
+
 function cardWeapons(
   catalogue: Catalogue,
   unit: UnitTaken,
@@ -872,19 +900,15 @@ function vehicleCardLine(
   }
   const vehicles = taken.vehicles ?? 1;
   switch (card.points_basis_id) {
-    case null: {
-      const walker =
-        card.id === VEHICLE_CARD.talons &&
-        datafaxOf(catalogue, unit)?.motive_type_id === MOTIVE_TYPE_WALKERS;
+    case null:
       return [
         {
           key: "vehicle_card",
-          amount: card.points * (walker ? 2 : 1) * vehicles,
+          amount: flatCardPoints(catalogue, unit, card) * vehicles,
           quantity: vehicles,
           rows: [cardRef],
         },
       ];
-    }
     case BASIS.perWeaponUpgrade: {
       const { weapons, rows, gaps } = cardWeapons(catalogue, unit, taken);
       const quantity = weapons * vehicles;

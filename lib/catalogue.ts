@@ -159,7 +159,7 @@ const loadUnits = (client: Client, unitIds: number[]) =>
   client
     .from("units")
     .select(
-      "id, name, source, unit_type_id, named_character, datafaxes(id, points, motive_type_id), unit_profiles(id, name, position, alternative, models_min, models_max, mastery_level, wargear_cards_max, points, default_alternative, unit_profile_weapons(id, weapon_id, quantity, alternative, position), unit_profile_armour(armour_id, alternative, position, save_override), unit_profile_wargear_cards(wargear_card_id, position, counts_towards_limit), unit_profile_vehicle_cards(vehicle_card_id, position))",
+      "id, name, source, unit_type_id, named_character, datafaxes(id, points, motive_type_id, vehicle_card_availability_id), unit_profiles(id, name, position, alternative, models_min, models_max, mastery_level, wargear_cards_max, points, default_alternative, unit_profile_weapons(id, weapon_id, quantity, alternative, position), unit_profile_armour(armour_id, alternative, position, save_override), unit_profile_wargear_cards(wargear_card_id, position, counts_towards_limit), unit_profile_vehicle_cards(vehicle_card_id, position))",
     )
     .in("id", unitIds)
     .order("position", { referencedTable: "unit_profiles" });
@@ -223,8 +223,16 @@ const loadAvailabilities = (client: Client) =>
 const loadVehicleCards = (client: Client) =>
   client
     .from("vehicle_cards")
-    .select("id, name, points, points_basis_id")
+    .select(
+      "id, name, points, points_basis_id, origin, needs_vehicle_card_id, narrower_than_deck, vehicle_cards_availabilities(availability_id)",
+    )
     .order("id");
+
+const loadVehicleCardEligibility = (client: Client) =>
+  client
+    .from("vehicle_card_eligibility")
+    .select("vehicle_card_id, unit_id, unit_type_id, excluded, position")
+    .order("position");
 
 const distinct = (ids: (number | null)[]) =>
   [...new Set(ids)].filter((id): id is number => id !== null);
@@ -253,6 +261,7 @@ export async function loadCatalogue(client: Client, listId: number) {
     cardEligibility,
     listDecks,
     availabilities,
+    vehicleCardEligibility,
   ] = await Promise.all([
     loadList(client, listId),
     loadBands(client, listId),
@@ -276,6 +285,7 @@ export async function loadCatalogue(client: Client, listId: number) {
     loadCardEligibility(client),
     loadListDecks(client, listId),
     loadAvailabilities(client),
+    loadVehicleCardEligibility(client),
   ]);
 
   assertNoQueryErrors(
@@ -302,6 +312,7 @@ export async function loadCatalogue(client: Client, listId: number) {
     cardEligibility.error,
     listDecks.error,
     availabilities.error,
+    vehicleCardEligibility.error,
   );
 
   if (!list.data) {
@@ -389,6 +400,7 @@ export async function loadCatalogue(client: Client, listId: number) {
     listDecks: (listDecks.data ?? []).map((row) => row.availability_id),
     availabilities: availabilities.data ?? [],
     vehicleCards: vehicleCards.data ?? [],
+    vehicleCardEligibility: vehicleCardEligibility.data ?? [],
     armour: armour.data ?? [],
     pointsBases: pointsBases.data ?? [],
   };

@@ -33,6 +33,7 @@ import {
   type OfferedDatafaxRow,
   type OfferedItem,
   type OfferedLine,
+  type OfferedVehicleCard,
   type StartingWeapon,
   type UnitHolder,
   bandGroups,
@@ -56,8 +57,10 @@ import {
   priceLabel,
   putDownWeapon,
   reconcileCards,
+  reconcileVehicleCards,
   removeCard,
   removeItem,
+  removeVehicleCard,
   startingLines,
   stepCard,
   stepSet,
@@ -66,6 +69,7 @@ import {
   stepDatafax,
   stepItem,
   stepOption,
+  stepVehicleCard,
   summaryLine,
   takeItem,
   takeBackWeapon,
@@ -74,6 +78,8 @@ import {
   toMakeLine,
   unitName,
   unitToAdd,
+  vehicleCardLines,
+  vehicleCardOffer,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
 import { type UnitPrice, type UnitTaken, priceList } from "@/lib/pricing";
@@ -222,6 +228,64 @@ const lineReasons = (reasonId: string, line: OfferedLine) =>
     ...(line.held ?? []).map((each) => `${reasonId}-${each.cardId}`),
   ]);
 
+const CardRow: React.FC<
+  {
+    card: {
+      name: string;
+      source: string | null;
+      price: string | null;
+      taken: boolean;
+      open: boolean;
+      why: string | null;
+    };
+    indent?: string;
+    reasonId: string;
+    reasons?: (string | false)[];
+    onClick: () => void;
+  } & React.PropsWithChildren
+> = ({
+  card,
+  indent,
+  reasonId,
+  reasons = [],
+  onClick,
+  children,
+}): React.JSX.Element => {
+  const off = !card.taken && !card.open;
+  return (
+    <li className={clsx("flex flex-col gap-1", indent)}>
+      <div className={LINE_CLASS}>
+        <div className={clsx("min-w-0", off && "opacity-60")}>
+          {card.name}
+          <MagazineMark source={card.source} />
+        </div>
+        {card.price === null ? (
+          <span className="grow" />
+        ) : (
+          <>
+            <span className={LEADER_CLASS} aria-hidden="true" />
+            <span className={clsx(FIGURE_CLASS, off && "opacity-60")}>
+              {card.price}
+            </span>
+          </>
+        )}
+        <ChipButton
+          glyph={card.taken ? TIMES : "+"}
+          label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
+          disabled={off}
+          describedBy={describedBy([
+            Boolean(card.why) && `${reasonId}-why`,
+            ...reasons,
+          ])}
+          onClick={onClick}
+        />
+      </div>
+      {card.why && <Reason id={`${reasonId}-why`}>{card.why}</Reason>}
+      {children}
+    </li>
+  );
+};
+
 type Change = (key: string, next: (unit: UnitTaken) => UnitTaken) => void;
 
 const TakenRow: React.FC<{
@@ -348,66 +412,60 @@ const UnitBlock: React.FC<{
   const toMake = toMakeLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
   const offer = cardOffer(catalogues, list, unit, army);
+  const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
+  const vehicleCards = vehicleCardLines(catalogues, list, unit, price);
   const datafax = datafaxLines(catalogues, unit, price);
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
-    const off = !card.taken && !card.open;
     const reasonId = `reason-${unit.key}-${group.profileId}-${card.cardId}`;
     return (
-      <li
+      <CardRow
         key={`card-${group.profileId}-${card.cardId}`}
-        className={clsx("flex flex-col gap-1", INDENTS[at])}
+        card={card}
+        indent={INDENTS[at]}
+        reasonId={reasonId}
+        reasons={[card.heldBy.length > 0 && `${reasonId}-held`]}
+        onClick={() =>
+          onChange(unit.key, (held) =>
+            card.taken
+              ? removeCard(held, group.profileId, card.cardId)
+              : stepCard(
+                  catalogues,
+                  list,
+                  held,
+                  group.profileId,
+                  card.cardId,
+                  1,
+                  false,
+                  army,
+                ),
+          )
+        }
       >
-        <div className={LINE_CLASS}>
-          <div className={clsx("min-w-0", off && "opacity-60")}>
-            {card.name}
-            <MagazineMark source={card.source} />
-          </div>
-          {card.price === null ? (
-            <span className="grow" />
-          ) : (
-            <>
-              <span className={LEADER_CLASS} aria-hidden="true" />
-              <span className={clsx(FIGURE_CLASS, off && "opacity-60")}>
-                {card.price}
-              </span>
-            </>
-          )}
-          <ChipButton
-            glyph={card.taken ? TIMES : "+"}
-            label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
-            disabled={off}
-            describedBy={describedBy([
-              Boolean(card.why) && `${reasonId}-why`,
-              card.heldBy.length > 0 && `${reasonId}-held`,
-            ])}
-            onClick={() =>
-              onChange(unit.key, (held) =>
-                card.taken
-                  ? removeCard(held, group.profileId, card.cardId)
-                  : stepCard(
-                      catalogues,
-                      list,
-                      held,
-                      group.profileId,
-                      card.cardId,
-                      1,
-                      false,
-                      army,
-                    ),
-              )
-            }
-          />
-        </div>
-        {card.why && <Reason id={`${reasonId}-why`}>{card.why}</Reason>}
         {card.heldBy.length > 0 && (
           <Reason id={`${reasonId}-held`}>
             {card.name} is held by <HolderLinks holders={card.heldBy} />.
           </Reason>
         )}
-      </li>
+      </CardRow>
     );
   };
+
+  const vehicleCardRow = (card: OfferedVehicleCard, at: number) => (
+    <CardRow
+      key={`vehicle-card-${card.cardId}`}
+      card={card}
+      indent={INDENTS[at]}
+      reasonId={`reason-${unit.key}-vehicle-${card.cardId}`}
+      onClick={() =>
+        onChange(unit.key, (held) =>
+          card.taken
+            ? removeVehicleCard(catalogues, held, card.cardId)
+            : stepVehicleCard(catalogues, list, held, card.cardId, 1),
+        )
+      }
+    />
+  );
 
   const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
     <li key={`datafax-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
@@ -660,6 +718,9 @@ const UnitBlock: React.FC<{
         );
       })}
       {datafax.fixed && <p className={PLAIN_CLASS}>{datafax.fixed}</p>}
+      {vehicleCards.carried && (
+        <p className={PLAIN_CLASS}>{vehicleCards.carried}</p>
+      )}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
@@ -691,6 +752,22 @@ const UnitBlock: React.FC<{
           onRemove={() =>
             onChange(unit.key, (held) =>
               dropDatafax(catalogues, held, line.rowId),
+            )
+          }
+        />
+      ))}
+      {vehicleCards.taken.map((line) => (
+        <TakenRow
+          key={line.key}
+          line={line}
+          onStep={(by, holding) =>
+            onChange(unit.key, (held) =>
+              stepVehicleCard(catalogues, list, held, line.cardId, by, holding),
+            )
+          }
+          onRemove={() =>
+            onChange(unit.key, (held) =>
+              removeVehicleCard(catalogues, held, line.cardId),
             )
           }
         />
@@ -766,7 +843,7 @@ const UnitBlock: React.FC<{
           <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
         </div>
       ))}
-      {(panel || offer.length > 0) &&
+      {(panel || offer.length > 0 || vehicleOffer) &&
         (open ? (
           <div className="flex flex-col gap-2 mt-2">
             <div className="flex justify-between items-center gap-4">
@@ -1082,6 +1159,22 @@ const UnitBlock: React.FC<{
                 </ul>
               </div>
             ))}
+            {vehicleOffer && (
+              <div className="flex flex-col gap-1">
+                <p className={FIELD_LABEL_CLASS}>{vehicleOffer.label}</p>
+                <ul className="flex flex-col gap-1">
+                  {vehicleOffer.decks.map((deck) => (
+                    <SectionRows
+                      key={`vehicle-cards-deck-${deck.id}`}
+                      name={deck.name}
+                      items={deck.cards}
+                      level={0}
+                      row={vehicleCardRow}
+                    />
+                  ))}
+                </ul>
+              </div>
+            )}
             {offer.map((group) => (
               <div
                 key={`cards-${group.profileId}`}
@@ -1451,7 +1544,12 @@ export const ListEditor: React.FC<{
   const change: Change = (key, next) => {
     setUnits((held) =>
       held.map((unit) =>
-        unit.key === key ? reconcileCards(catalogues, list, next(unit)) : unit,
+        unit.key === key
+          ? reconcileVehicleCards(
+              catalogues,
+              reconcileCards(catalogues, list, next(unit)),
+            )
+          : unit,
       ),
     );
     changed();
