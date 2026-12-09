@@ -97,6 +97,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
 const BLOCK_CLASS = "flex flex-col gap-1 px-4 md:px-8 py-4";
 const HEAD_CLASS = "flex flex-wrap items-baseline gap-x-3 text-lg";
+const UNIT_HEAD_CLASS = "flex items-baseline gap-x-3 pb-2 text-lg";
+const FOOT_CLASS = "flex items-baseline gap-x-3";
+const PANEL_CLASS =
+  "flex flex-col gap-2 -mx-4 md:-mx-8 mt-1 -mb-4 px-4 md:px-8 pt-3 pb-4 bg-stripe";
 const LEADER_CLASS =
   "grow shrink-0 basis-8 border-b-2 border-dotted border-leader-ink";
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
@@ -447,6 +451,7 @@ const UnitBlock: React.FC<{
   const offer = cardOffer(catalogues, list, unit, army);
   const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
   const groups = blockGroups(catalogues, list, unit, price, army);
+  const offers = Boolean(panel || offer.length > 0 || vehicleOffer);
   const pairs = panelPairs(catalogues, list, unit, army);
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
@@ -891,7 +896,7 @@ const UnitBlock: React.FC<{
 
   return (
     <>
-      <div className={clsx(HEAD_CLASS, "pb-2")}>
+      <div className={UNIT_HEAD_CLASS}>
         <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
           {name}
         </h3>
@@ -900,14 +905,6 @@ const UnitBlock: React.FC<{
           <span className={FIGURE_CLASS}>was {formatPoints(saved)}</span>
         )}
         <span className={FIGURE_CLASS}>{priceLabel(price)}</span>
-        <button
-          type="button"
-          aria-label={`Remove ${name}`}
-          onClick={() => onRemoveUnit(unit.key)}
-          className={TEXT_BUTTON_CLASS}
-        >
-          Remove
-        </button>
       </div>
       {counts.filter((line) => line.entry).map(countLine)}
       {models && <p className={PLAIN_CLASS}>{models}</p>}
@@ -944,406 +941,413 @@ const UnitBlock: React.FC<{
           <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
         </div>
       ))}
-      {(panel || offer.length > 0 || vehicleOffer) &&
-        (open ? (
-          <div className="flex flex-col gap-2 mt-2">
-            <div className="flex justify-between items-center gap-4">
-              <h4
-                ref={headingRef}
-                tabIndex={-1}
-                className={clsx(FIELD_LABEL_CLASS, "focus:outline-none")}
-              >
-                Options for {name}
-              </h4>
-              <button
-                type="button"
-                onClick={() => toggle(false)}
-                className={TEXT_BUTTON_CLASS}
-              >
-                Close
-              </button>
-            </div>
-            {panel?.groups.map((group) => (
-              <div key={group.key} className="flex flex-col gap-1">
-                <p className={FIELD_LABEL_CLASS}>{group.label}</p>
-                <ul className="flex flex-col gap-1">
-                  {group.key === "wargear" &&
-                    panel.sets.flatMap((profile) => [
-                      <li
-                        key={`sets-${profile.profileId}`}
-                        className={PLAIN_CLASS}
-                      >
-                        {`${profile.name} ${DASH} one of`}
-                      </li>,
-                      ...profile.sets.map((set) => {
-                        const name = `${profile.name} with ${set.label}`;
-                        return (
+      <div className={FOOT_CLASS}>
+        {offers &&
+          (open ? (
+            <button
+              type="button"
+              onClick={() => toggle(false)}
+              className={TEXT_BUTTON_CLASS}
+            >
+              Close
+            </button>
+          ) : (
+            <button
+              ref={optionsRef}
+              type="button"
+              aria-label={`Options for ${name}`}
+              onClick={() => toggle(true)}
+              className={TEXT_BUTTON_CLASS}
+            >
+              Options
+            </button>
+          ))}
+        <span className="grow" />
+        <button
+          type="button"
+          aria-label={`Remove ${name}`}
+          onClick={() => onRemoveUnit(unit.key)}
+          className={TEXT_BUTTON_CLASS}
+        >
+          Remove
+        </button>
+      </div>
+      {offers && open && (
+        <div className={PANEL_CLASS}>
+          <h4
+            ref={headingRef}
+            tabIndex={-1}
+            className={clsx(FIELD_LABEL_CLASS, "focus:outline-none")}
+          >
+            Options for {name}
+          </h4>
+          {panel?.groups.map((group) => (
+            <div key={group.key} className="flex flex-col gap-1">
+              <p className={FIELD_LABEL_CLASS}>{group.label}</p>
+              <ul className="flex flex-col gap-1">
+                {group.key === "wargear" &&
+                  panel.sets.flatMap((profile) => [
+                    <li
+                      key={`sets-${profile.profileId}`}
+                      className={PLAIN_CLASS}
+                    >
+                      {`${profile.name} ${DASH} one of`}
+                    </li>,
+                    ...profile.sets.map((set) => {
+                      const name = `${profile.name} with ${set.label}`;
+                      return (
+                        <li
+                          key={`set-${profile.profileId}-${set.alternative}`}
+                          className={clsx(LINE_CLASS, "pl-6")}
+                        >
+                          <div className="min-w-0">{set.label}</div>
+                          <span className="grow" />
+                          <ChipButton
+                            glyph={set.taken ? TIMES : "+"}
+                            label={`${set.taken ? "Remove" : "Add"} ${name}`}
+                            disabled={!set.taken && !set.open}
+                            onClick={() =>
+                              onChange(unit.key, (held) =>
+                                set.taken
+                                  ? removeSet(
+                                      catalogues,
+                                      held,
+                                      profile.profileId,
+                                      set.alternative,
+                                    )
+                                  : stepSet(
+                                      catalogues,
+                                      held,
+                                      profile.profileId,
+                                      set.alternative,
+                                      1,
+                                    ),
+                              )
+                            }
+                          />
+                        </li>
+                      );
+                    }),
+                  ])}
+                {group.key === "wargear" &&
+                  panel.datafax.flatMap((part) => [
+                    ...(part.head === null
+                      ? []
+                      : [
+                          <li key={`${part.key}-head`} className={PLAIN_CLASS}>
+                            {part.head}
+                          </li>,
+                        ]),
+                    ...part.rows.flatMap((row) =>
+                      datafaxRow(row, part.head === null ? 0 : 1),
+                    ),
+                  ])}
+                {group.options.flatMap((offered) => {
+                  const sentence = {
+                    option: offered.option,
+                    previous: offered.previous,
+                    members: offered.members,
+                    profiles: offered.character?.profiles ?? panel.profiles,
+                    unitId: offered.character?.unitId ?? panel.unitId,
+                    links: false,
+                    stop: false,
+                  };
+                  const under = offered.choice !== null || offered.run !== null;
+                  const level = offered.character ? 1 : 0;
+                  const lead =
+                    offered.choice === "first" || offered.run === "first"
+                      ? [
                           <li
-                            key={`set-${profile.profileId}-${set.alternative}`}
-                            className={clsx(LINE_CLASS, "pl-6")}
+                            key={`lead-${offered.key}`}
+                            className={PLAIN_CLASS}
                           >
-                            <div className="min-w-0">{set.label}</div>
+                            {offered.byName ? (
+                              MUST_TAKE_ONE_OF
+                            ) : (
+                              <OptionSentence
+                                {...sentence}
+                                part="lead"
+                                of={offered.run ? "any" : "one"}
+                              />
+                            )}
+                          </li>,
+                        ]
+                      : [];
+                  const itemRow = (item: OfferedItem, at: number) => (
+                    <li
+                      key={`${offered.key}-${item.slot.itemId}`}
+                      className={clsx(LINE_CLASS, INDENTS[at])}
+                    >
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <ItemWords
+                          item={item.item}
+                          links={false}
+                          after={
+                            under && offered.inPlaceOf
+                              ? `, in place of ${offered.inPlaceOf}`
+                              : undefined
+                          }
+                        />
+                      </div>
+                      {item.price === null ? (
+                        <span className="grow" />
+                      ) : (
+                        <>
+                          <span className={LEADER_CLASS} aria-hidden="true" />
+                          <span className={FIGURE_CLASS}>{item.price}</span>
+                        </>
+                      )}
+                      {pairs.items.has(itemKey(item.slot)) ? (
+                        <StepPair
+                          line={pairs.items.get(itemKey(item.slot))!}
+                          onStep={(by, holding) =>
+                            onChange(unit.key, (held) =>
+                              stepItem(
+                                catalogues,
+                                held,
+                                item.slot,
+                                by,
+                                holding,
+                              ),
+                            )
+                          }
+                        />
+                      ) : (
+                        <ChipButton
+                          glyph={item.taken ? TIMES : "+"}
+                          label={`${item.taken ? "Remove" : "Add"} ${item.name}`}
+                          disabled={!item.taken && !item.open}
+                          onClick={() =>
+                            onChange(unit.key, (held) =>
+                              item.taken
+                                ? removeItem(catalogues, held, item.slot)
+                                : takeItem(catalogues, held, item.slot),
+                            )
+                          }
+                        />
+                      )}
+                    </li>
+                  );
+                  const startingRow = (weapon: StartingWeapon) => (
+                    <li
+                      key={`${offered.key}-starting-${weapon.rowId}`}
+                      className={clsx(LINE_CLASS, INDENTS[level + 1])}
+                    >
+                      <div className="min-w-0">{weapon.name}</div>
+                      {weapon.paired ? (
+                        <>
+                          {weapon.paired.price === null ? (
                             <span className="grow" />
+                          ) : (
+                            <>
+                              <span
+                                className={LEADER_CLASS}
+                                aria-hidden="true"
+                              />
+                              <span className={FIGURE_CLASS}>
+                                {weapon.paired.price}
+                              </span>
+                            </>
+                          )}
+                          <span className="flex shrink-0 items-baseline gap-x-6">
                             <ChipButton
-                              glyph={set.taken ? TIMES : "+"}
-                              label={`${set.taken ? "Remove" : "Add"} ${name}`}
-                              disabled={!set.taken && !set.open}
+                              glyph={MINUS}
+                              label={`One fewer ${weapon.name}`}
+                              disabled={!weapon.paired.fewer}
                               onClick={() =>
                                 onChange(unit.key, (held) =>
-                                  set.taken
-                                    ? removeSet(
-                                        catalogues,
-                                        held,
-                                        profile.profileId,
-                                        set.alternative,
-                                      )
-                                    : stepSet(
-                                        catalogues,
-                                        held,
-                                        profile.profileId,
-                                        set.alternative,
-                                        1,
-                                      ),
+                                  stepStarting(
+                                    catalogues,
+                                    held,
+                                    offered.id,
+                                    weapon.rowId,
+                                    -1,
+                                  ),
                                 )
                               }
                             />
-                          </li>
-                        );
-                      }),
-                    ])}
-                  {group.key === "wargear" &&
-                    panel.datafax.flatMap((part) => [
-                      ...(part.head === null
+                            <ChipButton
+                              glyph="+"
+                              label={`One more ${weapon.name}`}
+                              disabled={!weapon.paired.more}
+                              onClick={() =>
+                                onChange(unit.key, (held) =>
+                                  stepStarting(
+                                    catalogues,
+                                    held,
+                                    offered.id,
+                                    weapon.rowId,
+                                    1,
+                                  ),
+                                )
+                              }
+                            />
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="grow" />
+                          <ChipButton
+                            glyph={weapon.carried ? TIMES : "+"}
+                            label={`${weapon.carried ? "Remove" : "Add"} ${weapon.name}`}
+                            disabled={!weapon.open}
+                            onClick={() =>
+                              onChange(unit.key, (held) =>
+                                weapon.carried
+                                  ? putDownWeapon(
+                                      catalogues,
+                                      held,
+                                      offered.id,
+                                      weapon.rowId,
+                                    )
+                                  : takeBackWeapon(held, weapon.rowId),
+                              )
+                            }
+                          />
+                        </>
+                      )}
+                    </li>
+                  );
+                  if (offered.sections.length > 0) {
+                    return [
+                      ...lead,
+                      ...(under
                         ? []
                         : [
                             <li
-                              key={`${part.key}-head`}
-                              className={PLAIN_CLASS}
+                              key={offered.key}
+                              className={clsx(LINE_CLASS, INDENTS[level])}
                             >
-                              {part.head}
+                              <div className="min-w-0">
+                                <OptionSentence {...sentence} />
+                              </div>
                             </li>,
                           ]),
-                      ...part.rows.flatMap((row) =>
-                        datafaxRow(row, part.head === null ? 0 : 1),
-                      ),
-                    ])}
-                  {group.options.flatMap((offered) => {
-                    const sentence = {
-                      option: offered.option,
-                      previous: offered.previous,
-                      members: offered.members,
-                      profiles: offered.character?.profiles ?? panel.profiles,
-                      unitId: offered.character?.unitId ?? panel.unitId,
-                      links: false,
-                      stop: false,
-                    };
-                    const under =
-                      offered.choice !== null || offered.run !== null;
-                    const level = offered.character ? 1 : 0;
-                    const lead =
-                      offered.choice === "first" || offered.run === "first"
-                        ? [
-                            <li
-                              key={`lead-${offered.key}`}
-                              className={PLAIN_CLASS}
-                            >
-                              {offered.byName ? (
-                                MUST_TAKE_ONE_OF
-                              ) : (
-                                <OptionSentence
-                                  {...sentence}
-                                  part="lead"
-                                  of={offered.run ? "any" : "one"}
-                                />
-                              )}
-                            </li>,
-                          ]
-                        : [];
-                    const itemRow = (item: OfferedItem, at: number) => (
-                      <li
-                        key={`${offered.key}-${item.slot.itemId}`}
-                        className={clsx(LINE_CLASS, INDENTS[at])}
-                      >
-                        <div className="flex min-w-0 items-baseline gap-2">
-                          <ItemWords
-                            item={item.item}
-                            links={false}
-                            after={
-                              under && offered.inPlaceOf
-                                ? `, in place of ${offered.inPlaceOf}`
-                                : undefined
-                            }
-                          />
-                        </div>
-                        {item.price === null ? (
-                          <span className="grow" />
-                        ) : (
-                          <>
-                            <span className={LEADER_CLASS} aria-hidden="true" />
-                            <span className={FIGURE_CLASS}>{item.price}</span>
-                          </>
-                        )}
-                        {pairs.items.has(itemKey(item.slot)) ? (
-                          <StepPair
-                            line={pairs.items.get(itemKey(item.slot))!}
-                            onStep={(by, holding) =>
-                              onChange(unit.key, (held) =>
-                                stepItem(
-                                  catalogues,
-                                  held,
-                                  item.slot,
-                                  by,
-                                  holding,
-                                ),
-                              )
-                            }
-                          />
-                        ) : (
-                          <ChipButton
-                            glyph={item.taken ? TIMES : "+"}
-                            label={`${item.taken ? "Remove" : "Add"} ${item.name}`}
-                            disabled={!item.taken && !item.open}
-                            onClick={() =>
-                              onChange(unit.key, (held) =>
-                                item.taken
-                                  ? removeItem(catalogues, held, item.slot)
-                                  : takeItem(catalogues, held, item.slot),
-                              )
-                            }
-                          />
-                        )}
-                      </li>
-                    );
-                    const startingRow = (weapon: StartingWeapon) => (
-                      <li
-                        key={`${offered.key}-starting-${weapon.rowId}`}
-                        className={clsx(LINE_CLASS, INDENTS[level + 1])}
-                      >
-                        <div className="min-w-0">{weapon.name}</div>
-                        {weapon.paired ? (
-                          <>
-                            {weapon.paired.price === null ? (
-                              <span className="grow" />
-                            ) : (
-                              <>
-                                <span
-                                  className={LEADER_CLASS}
-                                  aria-hidden="true"
-                                />
-                                <span className={FIGURE_CLASS}>
-                                  {weapon.paired.price}
-                                </span>
-                              </>
-                            )}
-                            <span className="flex shrink-0 items-baseline gap-x-6">
-                              <ChipButton
-                                glyph={MINUS}
-                                label={`One fewer ${weapon.name}`}
-                                disabled={!weapon.paired.fewer}
-                                onClick={() =>
-                                  onChange(unit.key, (held) =>
-                                    stepStarting(
-                                      catalogues,
-                                      held,
-                                      offered.id,
-                                      weapon.rowId,
-                                      -1,
-                                    ),
-                                  )
-                                }
-                              />
-                              <ChipButton
-                                glyph="+"
-                                label={`One more ${weapon.name}`}
-                                disabled={!weapon.paired.more}
-                                onClick={() =>
-                                  onChange(unit.key, (held) =>
-                                    stepStarting(
-                                      catalogues,
-                                      held,
-                                      offered.id,
-                                      weapon.rowId,
-                                      1,
-                                    ),
-                                  )
-                                }
-                              />
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="grow" />
-                            <ChipButton
-                              glyph={weapon.carried ? TIMES : "+"}
-                              label={`${weapon.carried ? "Remove" : "Add"} ${weapon.name}`}
-                              disabled={!weapon.open}
-                              onClick={() =>
-                                onChange(unit.key, (held) =>
-                                  weapon.carried
-                                    ? putDownWeapon(
-                                        catalogues,
-                                        held,
-                                        offered.id,
-                                        weapon.rowId,
-                                      )
-                                    : takeBackWeapon(held, weapon.rowId),
-                                )
-                              }
+                      ...offered.starting.map(startingRow),
+                      ...(offered.sections.length === 1
+                        ? offered.sections[0].items.map((item) =>
+                            itemRow(item, level + 1),
+                          )
+                        : offered.sections.map((section) => (
+                            <SectionRows
+                              key={`${offered.key}-section-${section.id}`}
+                              name={section.name}
+                              items={section.items}
+                              level={level + 1}
+                              row={itemRow}
                             />
-                          </>
-                        )}
-                      </li>
-                    );
-                    if (offered.sections.length > 0) {
-                      return [
-                        ...lead,
-                        ...(under
-                          ? []
-                          : [
-                              <li
-                                key={offered.key}
-                                className={clsx(LINE_CLASS, INDENTS[level])}
-                              >
-                                <div className="min-w-0">
-                                  <OptionSentence {...sentence} />
-                                </div>
-                              </li>,
-                            ]),
-                        ...offered.starting.map(startingRow),
-                        ...(offered.sections.length === 1
-                          ? offered.sections[0].items.map((item) =>
-                              itemRow(item, level + 1),
-                            )
-                          : offered.sections.map((section) => (
-                              <SectionRows
-                                key={`${offered.key}-section-${section.id}`}
-                                name={section.name}
-                                items={section.items}
-                                level={level + 1}
-                                row={itemRow}
-                              />
-                            ))),
-                      ];
-                    }
-                    return [
-                      ...lead,
-                      <li
-                        key={offered.key}
-                        className={clsx(LINE_CLASS, under && "pl-6")}
-                      >
-                        <div className="min-w-0">
-                          {offered.byName ? (
-                            offered.name
-                          ) : (
-                            <>
-                              <OptionSentence
-                                {...sentence}
-                                option={
-                                  under && offered.keeps
-                                    ? { ...offered.option, note: null }
-                                    : offered.option
-                                }
-                                part={under ? "rest" : undefined}
-                              />
-                              {under &&
-                                offered.keeps &&
-                                `, ${KEPT} ${offered.keeps}`}
-                            </>
-                          )}
-                        </div>
-                        {offered.cost === null ? (
-                          <span className="grow" />
+                          ))),
+                    ];
+                  }
+                  return [
+                    ...lead,
+                    <li
+                      key={offered.key}
+                      className={clsx(LINE_CLASS, under && "pl-6")}
+                    >
+                      <div className="min-w-0">
+                        {offered.byName ? (
+                          offered.name
                         ) : (
                           <>
-                            <span className={LEADER_CLASS} aria-hidden="true" />
-                            <span className={FIGURE_CLASS}>{offered.cost}</span>
+                            <OptionSentence
+                              {...sentence}
+                              option={
+                                under && offered.keeps
+                                  ? { ...offered.option, note: null }
+                                  : offered.option
+                              }
+                              part={under ? "rest" : undefined}
+                            />
+                            {under &&
+                              offered.keeps &&
+                              `, ${KEPT} ${offered.keeps}`}
                           </>
                         )}
-                        {pairs.options.has(offered.id) ? (
-                          <StepPair
-                            line={pairs.options.get(offered.id)!}
-                            onStep={(by, holding) =>
-                              onChange(unit.key, (held) =>
-                                stepOption(
-                                  catalogues,
-                                  held,
-                                  offered.id,
-                                  by,
-                                  holding,
-                                ),
-                              )
-                            }
-                          />
-                        ) : (
-                          <ChipButton
-                            glyph={offered.taken ? TIMES : "+"}
-                            label={`${offered.taken ? "Remove" : "Add"} ${offered.name}`}
-                            disabled={!offered.taken && !offered.open}
-                            onClick={() =>
-                              onChange(unit.key, (held) =>
-                                offered.taken
-                                  ? dropOption(catalogues, held, offered.id)
-                                  : takeOption(catalogues, held, offered.id),
-                              )
-                            }
-                          />
-                        )}
-                      </li>,
-                    ];
-                  })}
-                </ul>
+                      </div>
+                      {offered.cost === null ? (
+                        <span className="grow" />
+                      ) : (
+                        <>
+                          <span className={LEADER_CLASS} aria-hidden="true" />
+                          <span className={FIGURE_CLASS}>{offered.cost}</span>
+                        </>
+                      )}
+                      {pairs.options.has(offered.id) ? (
+                        <StepPair
+                          line={pairs.options.get(offered.id)!}
+                          onStep={(by, holding) =>
+                            onChange(unit.key, (held) =>
+                              stepOption(
+                                catalogues,
+                                held,
+                                offered.id,
+                                by,
+                                holding,
+                              ),
+                            )
+                          }
+                        />
+                      ) : (
+                        <ChipButton
+                          glyph={offered.taken ? TIMES : "+"}
+                          label={`${offered.taken ? "Remove" : "Add"} ${offered.name}`}
+                          disabled={!offered.taken && !offered.open}
+                          onClick={() =>
+                            onChange(unit.key, (held) =>
+                              offered.taken
+                                ? dropOption(catalogues, held, offered.id)
+                                : takeOption(catalogues, held, offered.id),
+                            )
+                          }
+                        />
+                      )}
+                    </li>,
+                  ];
+                })}
+              </ul>
+            </div>
+          ))}
+          {vehicleOffer && (
+            <div className="flex flex-col gap-1">
+              <p className={FIELD_LABEL_CLASS}>{vehicleOffer.label}</p>
+              <ul className="flex flex-col gap-1">
+                {vehicleOffer.decks.map((deck) => (
+                  <SectionRows
+                    key={`vehicle-cards-deck-${deck.id}`}
+                    name={deck.name}
+                    items={deck.cards}
+                    level={0}
+                    row={vehicleCardRow}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+          {offer.map((group) => (
+            <div
+              key={`cards-${group.profileId}`}
+              className="flex flex-col gap-1"
+            >
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <p className={FIELD_LABEL_CLASS}>{group.label}</p>
+                <span className="text-lg">{allowance(group.limit)}</span>
               </div>
-            ))}
-            {vehicleOffer && (
-              <div className="flex flex-col gap-1">
-                <p className={FIELD_LABEL_CLASS}>{vehicleOffer.label}</p>
-                <ul className="flex flex-col gap-1">
-                  {vehicleOffer.decks.map((deck) => (
-                    <SectionRows
-                      key={`vehicle-cards-deck-${deck.id}`}
-                      name={deck.name}
-                      items={deck.cards}
-                      level={0}
-                      row={vehicleCardRow}
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
-            {offer.map((group) => (
-              <div
-                key={`cards-${group.profileId}`}
-                className="flex flex-col gap-1"
-              >
-                <div className="flex flex-wrap items-baseline gap-x-3">
-                  <p className={FIELD_LABEL_CLASS}>{group.label}</p>
-                  <span className="text-lg">{allowance(group.limit)}</span>
-                </div>
-                <ul className="flex flex-col gap-1">
-                  {group.decks.map((deck) => (
-                    <SectionRows
-                      key={`cards-${group.profileId}-deck-${deck.id}`}
-                      name={deck.name}
-                      items={deck.cards}
-                      level={0}
-                      row={(card, at) => cardRow(group, card, at)}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <button
-            ref={optionsRef}
-            type="button"
-            aria-label={`Options for ${name}`}
-            onClick={() => toggle(true)}
-            className={clsx(TEXT_BUTTON_CLASS, "self-start")}
-          >
-            Options
-          </button>
-        ))}
+              <ul className="flex flex-col gap-1">
+                {group.decks.map((deck) => (
+                  <SectionRows
+                    key={`cards-${group.profileId}-deck-${deck.id}`}
+                    name={deck.name}
+                    items={deck.cards}
+                    level={0}
+                    row={(card, at) => cardRow(group, card, at)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 };
@@ -1410,7 +1414,7 @@ const Band: React.FC<{
     )),
     ...group.gone.map((row) => (
       <>
-        <div className={clsx(HEAD_CLASS, "pb-2")}>
+        <div className={UNIT_HEAD_CLASS}>
           <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
             {row.snapshot.name}
           </h3>
@@ -1418,6 +1422,10 @@ const Band: React.FC<{
           <span className={FIGURE_CLASS}>
             {formatPoints(row.snapshot.total)}
           </span>
+        </div>
+        <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
+        <div className={FOOT_CLASS}>
+          <span className="grow" />
           <button
             type="button"
             onClick={() => onRemoveGone(row)}
@@ -1426,7 +1434,6 @@ const Band: React.FC<{
             Remove
           </button>
         </div>
-        <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
       </>
     )),
   ];
