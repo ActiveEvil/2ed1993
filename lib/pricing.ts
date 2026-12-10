@@ -204,20 +204,6 @@ export const grantsSomething = (option: UnitOption) =>
   option.granted_unit_id !== null ||
   option.to_unit_profile_id !== null;
 
-const squadronMultiplier = (entry: Entry, unit: UnitTaken) =>
-  entry.points_basis_id === BASIS.perEntry && entry.squadron_max !== null
-    ? vehicleCount(unit)
-    : 1;
-
-const compulsoryMultiplier = (
-  entry: Entry,
-  unit: UnitTaken,
-  taken: OptionTaken,
-) =>
-  entry.points_basis_id === BASIS.perEntry && entry.squadron_max !== null
-    ? (taken.vehicles ?? vehicleCount(unit))
-    : 1;
-
 function modelsTaking(
   unit: UnitTaken,
   option: UnitOption,
@@ -395,11 +381,10 @@ function priceEntry(
   }
 
   if (basis === BASIS.perEntry) {
-    const quantity = squadronMultiplier(entry, unit);
     draft.lines.push({
       key: "entry",
-      amount: entry.points * quantity,
-      quantity,
+      amount: entry.points,
+      quantity: 1,
       rows: [entryRef],
     });
     return;
@@ -489,7 +474,7 @@ function priceOptionRow(
       quantity = modelsTaking(unit, option, taken);
       break;
     default:
-      quantity = option.optional ? 1 : compulsoryMultiplier(entry, unit, taken);
+      quantity = 1;
   }
   if (
     option.per_half &&
@@ -537,11 +522,10 @@ function applyCompulsoryOption(
         rows: [ref("unit_options", option.id), ...points.rows],
       });
     } else {
-      const quantity = compulsoryMultiplier(entry, unit, taken);
       draft.lines.push({
         key: "card_grant",
-        amount: points * quantity,
-        quantity,
+        amount: points,
+        quantity: 1,
         rows: [
           ref("unit_options", option.id),
           ref("wargear_cards", option.wargear_card_id),
@@ -898,32 +882,30 @@ function vehicleCardLine(
   if (!card) {
     return [{ reason: "no_price_row", rows: [cardRef] }];
   }
-  const vehicles = taken.vehicles ?? 1;
   switch (card.points_basis_id) {
     case null:
       return [
         {
           key: "vehicle_card",
-          amount: flatCardPoints(catalogue, unit, card) * vehicles,
-          quantity: vehicles,
+          amount: flatCardPoints(catalogue, unit, card),
+          quantity: 1,
           rows: [cardRef],
         },
       ];
     case BASIS.perWeaponUpgrade: {
       const { weapons, rows, gaps } = cardWeapons(catalogue, unit, taken);
-      const quantity = weapons * vehicles;
       return [
         {
           key: "vehicle_card",
-          amount: card.points * quantity,
-          quantity,
+          amount: card.points * weapons,
+          quantity: weapons,
           rows: [cardRef, ...rows],
         },
         ...gaps,
       ];
     }
     case BASIS.perLocation: {
-      const quantity = (taken.count ?? 1) * vehicles;
+      const quantity = taken.count ?? 1;
       return [
         {
           key: "vehicle_card",

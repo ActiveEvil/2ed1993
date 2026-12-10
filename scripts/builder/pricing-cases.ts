@@ -343,35 +343,33 @@ export const pricingCases: PricingCase[] = [
   },
   {
     id: "n-i",
-    label: "Tarantula battery of three, each with Heavy Bolters",
+    label: "Tarantula with Heavy Bolters",
     listIds: [12],
     units: [
-      unit("tarantulas", 12, 233, {
-        models: { 246: 3 },
-        vehicles: 3,
+      unit("tarantula", 12, 233, {
+        models: { 246: 1 },
         options: [{ unitOptionId: 298 }],
       }),
     ],
-    expected: 150,
-    source: "LB-25",
+    expected: 50,
+    source: "LB-25, LB-243",
   },
   {
     id: "n-ii",
-    label:
-      "Tarantula battery of three, two with Heavy Bolters and one with Lascannons",
+    label: "two Tarantulas, one with Heavy Bolters and one with Lascannons",
     listIds: [12],
     units: [
-      unit("tarantulas", 12, 233, {
-        models: { 246: 3 },
-        vehicles: 3,
-        options: [
-          { unitOptionId: 298, vehicles: 2 },
-          { unitOptionId: 294, vehicles: 1 },
-        ],
+      unit("tarantula", 12, 233, {
+        models: { 246: 1 },
+        options: [{ unitOptionId: 298 }],
+      }),
+      unit("tarantula-2", 12, 233, {
+        models: { 246: 1 },
+        options: [{ unitOptionId: 294 }],
       }),
     ],
-    expected: 175,
-    source: "LB-25",
+    expected: 125,
+    source: "LB-25, LB-243",
   },
   {
     id: "o",

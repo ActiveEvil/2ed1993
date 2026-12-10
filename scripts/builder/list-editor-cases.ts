@@ -370,20 +370,10 @@ function canvasList(): UnitTaken[] {
   return [
     add(193, "hq", 196),
     add(1, "squad"),
-    withSentinels(2),
+    add(204, "sentinel"),
+    add(204, "sentinel-2"),
     add(203, "russ"),
   ];
-}
-
-function withSentinels(vehicles: number): UnitTaken {
-  const sentinel = add(204, "sentinel");
-  const field = countFields(catalogues, sentinel).find(
-    (candidate) => candidate.kind === "vehicles",
-  );
-  if (!field) {
-    throw new Error("the Sentinel has no vehicles field");
-  }
-  return withCount(sentinel, field, vehicles);
 }
 
 const NAMES_SOURCE =
@@ -1247,20 +1237,21 @@ const optionCases: ListEditorCase[] = [
   },
   {
     id: "LE-26",
-    label: "the Tarantula's weapon pairs",
+    label: "the Tarantula's weapon pair, one Tarantula to a block (LB-243)",
     source: OFFER_SOURCE,
     run: () => {
       const problems: string[] = [];
       const list12 = listOf({ armyListId: 12 });
-      const summary = (unit: UnitTaken) =>
+      const summary = (units: UnitTaken[]) =>
         summaryLine(
           list12,
-          priceList(offerCatalogues, [unit]),
+          priceList(offerCatalogues, units),
           [],
-          listChoicesToMake(offerCatalogues, [unit]),
+          listChoicesToMake(offerCatalogues, units),
         );
       const one = offerUnit(12, 233, "tarantula");
       expect(problems, "one: total", offerPrice(one).total, 20);
+      expect(problems, "one: no count", countLines(offerCatalogues, one), []);
       expect(
         problems,
         "one: block",
@@ -1270,64 +1261,38 @@ const optionCases: ListEditorCase[] = [
       expect(
         problems,
         "one: summary",
-        summary(one),
+        summary([one]),
         "20 of 600 points. 1 choice not yet made.",
       );
-      const bare = counting(one, "Tarantula", 3);
-      expect(
-        problems,
-        "three, none armed: block",
-        toMakeLine(offerCatalogues, bare),
-        "3 weapons not yet chosen.",
-      );
-      expect(
-        problems,
-        "three, none armed: summary",
-        summary(bare),
-        "60 of 600 points. 3 choices not yet made.",
-      );
-      const lascannon = taking(bare, 294, 2);
+      const lascannon = taking(one, 294);
       expect(problems, "Lascannon: held", lascannon.options, [
-        { unitOptionId: 294, vehicles: 2 },
+        { unitOptionId: 294, models: 1 },
       ]);
-      expect(problems, "Lascannon: total", offerPrice(lascannon).total, 170);
+      expect(problems, "Lascannon: total", offerPrice(lascannon).total, 75);
       expect(problems, "Lascannon: lines", linesOf(lascannon), [
-        ["Twin Lascannon ×2", "110pts"],
+        ["Twin Lascannon", "55pts"],
       ]);
       expect(
         problems,
         "Lascannon: block",
         toMakeLine(offerCatalogues, lascannon),
-        "1 weapon not yet chosen.",
-      );
-      const armed = taking(lascannon, 298);
-      expect(problems, "armed: held", armed.options, [
-        { unitOptionId: 294, vehicles: 2 },
-        { unitOptionId: 298, vehicles: 1 },
-      ]);
-      expect(problems, "armed: total", offerPrice(armed).total, 200);
-      expect(
-        problems,
-        "armed: block",
-        toMakeLine(offerCatalogues, armed),
         null,
       );
-      expect(problems, "armed: summary", summary(armed), "200 of 600 points");
       expect(
         problems,
-        "armed: a third pair's most",
-        optionMost(offerCatalogues, armed, 295),
-        0,
+        "Lascannon: a second press",
+        stepping(lascannon, 294, 1),
+        lascannon,
       );
-      expect(problems, "armed: steppers", steppersOf(armed), [
-        ["Twin Lascannon ×2", true, true],
-        ["Twin Heavy Bolters", true, true],
-      ]);
-      const two = counting(armed, "Tarantula", 2);
-      expect(problems, "two: held", two.options, [
-        { unitOptionId: 294, vehicles: 2 },
-      ]);
-      expect(problems, "two: total", offerPrice(two).total, 150);
+      const second = offerUnit(12, 233, "tarantula-2");
+      expect(
+        problems,
+        "two blocks: summary",
+        summary([lascannon, second]),
+        "95 of 600 points. 1 choice not yet made.",
+      );
+      const both = [lascannon, taking(second, 298)];
+      expect(problems, "two blocks: armed", summary(both), "125 of 600 points");
       return problems;
     },
   },
@@ -1680,7 +1645,7 @@ const optionCases: ListEditorCase[] = [
       ]);
       const autocannon = taking(lascannon, 297);
       expect(problems, "one: changed at a press", autocannon.options, [
-        { unitOptionId: 297, vehicles: 1 },
+        { unitOptionId: 297, models: 1 },
       ]);
       expect(problems, "one: total", offerPrice(autocannon).total, 55);
       expect(
@@ -1763,12 +1728,7 @@ const optionCases: ListEditorCase[] = [
         ),
         [["Trooper ×1", true, true]],
       );
-      expect(problems, "the Sentinel", view(catalogues, add(204, "s")), [
-        ["Sentinel ×1", false, true],
-      ]);
-      expect(problems, "three Sentinels", view(catalogues, withSentinels(3)), [
-        ["Sentinel ×3", true, false],
-      ]);
+      expect(problems, "the Sentinel", view(catalogues, add(204, "s")), []);
       const squad = servitors();
       expect(
         problems,
@@ -1795,33 +1755,25 @@ const optionCases: ListEditorCase[] = [
   },
   {
     id: "LE-36",
-    label: "the Tarantula's crew follows its number (LB-159, LB-160)",
+    label: "the Tarantula's block holds its Servitor and no count (LB-243)",
     source: "list 12 rows read 3 December 2026; Codex Space Wolves p61",
     run: () => {
       const problems: string[] = [];
       const one = offerUnit(12, 233, "tarantula");
-      const view = (unit: UnitTaken) => [
-        modelsLine(offerCatalogues, unit),
-        ...countLines(offerCatalogues, unit).map((line) => line.label),
-      ];
-      expect(problems, "one", view(one), ["Servitor ×1", "Tarantula ×1"]);
-      const three = counting(one, "Tarantula", 3);
-      expect(problems, "three", view(three), ["Servitor ×3", "Tarantula ×3"]);
       expect(
         problems,
-        "three: held",
-        [three.models, three.vehicles],
-        [{ 246: 1 }, 3],
+        "one",
+        [
+          modelsLine(offerCatalogues, one),
+          ...countLines(offerCatalogues, one).map((line) => line.label),
+        ],
+        ["Servitor ×1"],
       );
       expect(
         problems,
-        "three: at the most",
-        countLines(offerCatalogues, three).map((line) => [
-          line.entry,
-          line.fewer,
-          line.more,
-        ]),
-        [[true, true, false]],
+        "held",
+        [one.models, one.vehicles],
+        [{ 246: 1 }, undefined],
       );
       return problems;
     },
@@ -8142,51 +8094,29 @@ const vehicleCardCases: ListEditorCase[] = [
   {
     id: "LE-146",
     label:
-      "in a Sentinel squadron a card steps by the Sentinels carrying it, and follows the squadron down (LB-25, defaults 11 and 13)",
+      "a Sentinel carries a card once: a second press does nothing, and a held minus leaves it (LB-243)",
     source: VEHICLE_CARDS_SOURCE,
     run: () => {
       const problems: string[] = [];
       const lone = vehicleUnit(1, 204);
-      const three: UnitTaken = { ...lone, vehicles: 3 };
-      expect(problems, "imperium", vehicleDecks(three)[1], [
+      expect(problems, "imperium", vehicleDecks(lone)[1], [
         "Imperium",
         ["Bulldozer Blade", "Hunter-Killer Missile"],
       ]);
-      const one = fitting(three, 10);
-      expect(problems, "one", vehicleTaken(one), [
-        ["Searchlight", "5pts", true, true],
-      ]);
-      const two = fitting(one, 10);
-      expect(problems, "two", vehicleTaken(two), [
-        ["Searchlight ×2", "10pts", true, true],
-      ]);
-      const all = fitting(two, 10);
-      expect(problems, "three", vehicleTaken(all), [
-        ["Searchlight ×3", "15pts", true, false],
-      ]);
-      expect(problems, "a fourth", fitting(all, 10), all);
-      const held = fitting(
-        fitting(fitting(all, 10, -1, true), 10, -1, true),
-        10,
-        -1,
-        true,
-      );
-      expect(problems, "held down", held.vehicleCards, [{ cardId: 10 }]);
-      expect(
-        problems,
-        "one more press",
-        fitting(held, 10, -1).vehicleCards,
-        undefined,
-      );
-      const cut = vehicleSettled({ ...all, vehicles: 2 });
-      expect(problems, "cut", vehicleTaken(cut), [
-        ["Searchlight ×2", "10pts", true, false],
-      ]);
       const single = fitting(lone, 10);
+      expect(problems, "held", single.vehicleCards, [{ cardId: 10 }]);
       expect(problems, "lone", vehicleTaken(single), [
         ["Searchlight", "5pts", false, false],
       ]);
       expect(problems, "lone second", fitting(single, 10), single);
+      expect(problems, "held down", fitting(single, 10, -1, true), single);
+      expect(
+        problems,
+        "one press",
+        fitting(single, 10, -1).vehicleCards,
+        undefined,
+      );
+      expect(problems, "settled", vehicleSettled(single), single);
       return problems;
     },
   },
@@ -8441,24 +8371,15 @@ const pairCases: ListEditorCase[] = [
   {
     id: "LE-154",
     label:
-      "a vehicle card on two Sentinels takes the pair in the panel, and its plus is off on all three (LB-238)",
+      "a vehicle card is carried once and takes no pair in the panel (LB-238, LB-243)",
     source: PAIRS_SOURCE,
     run: () => {
       const problems: string[] = [];
       const pairsOf = (unit: UnitTaken) =>
         pairView(panelPairs(vehicleCatalogues, vehicleList(1), unit));
-      const three: UnitTaken = { ...vehicleUnit(1, 204), vehicles: 3 };
-      const one = fitting(three, 10);
+      const one = fitting(vehicleUnit(1, 204), 10);
       expect(problems, "at one", pairsOf(one), NO_PAIRS);
-      const two = fitting(one, 10);
-      expect(problems, "at two", pairsOf(two), {
-        ...NO_PAIRS,
-        vehicleCards: [[10, true, true]],
-      });
-      expect(problems, "at three", pairsOf(fitting(two, 10)), {
-        ...NO_PAIRS,
-        vehicleCards: [[10, false, false]],
-      });
+      expect(problems, "a second press", pairsOf(fitting(one, 10)), NO_PAIRS);
       return problems;
     },
   },
@@ -8718,12 +8639,11 @@ const blockCases: ListEditorCase[] = [
           ],
         ],
       );
-      const three: UnitTaken = { ...vehicleUnit(1, 204), vehicles: 3 };
       expect(
         problems,
-        "Sentinels",
-        vehicleBlockOf(fitting(fitting(three, 10), 10)),
-        [["Vehicle", [["vehicleCard", "Searchlight ×2"]]]],
+        "Sentinel",
+        vehicleBlockOf(fitting(vehicleUnit(1, 204), 10)),
+        [["Vehicle", [["vehicleCard", "Searchlight"]]]],
       );
       return problems;
     },
@@ -8882,28 +8802,21 @@ export const listEditorCases: ListEditorCase[] = [
   },
   {
     id: "LE-4",
-    label: "the Sentinel and its vehicles",
+    label: "the Sentinel is bought one at a time (LB-243)",
     source: SOURCE,
     run: () => {
       const problems: string[] = [];
       const sentinel = add(204, "sentinel");
       expect(problems, "vehicles", sentinel.vehicles, 1);
       expect(problems, "price", priceOf([sentinel], "sentinel"), "75pts");
+      expect(problems, "fields", countFields(catalogues, sentinel), []);
+      const two = [sentinel, add(204, "sentinel-2")];
       expect(
         problems,
-        "fields",
-        countFields(catalogues, sentinel).map((field) => [
-          field.label,
-          field.min,
-          field.max,
-          field.value,
-        ]),
-        [["Sentinel", 1, 3, 1]],
+        "two: price",
+        listTotal(priceList(catalogues, two), []),
+        150,
       );
-      const two = withSentinels(2);
-      expect(problems, "two: vehicles", two.vehicles, 2);
-      expect(problems, "two: price", priceOf([two], "sentinel"), "150pts");
-      expect(problems, "clamped", withSentinels(7).vehicles, 3);
       expect(problems, "models line", modelsLine(catalogues, sentinel), null);
       return problems;
     },
@@ -8946,7 +8859,7 @@ export const listEditorCases: ListEditorCase[] = [
         problems,
         "Battle Line",
         noteOf(groups, "Battle Line"),
-        "3 units · 455pts",
+        "4 units · 455pts",
       );
       expect(
         problems,
@@ -8960,7 +8873,7 @@ export const listEditorCases: ListEditorCase[] = [
         modelsLine(catalogues, units[1]),
         "Sergeant ×1, Guardsman ×9",
       );
-      expect(problems, "Leman Russ", modelsLine(catalogues, units[3]), null);
+      expect(problems, "Leman Russ", modelsLine(catalogues, units[4]), null);
       return problems;
     },
   },
@@ -8976,7 +8889,7 @@ export const listEditorCases: ListEditorCase[] = [
         problems,
         "Battle Line",
         noteOf(groupsOf(units, gone), "Battle Line"),
-        "3 units · 390pts",
+        "4 units · 390pts",
       );
       expect(
         problems,

@@ -134,8 +134,7 @@ export type BandGroup = {
 };
 
 export type CountField = {
-  kind: "profile" | "vehicles";
-  profileId?: number;
+  profileId: number;
   label: string;
   min: number;
   max: number | null;
@@ -144,7 +143,6 @@ export type CountField = {
 
 export type CountLine = {
   key: string;
-  entry: boolean;
   name: string;
   label: string;
   fewer: boolean;
@@ -533,45 +531,29 @@ export function countFields(
   unit: UnitTaken,
 ): CountField[] {
   const entry = entryOf(catalogues, unit);
-  const bought: CountField[] =
-    entry && entry.squadron_max !== null
-      ? [
-          {
-            kind: "vehicles",
-            label: unitName(catalogues, unit),
-            min: 1,
-            max: entry.squadron_max,
-            value: unit.vehicles ?? 1,
-          },
-        ]
-      : [];
   const upgradedTo = new Set(
     (catalogues.get(unit.listId)?.unitOptions ?? [])
       .filter((option) => option.unit_id === entry?.unit_id)
       .map((option) => option.to_unit_profile_id),
   );
-  return [
-    ...bought,
-    ...profilesOf(catalogues, unit)
-      .filter(
-        (profile) =>
-          profile.id in unit.models &&
-          !upgradedTo.has(profile.id) &&
-          (profile.models_max === null ||
-            profile.models_max > profile.models_min),
-      )
-      .map((profile): CountField => ({
-        kind: "profile",
-        profileId: profile.id,
-        label: profile.name,
-        min:
-          profile.id === unit.grade
-            ? Math.max(profile.models_min, 1)
-            : profile.models_min,
-        max: profile.models_max,
-        value: unit.models[profile.id] ?? 0,
-      })),
-  ];
+  return profilesOf(catalogues, unit)
+    .filter(
+      (profile) =>
+        profile.id in unit.models &&
+        !upgradedTo.has(profile.id) &&
+        (profile.models_max === null ||
+          profile.models_max > profile.models_min),
+    )
+    .map((profile): CountField => ({
+      profileId: profile.id,
+      label: profile.name,
+      min:
+        profile.id === unit.grade
+          ? Math.max(profile.models_min, 1)
+          : profile.models_min,
+      max: profile.models_max,
+      value: unit.models[profile.id] ?? 0,
+    }));
 }
 
 export function modelsLine(
@@ -585,19 +567,17 @@ export function modelsLine(
   const stepped = new Set(
     countFields(catalogues, unit).map((field) => field.profileId),
   );
-  const each = entry && entry.squadron_max !== null ? (unit.vehicles ?? 1) : 1;
   const line = profilesOf(catalogues, unit)
     .filter(
       (profile) =>
         !stepped.has(profile.id) && (unit.models[profile.id] ?? 0) > 0,
     )
-    .map((profile) => `${profile.name} ×${unit.models[profile.id] * each}`)
+    .map((profile) => `${profile.name} ×${unit.models[profile.id]}`)
     .join(", ");
   return line === "" ? null : line;
 }
 
-const fieldKey = (field: CountField) =>
-  field.profileId === undefined ? field.kind : String(field.profileId);
+const fieldKey = (field: CountField) => String(field.profileId);
 
 export const countLines = (
   catalogues: Catalogues,
@@ -605,7 +585,6 @@ export const countLines = (
 ): CountLine[] =>
   countFields(catalogues, unit).map((field) => ({
     key: fieldKey(field),
-    entry: field.kind === "vehicles",
     name: field.label,
     label: `${field.label} ×${field.value}`,
     fewer: field.value > field.min,
@@ -622,9 +601,7 @@ export function withCount(
     Math.max(whole, field.min),
     field.max ?? Number.POSITIVE_INFINITY,
   );
-  return field.kind === "profile" && field.profileId !== undefined
-    ? { ...unit, models: { ...unit.models, [field.profileId]: clamped } }
-    : { ...unit, vehicles: clamped };
+  return { ...unit, models: { ...unit.models, [field.profileId]: clamped } };
 }
 
 export function stepCount(
@@ -690,7 +667,7 @@ export function profileName(catalogues: Catalogues, profileId: number): string {
   return "";
 }
 
-type OptionKind = "whole" | "models" | "vehicles" | "levels";
+type OptionKind = "whole" | "models" | "levels";
 
 type Held = { catalogue: Catalogue; entry: Entry; options: CatalogueOption[] };
 
@@ -1034,13 +1011,6 @@ function kindOf(held: Held, option: CatalogueOption): OptionKind {
   if (row?.points_basis_id === BASIS_PER_MASTERY_LEVEL) {
     return "levels";
   }
-  if (
-    !option.optional &&
-    held.entry.points_basis_id === BASIS_PER_ENTRY &&
-    held.entry.squadron_max !== null
-  ) {
-    return "vehicles";
-  }
   return option.whole_unit || (row?.points_percent ?? null) !== null
     ? "whole"
     : "models";
@@ -1092,14 +1062,12 @@ function capFrom(open: number, option: CatalogueOption): number {
   );
 }
 
-const countOf = (unit: UnitTaken, taken: OptionTaken, kind: OptionKind) =>
+const countOf = (taken: OptionTaken, kind: OptionKind) =>
   kind === "models"
     ? (taken.models ?? 1)
-    : kind === "vehicles"
-      ? (taken.vehicles ?? unit.vehicles ?? 1)
-      : kind === "levels"
-        ? (taken.levels ?? 1)
-        : 1;
+    : kind === "levels"
+      ? (taken.levels ?? 1)
+      : 1;
 
 const counted = (
   taken: OptionTaken,
@@ -1108,11 +1076,9 @@ const counted = (
 ): OptionTaken =>
   kind === "models"
     ? { ...taken, models: count }
-    : kind === "vehicles"
-      ? { ...taken, vehicles: count }
-      : kind === "levels"
-        ? { ...taken, levels: count }
-        : taken;
+    : kind === "levels"
+      ? { ...taken, levels: count }
+      : taken;
 
 const optionIn = (held: Held | null, optionId: number) =>
   held?.options.find((option) => option.id === optionId);
@@ -1121,11 +1087,9 @@ function capOf(held: Held, unit: UnitTaken, option: CatalogueOption): number {
   const kind = kindOf(held, option);
   return kind === "levels"
     ? (held.entry.mastery_level_max ?? Number.POSITIVE_INFINITY)
-    : kind === "vehicles"
-      ? (unit.vehicles ?? 1)
-      : kind === "models"
-        ? modelsCap(held.catalogue, unit, option)
-        : 1;
+    : kind === "models"
+      ? modelsCap(held.catalogue, unit, option)
+      : 1;
 }
 
 function mostOf(held: Held, unit: UnitTaken, option: CatalogueOption): number {
@@ -1134,10 +1098,7 @@ function mostOf(held: Held, unit: UnitTaken, option: CatalogueOption): number {
   if (kind === "levels" || kind === "whole") {
     return cap;
   }
-  const room =
-    kind === "vehicles"
-      ? (unit.vehicles ?? 1)
-      : modelsOpen(held.catalogue, unit, option);
+  const room = modelsOpen(held.catalogue, unit, option);
   const others = sum(
     unit.options.map((taken) => {
       const other = held.options.find(
@@ -1147,7 +1108,7 @@ function mostOf(held: Held, unit: UnitTaken, option: CatalogueOption): number {
         return 0;
       }
       const otherKind = kindOf(held, other);
-      return otherKind === "whole" ? room : countOf(unit, taken, otherKind);
+      return otherKind === "whole" ? room : countOf(taken, otherKind);
     }),
   );
   return Math.max(Math.min(cap, room - others), 0);
@@ -1175,7 +1136,7 @@ function canStepUp(held: Held, unit: UnitTaken, option: CatalogueOption) {
   if (kind === "whole") {
     return !taken;
   }
-  const count = taken ? countOf(unit, taken, kind) : 0;
+  const count = taken ? countOf(taken, kind) : 0;
   return (
     count < mostOf(held, unit, option) ||
     (count < capOf(held, unit, option) &&
@@ -2533,7 +2494,7 @@ export function reconcileOptions(
       continue;
     }
     const count = Math.min(
-      countOf(unit, taken, kind),
+      countOf(taken, kind),
       mostOf(held, { ...unit, options: kept }, option),
     );
     if (count >= 1) {
@@ -2581,7 +2542,7 @@ function stepIn(
   const optionId = option.id;
   const kind = kindOf(held, option);
   const taken = unit.options.find((each) => each.unitOptionId === optionId);
-  const count = !taken ? 0 : kind === "whole" ? 1 : countOf(unit, taken, kind);
+  const count = !taken ? 0 : kind === "whole" ? 1 : countOf(taken, kind);
   if (by < 0) {
     return taken && !(holding && count <= 1)
       ? withOptionCount(unit, optionId, kind, count - 1)
@@ -2614,12 +2575,7 @@ function stepIn(
   }
   const fromKind = kindOf(held, from);
   return withOptionCount(
-    withOptionCount(
-      unit,
-      from.id,
-      fromKind,
-      countOf(unit, donor, fromKind) - 1,
-    ),
+    withOptionCount(unit, from.id, fromKind, countOf(donor, fromKind) - 1),
     optionId,
     kind,
     count + 1,
@@ -2685,7 +2641,7 @@ export function takenLines(
         ? given && (row?.points_percent ?? null) === null
           ? modelsOpen(held.catalogue, unit, option) * (option.quantity ?? 1)
           : 1
-        : countOf(unit, taken, kind);
+        : countOf(taken, kind);
     const name = optionName(held.catalogue, option);
     const lines = (price?.lines ?? []).filter(
       (line) =>
@@ -3448,7 +3404,7 @@ function takenCount(
   const kind = kindOf(held, option);
   return kind === "whole"
     ? modelsOpen(held.catalogue, unit, option)
-    : countOf(unit, taken, kind);
+    : countOf(taken, kind);
 }
 
 const cardName = (catalogue: Catalogue, id: number | null) =>
@@ -4204,14 +4160,6 @@ function withVehicleCards(
   return next;
 }
 
-function onVehicles(taken: VehicleCardTaken, vehicles: number) {
-  const next: VehicleCardTaken = { ...taken, vehicles };
-  if (vehicles <= 1) {
-    delete next.vehicles;
-  }
-  return next;
-}
-
 export function stepVehicleCard(
   catalogues: Catalogues,
   list: SavedList,
@@ -4220,21 +4168,11 @@ export function stepVehicleCard(
   by: 1 | -1,
   holding = false,
 ): UnitTaken {
-  const cards = unit.vehicleCards ?? [];
   const taken = vehicleCardsOn(unit, cardId);
-  const count = taken ? (taken.vehicles ?? 1) : 0;
   if (by < 0) {
-    if (!taken || (holding && count <= 1)) {
-      return unit;
-    }
-    return count <= 1
-      ? removeVehicleCard(catalogues, unit, cardId)
-      : withVehicleCards(
-          unit,
-          cards.map((each) =>
-            each === taken ? onVehicles(each, count - 1) : each,
-          ),
-        );
+    return !taken || holding
+      ? unit
+      : removeVehicleCard(catalogues, unit, cardId);
   }
   const held = heldOf(catalogues, unit);
   const card = held
@@ -4242,20 +4180,13 @@ export function stepVehicleCard(
     : undefined;
   if (
     !card ||
-    count >= (unit.vehicles ?? 1) ||
+    taken ||
     magazineOff(list, vehicleCardSource(card)) !== null ||
     !needMet(unit, card)
   ) {
     return unit;
   }
-  return withVehicleCards(
-    unit,
-    taken
-      ? cards.map((each) =>
-          each === taken ? onVehicles(each, count + 1) : each,
-        )
-      : [...cards, { cardId }],
-  );
+  return withVehicleCards(unit, [...(unit.vehicleCards ?? []), { cardId }]);
 }
 
 export function removeVehicleCard(
@@ -4285,16 +4216,11 @@ export function reconcileVehicleCards(
   }
   const held = heldOf(catalogues, unit);
   const fitting = held ? fittingCards(held, unit) : [];
-  const most = unit.vehicles ?? 1;
-  let kept = taken
-    .filter(
-      (each, index) =>
-        fitting.some(({ card }) => card.id === each.cardId) &&
-        taken.findIndex((other) => other.cardId === each.cardId) === index,
-    )
-    .map((each) =>
-      (each.vehicles ?? 1) > most ? onVehicles(each, most) : each,
-    );
+  let kept = taken.filter(
+    (each, index) =>
+      fitting.some(({ card }) => card.id === each.cardId) &&
+      taken.findIndex((other) => other.cardId === each.cardId) === index,
+  );
   for (;;) {
     const met = kept.filter((each) => {
       const need = fitting.find(({ card }) => card.id === each.cardId)?.card
@@ -4325,14 +4251,11 @@ export function vehicleCardLines(
   const cards = held.catalogue.vehicleCards;
   const nameOf = (cardId: number) =>
     cards.find((card) => card.id === cardId)?.name ?? "";
-  const most = unit.vehicles ?? 1;
-  const stepped = most > 1;
   return {
     carried: carriedCards(held).map(nameOf).join(", ") || null,
     taken: (unit.vehicleCards ?? []).map((taken): VehicleCardLine => {
       const card = cards.find((each) => each.id === taken.cardId);
       const name = card?.name ?? "";
-      const count = taken.vehicles ?? 1;
       const lines = (price?.lines ?? []).filter(
         (line) =>
           (line.key === "vehicle_card" ||
@@ -4341,24 +4264,19 @@ export function vehicleCardLines(
             (row) => row.table === "vehicle_cards" && row.id === taken.cardId,
           ),
       );
-      const more =
-        stepped &&
-        count < most &&
-        card !== undefined &&
-        magazineOff(list, vehicleCardSource(card)) === null;
       return {
         key: `vehicle-card-${taken.cardId}`,
         cardId: taken.cardId,
         name,
-        label: count > 1 ? `${name} ${TIMES}${count}` : name,
+        label: name,
         price:
           lines.length === 0
             ? NO_PRICE
             : formatPoints(sum(lines.map((line) => line.amount))),
-        stepped,
-        more,
-        holdFewer: stepped && count > 1,
-        holdMore: more,
+        stepped: false,
+        more: false,
+        holdFewer: false,
+        holdMore: false,
       };
     }),
   };
@@ -4428,22 +4346,10 @@ function toMake(
   let weapons = true;
   for (const first of firsts) {
     const members = compulsory.filter((other) => together(first, other));
-    const battery =
-      held !== null &&
-      !opensSection(first) &&
-      kindOf(held, first) === "vehicles";
     const chosen = unit.options.filter((taken) =>
       members.some((member) => member.id === taken.unitOptionId),
     );
-    const left = battery
-      ? Math.max(
-          (unit.vehicles ?? 1) -
-            sum(chosen.map((taken) => countOf(unit, taken, "vehicles"))),
-          0,
-        )
-      : chosen.length > 0
-        ? 0
-        : 1;
+    const left = chosen.length > 0 ? 0 : 1;
     count += left;
     if (left > 0 && !members.every(armed)) {
       weapons = false;

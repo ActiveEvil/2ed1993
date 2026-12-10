@@ -906,9 +906,8 @@ const UnitBlock: React.FC<{
         )}
         <span className={FIGURE_CLASS}>{priceLabel(price)}</span>
       </div>
-      {counts.filter((line) => line.entry).map(countLine)}
       {models && <p className={PLAIN_CLASS}>{models}</p>}
-      {counts.filter((line) => !line.entry).map(countLine)}
+      {counts.map(countLine)}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
       )}
