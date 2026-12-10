@@ -25,6 +25,7 @@ const catalogue = {
   units: [
     {
       id: 10,
+      datafaxes: { datafax_locations: [{ id: 700 }] },
       unit_profiles: [
         { id: 100, unit_profile_weapons: [{ id: 1000, alternative: 0 }] },
         {
@@ -367,6 +368,49 @@ const listDraftCases: ListDraftCase[] = [
       ] as const) {
         const held = memory({
           [KEY]: stored({ gone: [] }, [unit({ putDown: [...putDown] })]),
+        });
+        expect(
+          problems,
+          what,
+          readDraft(held, "list", SAVED_AT, catalogues, []),
+          null,
+        );
+      }
+      return problems;
+    },
+  },
+  {
+    id: "LD-9",
+    label:
+      "a draft's fitted locations survive; a location not held drops it (LB-245)",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory();
+      const webbed = unit({
+        vehicleCards: [{ cardId: 600, locations: [700] }],
+      });
+      writeDraft(storage, "list", {
+        base: SAVED_AT,
+        units: [webbed],
+        gone: [],
+      });
+      expect(
+        problems,
+        "units",
+        readDraft(storage, "list", SAVED_AT, catalogues, [])?.units,
+        [webbed],
+      );
+      for (const [what, locations] of [
+        ["a location not held", [701]],
+        ["not a list", 700],
+        ["not a number", ["700"]],
+      ] as const) {
+        const held = memory({
+          [KEY]: stored({ gone: [] }, [
+            unit({
+              vehicleCards: [{ cardId: 600, locations }],
+            } as unknown as Partial<UnitTaken>),
+          ]),
         });
         expect(
           problems,

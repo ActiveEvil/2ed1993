@@ -26,6 +26,7 @@ import {
   dropDatafax,
   dropOption,
   fitDatafax,
+  fitLocation,
   inPanelOrder,
   itemLines,
   listChoicesToMake,
@@ -9420,6 +9421,436 @@ const blockCases: ListEditorCase[] = [
   },
 ];
 
+const WEB_SOURCE =
+  "code brief part 4c-iii-b-ii v3; LB-245 with its two Laters, LB-36 · Later; rows read live 10 December 2026, the datafaxes holding their locations and no weapon rows";
+
+const WEB = 29;
+
+const WEB_LOCATIONS: Record<number, [number, string, number | null][]> = {
+  16: [
+    [47, "Legs", 42],
+    [48, "Left Arm", 43],
+    [49, "Right Arm", 43],
+    [50, "Head", 44],
+  ],
+  17: [
+    [51, "Eldar Rider", null],
+    [52, "Jetbike", 45],
+  ],
+  18: [
+    [53, "Legs", 46],
+    [54, "Weapon", 47],
+    [55, "Eldar / Engine", 48],
+  ],
+  34: [
+    [99, "Crew", null],
+    [100, "Vyper", 82],
+  ],
+};
+
+const webCatalogue = (() => {
+  const base = vehicleCatalogue(13, [
+    [300, 164, "Dreadnought", 16, ELDAR, 160, 4],
+    [307, 165, "Jetbike", 17, ELDAR, 20, 5],
+    [306, 166, "War Walker", 18, ELDAR, 80, 4],
+    [313, 250, "Vyper", 34, ELDAR, 45, 5],
+  ]);
+  return {
+    ...base,
+    units: base.units.map((row) => ({
+      ...row,
+      datafaxes: row.datafaxes && {
+        ...row.datafaxes,
+        datafax_locations: (WEB_LOCATIONS[row.datafaxes.id] ?? []).map(
+          ([id, name, damage_chart_id], position) => ({
+            id,
+            name,
+            position,
+            damage_chart_id,
+          }),
+        ),
+      },
+    })),
+  };
+})();
+
+const webCatalogues = new Map([[13, webCatalogue]]);
+
+function webUnit(entryId: number, cards?: VehicleCardTaken[]): UnitTaken {
+  const unit = unitToAdd(
+    webCatalogues,
+    vehicleList(13),
+    entryId,
+    undefined,
+    `web-${entryId}`,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return cards ? { ...unit, vehicleCards: cards } : unit;
+}
+
+const webRow = (unit: UnitTaken, list = vehicleList(13)) =>
+  (vehicleCardOffer(webCatalogues, list, unit)?.decks ?? [])
+    .flatMap((deck) => (deck.name === "Eldar" ? deck.cards : []))
+    .filter((card) => card.cardId === WEB)
+    .map((card) => [
+      card.price,
+      card.taken,
+      card.open,
+      card.why,
+      card.locations.map((each) => [
+        each.name,
+        each.price,
+        each.fitted,
+        each.open,
+      ]),
+    ]);
+
+const webStep = (unit: UnitTaken, by: 1 | -1 = 1) =>
+  stepVehicleCard(webCatalogues, vehicleList(13), unit, WEB, by);
+
+const webFit = (unit: UnitTaken, locationId: number, list = vehicleList(13)) =>
+  fitLocation(webCatalogues, list, unit, WEB, locationId);
+
+const webPrice = (unit: UnitTaken) => priceList(webCatalogues, [unit]).units[0];
+
+const webTotal = (unit: UnitTaken) => priceLabel(webPrice(unit));
+
+const webLines = (unit: UnitTaken) =>
+  vehicleCardLines(
+    webCatalogues,
+    vehicleList(13),
+    unit,
+    webPrice(unit),
+  ).taken.map((line) => [line.label, line.price, line.stepped]);
+
+const webSettled = (entryId: number, card: VehicleCardTaken) =>
+  reconcileVehicleCards(webCatalogues, webUnit(entryId, [card])).vehicleCards;
+
+const webCases: ListEditorCase[] = [
+  {
+    id: "LE-175",
+    label:
+      "an Eldar Dreadnought's Crystalline Web stands with its locations beneath it and no figure of its own; none can be added with White Dwarf material off (LB-245 · Later (3))",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = webUnit(300);
+      expect(problems, "total", webTotal(dreadnought), "160pts");
+      expect(problems, "offered", webRow(dreadnought), [
+        [
+          null,
+          false,
+          true,
+          null,
+          [
+            ["Legs", "25pts", false, true],
+            ["Left Arm", "25pts", false, true],
+            ["Right Arm", "25pts", false, true],
+            ["Head", "25pts", false, true],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "the card's own step",
+        webStep(dreadnought),
+        dreadnought,
+      );
+      const off = vehicleList(13, { includeWhiteDwarf: false });
+      expect(problems, "magazine off", webRow(dreadnought, off), [
+        [
+          null,
+          false,
+          false,
+          "Include White Dwarf material is off.",
+          [
+            ["Legs", "25pts", false, false],
+            ["Left Arm", "25pts", false, false],
+            ["Right Arm", "25pts", false, false],
+            ["Head", "25pts", false, false],
+          ],
+        ],
+      ]);
+      expect(problems, "off: fit", webFit(dreadnought, 47, off), dreadnought);
+      return problems;
+    },
+  },
+  {
+    id: "LE-176",
+    label:
+      "fitting the first location takes the web, at 25pts; with White Dwarf material off a taken web gains none (LB-245 · Later (3))",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const taken = webFit(webUnit(300), 47);
+      expect(problems, "held", taken.vehicleCards, [
+        { cardId: WEB, locations: [47] },
+      ]);
+      expect(problems, "row", webRow(taken), [
+        [
+          null,
+          true,
+          false,
+          null,
+          [
+            ["Legs", "25pts", true, true],
+            ["Left Arm", "25pts", false, true],
+            ["Right Arm", "25pts", false, true],
+            ["Head", "25pts", false, true],
+          ],
+        ],
+      ]);
+      expect(problems, "line", webLines(taken), [
+        ["Crystalline Web (Legs)", "25pts", false],
+      ]);
+      expect(problems, "total", webTotal(taken), "185pts");
+      expect(problems, "the card's own step", webStep(taken), taken);
+      const off = vehicleList(13, { includeWhiteDwarf: false });
+      expect(
+        problems,
+        "off: open",
+        webRow(taken, off).flatMap(([, , , , locations]) =>
+          (locations as unknown[][]).map(([name, , , open]) => [name, open]),
+        ),
+        [
+          ["Legs", true],
+          ["Left Arm", false],
+          ["Right Arm", false],
+          ["Head", false],
+        ],
+      );
+      expect(problems, "off: fit", webFit(taken, 50, off), taken);
+      expect(
+        problems,
+        "off: unfit",
+        webFit(taken, 47, off).vehicleCards,
+        undefined,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-177",
+    label:
+      "locations are fitted and unfitted one at a time and stand in the datafax's order (LB-245)",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const view = (unit: UnitTaken) => [
+        unit.vehicleCards,
+        webLines(unit),
+        webTotal(unit),
+      ];
+      const two = webFit(webFit(webUnit(300), 50), 47);
+      expect(problems, "two", view(two), [
+        [{ cardId: WEB, locations: [47, 50] }],
+        [["Crystalline Web (Legs, Head)", "50pts", false]],
+        "210pts",
+      ]);
+      const three = webFit(two, 48);
+      expect(problems, "three", view(three), [
+        [{ cardId: WEB, locations: [47, 48, 50] }],
+        [["Crystalline Web (Legs, Left Arm, Head)", "75pts", false]],
+        "235pts",
+      ]);
+      expect(problems, "first unfitted", view(webFit(three, 47)), [
+        [{ cardId: WEB, locations: [48, 50] }],
+        [["Crystalline Web (Left Arm, Head)", "50pts", false]],
+        "210pts",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-178",
+    label:
+      "unfitting the last location takes the web away, and removing the card takes every fitting (LB-245)",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const two = webUnit(300, [{ cardId: WEB, locations: [48, 50] }]);
+      const one = webFit(two, 48);
+      expect(problems, "one", one.vehicleCards, [
+        { cardId: WEB, locations: [50] },
+      ]);
+      const none = webFit(one, 50);
+      expect(problems, "none", none.vehicleCards, undefined);
+      expect(problems, "no line", webLines(none), []);
+      expect(problems, "total", webTotal(none), "160pts");
+      expect(
+        problems,
+        "removed",
+        removeVehicleCard(
+          webCatalogues,
+          webUnit(300, [{ cardId: WEB, locations: [47, 48, 50] }]),
+          WEB,
+        ).vehicleCards,
+        undefined,
+      );
+      expect(
+        problems,
+        "stepped down",
+        webStep(webUnit(300, [{ cardId: WEB, locations: [47, 48] }]), -1)
+          .vehicleCards,
+        undefined,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-179",
+    label:
+      "a Jetbike's web has one row, the Jetbike; its Eldar Rider is never fitted (LB-245 · Later (2))",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const jetbike = webUnit(307);
+      expect(problems, "total", webTotal(jetbike), "20pts");
+      expect(problems, "offered", webRow(jetbike), [
+        [null, false, true, null, [["Jetbike", "25pts", false, true]]],
+      ]);
+      expect(problems, "the rider, untaken", webFit(jetbike, 51), jetbike);
+      const taken = webFit(jetbike, 52);
+      expect(problems, "held", taken.vehicleCards, [
+        { cardId: WEB, locations: [52] },
+      ]);
+      expect(problems, "row", webRow(taken), [
+        [null, true, false, null, [["Jetbike", "25pts", true, true]]],
+      ]);
+      expect(problems, "line", webLines(taken), [
+        ["Crystalline Web (Jetbike)", "25pts", false],
+      ]);
+      expect(problems, "total taken", webTotal(taken), "45pts");
+      expect(problems, "the rider", webFit(taken, 51), taken);
+      return problems;
+    },
+  },
+  {
+    id: "LE-180",
+    label:
+      "a Vyper's web has one row, the Vyper, and costs 25pts (LB-36 · Later)",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const taken = webFit(webUnit(313), 100);
+      expect(problems, "held", taken.vehicleCards, [
+        { cardId: WEB, locations: [100] },
+      ]);
+      expect(problems, "row", webRow(taken), [
+        [null, true, false, null, [["Vyper", "25pts", true, true]]],
+      ]);
+      expect(problems, "line", webLines(taken), [
+        ["Crystalline Web (Vyper)", "25pts", false],
+      ]);
+      expect(problems, "total", webTotal(taken), "70pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-181",
+    label:
+      "a War Walker's web takes all three of its locations (LB-36 · Later)",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const all = webFit(webFit(webFit(webUnit(306), 55), 53), 54);
+      expect(
+        problems,
+        "rows",
+        webRow(all).flatMap(([, , , , locations]) =>
+          (locations as unknown[][]).map(([name, , fitted]) => [name, fitted]),
+        ),
+        [
+          ["Legs", true],
+          ["Weapon", true],
+          ["Eldar / Engine", true],
+        ],
+      );
+      expect(problems, "line", webLines(all), [
+        ["Crystalline Web (Legs, Weapon, Eldar / Engine)", "75pts", false],
+      ]);
+      expect(problems, "total", webTotal(all), "155pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-182",
+    label:
+      "a web that arrives on a location it cannot fit, twice on one, out of order or by a count is settled; one in order comes back as it was (LB-245 · Later)",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const on = (...locations: number[]) => ({ cardId: WEB, locations });
+      expect(problems, "rider and bike", webSettled(307, on(51, 52)), [on(52)]);
+      expect(problems, "rider alone", webSettled(307, on(51)), undefined);
+      expect(problems, "twice", webSettled(300, on(50, 47, 47)), [on(47, 50)]);
+      expect(problems, "another's", webSettled(300, on(53)), undefined);
+      expect(
+        problems,
+        "a count",
+        webSettled(300, { cardId: WEB, count: 2 }),
+        undefined,
+      );
+      const kept = webUnit(300, [on(47, 50)]);
+      expect(
+        problems,
+        "kept",
+        reconcileVehicleCards(webCatalogues, kept) === kept,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-183",
+    label:
+      "the web's line stands beside Vehicle after Talons and takes no pair in the panel (LB-244, LB-245)",
+    source: WEB_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const unit = webUnit(300, [
+        { cardId: 27 },
+        { cardId: WEB, locations: [47, 48, 50] },
+      ]);
+      const price = webPrice(unit);
+      expect(
+        problems,
+        "block",
+        blockView(
+          blockGroups(webCatalogues, vehicleList(13), unit, price),
+        ).filter(([label]) => label === "Vehicle"),
+        [
+          [
+            "Vehicle",
+            [
+              ["vehicleCard", "Talons"],
+              ["vehicleCard", "Crystalline Web (Legs, Left Arm, Head)"],
+            ],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "prices",
+        vehicleCardLines(webCatalogues, vehicleList(13), unit, price).taken.map(
+          (line) => line.price,
+        ),
+        ["60pts", "75pts"],
+      );
+      expect(problems, "total", priceLabel(price), "295pts");
+      expect(
+        problems,
+        "no pair",
+        pairView(panelPairs(webCatalogues, vehicleList(13), unit)).vehicleCards,
+        [],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -9816,4 +10247,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...fittingCases,
   ...pairCases,
   ...blockCases,
+  ...webCases,
 ];

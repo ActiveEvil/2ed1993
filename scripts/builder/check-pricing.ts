@@ -216,6 +216,16 @@ function sweepCards(catalogue: Catalogue, counts: SweepCounts): void {
     priceList(catalogues, [selection]).units[0].unpriced;
   const bearerGaps = new Set(gapsOf(CARD_BEARER).map(gapKey));
   const vehicleGaps = new Set(gapsOf(CARD_VEHICLE).map(gapKey));
+  const charted = catalogue.units
+    .find(
+      (unit) =>
+        unit.id ===
+        catalogue.entries.find((entry) => entry.id === CARD_VEHICLE.entryId)
+          ?.unit_id,
+    )
+    ?.datafaxes?.datafax_locations.find(
+      (location) => location.damage_chart_id !== null,
+    );
 
   for (const card of catalogue.wargearCards) {
     const expected = EXPECTED_UNPRICED_WARGEAR_CARDS.has(card.id);
@@ -255,7 +265,14 @@ function sweepCards(catalogue: Catalogue, counts: SweepCounts): void {
   for (const card of catalogue.vehicleCards) {
     const gaps = gapsOf({
       ...CARD_VEHICLE,
-      vehicleCards: [{ cardId: card.id, vehicles: 1, count: 1 }],
+      vehicleCards: [
+        {
+          cardId: card.id,
+          vehicles: 1,
+          count: 1,
+          ...(charted ? { locations: [charted.id] } : {}),
+        },
+      ],
     }).filter((gap) => !vehicleGaps.has(gapKey(gap)));
     if (gaps.length === 0) {
       counts.vehicleCards += 1;

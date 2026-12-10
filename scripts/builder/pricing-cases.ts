@@ -504,17 +504,49 @@ export const pricingCases: PricingCase[] = [
   },
   {
     id: "u",
-    label: "Vyper, Crystalline Web on two locations",
+    label: "Vyper, Crystalline Web on its one location",
     listIds: [13],
     units: [
       unit("vyper", 13, 313, {
         vehicles: 1,
         datafaxWeapons: [{ rowId: 119 }],
-        vehicleCards: [{ cardId: 29, count: 2 }],
+        vehicleCards: [{ cardId: 29, locations: [100] }],
       }),
     ],
-    expected: 95,
-    source: "LB-36",
+    expected: 70,
+    source: "LB-36 · Later",
+  },
+  {
+    id: "u-ii",
+    label: "War Walker, Scatter Laser, Crystalline Web on all three locations",
+    listIds: [13],
+    units: [
+      unit("war-walker", 13, 306, {
+        vehicles: 1,
+        datafaxWeapons: [{ rowId: 71 }],
+        vehicleCards: [{ cardId: 29, locations: [53, 54, 55] }],
+      }),
+    ],
+    expected: 190,
+    source: "LB-36 · Later; LB-245",
+  },
+  {
+    id: "u-iii",
+    label:
+      "Vyper, Crystalline Web named for its Crew as well: the Crew unpriced",
+    listIds: [13],
+    units: [
+      unit("vyper", 13, 313, {
+        vehicles: 1,
+        datafaxWeapons: [{ rowId: 119 }],
+        vehicleCards: [{ cardId: 29, locations: [99, 100] }],
+      }),
+    ],
+    expected: 70,
+    expectedUnpriced: [
+      { reason: "no_price_row", row: { table: "datafax_locations", id: 99 } },
+    ],
+    source: "LB-245 · Later (2)",
   },
   {
     id: "v-i",

@@ -2178,6 +2178,7 @@ export type Database = {
         Row: {
           alternative: number | null
           created_at: string
+          datafax_location_id: number | null
           datafax_weapon_ammunition_id: number | null
           datafax_weapon_id: number | null
           fitted: string | null
@@ -2207,6 +2208,7 @@ export type Database = {
         Insert: {
           alternative?: number | null
           created_at?: string
+          datafax_location_id?: number | null
           datafax_weapon_ammunition_id?: number | null
           datafax_weapon_id?: number | null
           fitted?: string | null
@@ -2235,6 +2237,7 @@ export type Database = {
         Update: {
           alternative?: number | null
           created_at?: string
+          datafax_location_id?: number | null
           datafax_weapon_ammunition_id?: number | null
           datafax_weapon_id?: number | null
           fitted?: string | null

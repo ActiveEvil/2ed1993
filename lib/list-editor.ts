@@ -47,6 +47,7 @@ import {
   opensSection,
   priceList,
   priceRow,
+  pricedPerLocation,
   pricedPerWeapon,
   smallestSelection,
   upgradeTarget,
@@ -4061,6 +4062,15 @@ export type OfferedVehicleCard = {
   open: boolean;
   why: string | null;
   remark: string | null;
+  locations: OfferedLocation[];
+};
+
+export type OfferedLocation = {
+  id: number;
+  name: string;
+  price: string;
+  fitted: boolean;
+  open: boolean;
 };
 
 export type VehicleCardOffer = {
@@ -4096,6 +4106,11 @@ function vehicleOf(held: Held) {
   }
   return null;
 }
+
+const webLocations = (held: Held) =>
+  byPosition(vehicleOf(held)?.datafax.datafax_locations ?? []).filter(
+    (row) => row.damage_chart_id !== null,
+  );
 
 const carriedCards = (held: Held): number[] =>
   byPosition(
@@ -4146,6 +4161,7 @@ function fittingCards(
       vehicleCardRate(catalogue, unit, card) !== null &&
       vehicleAdmitted(catalogue, card, vehicle.unit) &&
       (!fitsBolter(card.id) || bolter !== null) &&
+      (!pricedPerLocation(card) || webLocations(held).length > 0) &&
       !carried.includes(card.id)
       ? [{ card, deckId }]
       : [];
@@ -4303,7 +4319,7 @@ export function vehicleCardOffer(
               name: card.name,
               source,
               price:
-                rate === null
+                rate === null || pricedPerLocation(card)
                   ? null
                   : "points" in rate
                     ? formatPoints(freePair ? 0 : rate.points)
@@ -4319,6 +4335,21 @@ export function vehicleCardOffer(
                 card.id === VEHICLE_CARD.heavyFlamer && bolter
                   ? swapRemark(catalogue, bolter, card.name)
                   : null,
+              locations: pricedPerLocation(card)
+                ? webLocations(held).map((row) => {
+                    const fitted =
+                      vehicleCardsOn(unit, card.id)?.locations?.includes(
+                        row.id,
+                      ) ?? false;
+                    return {
+                      id: row.id,
+                      name: row.name,
+                      price: formatPoints(card.points),
+                      fitted,
+                      open: fitted || (off === null && needMet(unit, card)),
+                    };
+                  })
+                : [],
             };
           }),
       }))
@@ -4388,11 +4419,54 @@ export function stepVehicleCard(
     return unit;
   }
   if (!pricedPerWeapon(card)) {
-    return taken ? unit : set(1);
+    return taken || pricedPerLocation(card) ? unit : set(1);
   }
   return fitsBolter(cardId) && fitted >= roomFor(bolter, cardId)
     ? unit
     : set(fitted + 1);
+}
+
+export function fitLocation(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  cardId: number,
+  locationId: number,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const card = held
+    ? fittingCards(held, unit).find((each) => each.card.id === cardId)?.card
+    : undefined;
+  if (!held || !card || !pricedPerLocation(card)) {
+    return unit;
+  }
+  const offered = webLocations(held).map((row) => row.id);
+  if (!offered.includes(locationId)) {
+    return unit;
+  }
+  const taken = vehicleCardsOn(unit, cardId);
+  const fitted = taken?.locations ?? [];
+  const adding = !fitted.includes(locationId);
+  if (
+    adding &&
+    (magazineOff(list, vehicleCardSource(card)) !== null ||
+      !needMet(unit, card))
+  ) {
+    return unit;
+  }
+  const locations = offered.filter((id) =>
+    id === locationId ? adding : fitted.includes(id),
+  );
+  if (locations.length === 0) {
+    return removeVehicleCard(catalogues, unit, cardId);
+  }
+  const cards = unit.vehicleCards ?? [];
+  return withVehicleCards(
+    unit,
+    taken
+      ? cards.map((each) => (each === taken ? { cardId, locations } : each))
+      : [...cards, { cardId, locations }],
+  );
 }
 
 export function removeVehicleCard(
@@ -4427,6 +4501,23 @@ export function reconcileVehicleCards(
       fitting.some(({ card }) => card.id === each.cardId) &&
       taken.findIndex((other) => other.cardId === each.cardId) === index,
   );
+  const offered = held ? webLocations(held).map((row) => row.id) : [];
+  kept = kept.flatMap((each): VehicleCardTaken[] => {
+    const card = fitting.find(({ card }) => card.id === each.cardId)?.card;
+    if (!card || !pricedPerLocation(card)) {
+      return [each];
+    }
+    const locations = offered.filter((id) => each.locations?.includes(id));
+    if (locations.length === 0) {
+      return [];
+    }
+    const settledAlready =
+      each.count === undefined &&
+      each.rows === undefined &&
+      each.locations?.length === locations.length &&
+      each.locations.every((id, index) => id === locations[index]);
+    return [settledAlready ? each : { cardId: each.cardId, locations }];
+  });
   for (;;) {
     const met = kept.filter((each) => {
       const need = fitting.find(({ card }) => card.id === each.cardId)?.card
@@ -4477,6 +4568,12 @@ export function vehicleCardLines(
             ? Math.max(bolter?.fed ?? 1, 1)
             : (taken.count ?? 1);
         const more = counted && (!fed || fitted < feeds);
+        const fittedTo =
+          card !== undefined && pricedPerLocation(card)
+            ? webLocations(held)
+                .filter((row) => taken.locations?.includes(row.id))
+                .map((row) => row.name)
+            : [];
         const lines = (price?.lines ?? []).filter(
           (line) =>
             (line.key === "vehicle_card" ||
@@ -4489,7 +4586,12 @@ export function vehicleCardLines(
           key: `vehicle-card-${taken.cardId}`,
           cardId: taken.cardId,
           name,
-          label: fitted > 1 ? `${name} ${TIMES}${fitted}` : name,
+          label:
+            fittedTo.length > 0
+              ? `${name} (${fittedTo.join(", ")})`
+              : fitted > 1
+                ? `${name} ${TIMES}${fitted}`
+                : name,
           price:
             lines.length === 0
               ? NO_PRICE
@@ -4741,6 +4843,16 @@ export function choiceName(catalogues: Catalogues, ref: RowRef): string {
       const option = catalogue.unitOptions.find((row) => row.id === ref.id);
       if (option) {
         return optionName(catalogue, option);
+      }
+    }
+  }
+  if (ref.table === "datafax_locations") {
+    for (const catalogue of catalogues.values()) {
+      const row = catalogue.units
+        .flatMap((candidate) => candidate.datafaxes?.datafax_locations ?? [])
+        .find((candidate) => candidate.id === ref.id);
+      if (row) {
+        return row.name;
       }
     }
   }

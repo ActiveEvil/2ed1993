@@ -42,6 +42,7 @@ import {
   cardKey,
   cardOffer,
   choiceName,
+  fitLocation,
   countLines,
   dropDatafax,
   dropOption,
@@ -251,6 +252,7 @@ const CardRow: React.FC<
     reasonId: string;
     reasons?: (string | false)[];
     pair?: React.ReactNode;
+    bare?: boolean;
     onClick: () => void;
   } & React.PropsWithChildren
 > = ({
@@ -259,6 +261,7 @@ const CardRow: React.FC<
   reasonId,
   reasons = [],
   pair,
+  bare = false,
   onClick,
   children,
 }): React.JSX.Element => {
@@ -280,19 +283,21 @@ const CardRow: React.FC<
             </span>
           </>
         )}
-        {pair ?? (
-          <ChipButton
-            glyph={card.taken ? TIMES : "+"}
-            label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
-            disabled={off}
-            describedBy={describedBy([
-              Boolean(card.why) && `${reasonId}-why`,
-              Boolean(card.remark) && `${reasonId}-remark`,
-              ...reasons,
-            ])}
-            onClick={onClick}
-          />
-        )}
+        {bare
+          ? null
+          : (pair ?? (
+              <ChipButton
+                glyph={card.taken ? TIMES : "+"}
+                label={`${card.taken ? "Remove" : "Add"} ${card.name}`}
+                disabled={off}
+                describedBy={describedBy([
+                  Boolean(card.why) && `${reasonId}-why`,
+                  Boolean(card.remark) && `${reasonId}-remark`,
+                  ...reasons,
+                ])}
+                onClick={onClick}
+              />
+            ))}
       </div>
       {card.why && <Reason id={`${reasonId}-why`}>{card.why}</Reason>}
       {card.remark && (
@@ -392,7 +397,7 @@ function SectionRows<T>({
   name: string;
   items: T[];
   level: number;
-  row: (item: T, level: number) => React.JSX.Element;
+  row: (item: T, level: number) => React.ReactNode;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
 
@@ -529,12 +534,14 @@ const UnitBlock: React.FC<{
 
   const vehicleCardRow = (card: OfferedVehicleCard, at: number) => {
     const pair = pairs.vehicleCards.get(card.cardId);
-    return (
+    const reasonId = `reason-${unit.key}-vehicle-${card.cardId}`;
+    return [
       <CardRow
         key={`vehicle-card-${card.cardId}`}
         card={card}
         indent={INDENTS[at]}
-        reasonId={`reason-${unit.key}-vehicle-${card.cardId}`}
+        reasonId={reasonId}
+        bare={card.locations.length > 0 && !card.taken}
         pair={
           pair && (
             <StepPair
@@ -561,8 +568,35 @@ const UnitBlock: React.FC<{
               : stepVehicleCard(catalogues, list, held, card.cardId, 1),
           )
         }
-      />
-    );
+      />,
+      ...card.locations.map((location) => (
+        <li
+          key={`vehicle-card-${card.cardId}-location-${location.id}`}
+          className={clsx(LINE_CLASS, INDENTS[at + 1])}
+        >
+          <div className={clsx("min-w-0", !location.open && "opacity-60")}>
+            {location.name}
+          </div>
+          <span className={LEADER_CLASS} aria-hidden="true" />
+          <span className={clsx(FIGURE_CLASS, !location.open && "opacity-60")}>
+            {location.price}
+          </span>
+          <ChipButton
+            glyph={location.fitted ? TIMES : "+"}
+            label={`${location.fitted ? "Remove" : "Add"} ${card.name}, ${location.name}`}
+            disabled={!location.open}
+            describedBy={describedBy([
+              Boolean(card.why) && !location.open && `${reasonId}-why`,
+            ])}
+            onClick={() =>
+              onChange(unit.key, (held) =>
+                fitLocation(catalogues, list, held, card.cardId, location.id),
+              )
+            }
+          />
+        </li>
+      )),
+    ];
   };
 
   const datafaxRow = (row: OfferedDatafaxRow, at: number) => [

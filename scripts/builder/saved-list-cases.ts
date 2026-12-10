@@ -484,6 +484,24 @@ const putDownDocument = () =>
     nameOf,
   );
 
+const webbed = unit("dreadnought", 13, 300, {
+  vehicleCards: [{ cardId: 29, locations: [47, 50] }],
+});
+
+const webCatalogue = (locations: number[]) =>
+  ({
+    ...stubCatalogue(13, [webbed]),
+    units: [
+      {
+        id: 300,
+        name: "Unit 300",
+        unit_profiles: [],
+        datafaxes: { datafax_locations: locations.map((id) => ({ id })) },
+      },
+    ],
+    vehicleCards: [{ id: 29 }],
+  }) as unknown as Catalogue;
+
 const roundTrip = (
   label: string,
   units: UnitTaken[],
@@ -1075,5 +1093,93 @@ export const savedListCases: SavedListCase[] = [
         ],
         listOf(5),
       ),
+  },
+  {
+    id: "sl-24",
+    label:
+      "a card fitted by location saves a row for each location under it, and reads back",
+    source: "LB-245 · Later; code brief part 4c-iii-b-ii",
+    run: () => {
+      const document = build([webbed]);
+      const card = document.choices.find(
+        (choice) => choice.kind === "vehicle_card",
+      );
+      const checked = checkAgainstCatalogue(
+        read(document).rows,
+        new Map([[13, webCatalogue([47, 48, 49, 50])]]),
+      );
+      return [
+        ...differences(
+          [card?.vehicle_card_id, card?.fitted_count, card?.parent_id],
+          [29, null, null],
+          "card",
+        ),
+        ...differences(
+          document.choices
+            .filter((choice) => choice.kind === "vehicle_card_row")
+            .map((choice) => [
+              choice.parent_id === card?.id,
+              choice.datafax_location_id,
+              choice.datafax_weapon_id,
+              choice.weapons,
+              choice.snapshot,
+            ]),
+          [
+            [true, 47, null, null, { name: "datafax_locations 47", price: 0 }],
+            [true, 50, null, null, { name: "datafax_locations 50", price: 0 }],
+          ],
+          "rows",
+        ),
+        ...differences(read(document).units, [webbed], "read"),
+        ...differences(checked.units, [webbed], "checked"),
+        ...differences(checked.gone, [], "gone"),
+      ];
+    },
+  },
+  {
+    id: "sl-25",
+    label:
+      "a fitted location gone is carried under its card, which keeps the rest",
+    source: "LB-245 · Later; LB-42; code brief part 4c-iii-b-ii, default 5",
+    run: () => {
+      const kept = [
+        { ...webbed, vehicleCards: [{ cardId: 29, locations: [47] }] },
+      ];
+      const deleted = read(build([webbed]), [
+        redirect("datafax_locations", 50, null, "deleted"),
+      ]);
+      const moved = read(build([webbed]), [
+        redirect("datafax_locations", 50, 48),
+      ]);
+      const missing = checkAgainstCatalogue(
+        read(build([webbed])).rows,
+        new Map([[13, webCatalogue([47])]]),
+      );
+      const gone = (rows: GoneRow[]) =>
+        rows.map((row) => [
+          choiceOf(row)?.datafax_location_id,
+          row.choiceId === undefined ? undefined : row.parentCard,
+          row.reason,
+        ]);
+      return [
+        ...differences(deleted.units, kept, "deleted"),
+        ...differences(gone(deleted.gone), [[50, 29, "deleted"]], "deleted"),
+        ...differences(
+          moved.units[0]?.vehicleCards,
+          [{ cardId: 29, locations: [47, 48] }],
+          "moved",
+        ),
+        ...differences([...moved.updated], ["dreadnought"], "moved: updated"),
+        ...differences(missing.units, kept, "missing"),
+        ...differences(gone(missing.gone), [[50, 29, undefined]], "missing"),
+      ];
+    },
+  },
+  {
+    id: "sl-26",
+    label:
+      "a card's weapon rows and another's locations each read back to their own field",
+    source: "LB-245 · Later; pricing case q-i",
+    run: () => roundTrip("rows", [...pricingUnits("q-i"), webbed], listOf(5)),
   },
 ];

@@ -50,6 +50,7 @@ export type VehicleCardTaken = {
   vehicles?: number;
   count?: number;
   rows?: { rowId: number; weapons?: number }[];
+  locations?: number[];
 };
 
 export type UnitTaken = {
@@ -831,6 +832,7 @@ export function vehicleCardRate(
     case BASIS.perCentOfVehicle:
       return { percent: card.points };
     case BASIS.perWeaponUpgrade:
+    case BASIS.perLocation:
       return { points: card.points };
     default:
       return null;
@@ -839,6 +841,9 @@ export function vehicleCardRate(
 
 export const pricedPerWeapon = (card: VehicleCard) =>
   card.points_basis_id === BASIS.perWeaponUpgrade;
+
+export const pricedPerLocation = (card: VehicleCard) =>
+  card.points_basis_id === BASIS.perLocation;
 
 function cardWeapons(
   catalogue: Catalogue,
@@ -879,6 +884,24 @@ function cardWeapons(
   return result;
 }
 
+function cardLocations(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  taken: VehicleCardTaken,
+): { fitted: RowRef[]; gaps: Unpriced[] } {
+  const own = datafaxOf(catalogue, unit)?.datafax_locations ?? [];
+  const result = { fitted: [] as RowRef[], gaps: [] as Unpriced[] };
+  for (const id of new Set(taken.locations ?? [])) {
+    const location = ref("datafax_locations", id);
+    if (own.some((row) => row.id === id && row.damage_chart_id !== null)) {
+      result.fitted.push(location);
+    } else {
+      result.gaps.push({ reason: "no_price_row", rows: [location] });
+    }
+  }
+  return result;
+}
+
 function vehicleCardLine(
   catalogue: Catalogue,
   unit: UnitTaken,
@@ -912,14 +935,18 @@ function vehicleCardLine(
       ];
     }
     case BASIS.perLocation: {
-      const quantity = taken.count ?? 1;
+      const { fitted, gaps } = cardLocations(catalogue, unit, taken);
+      if (fitted.length === 0) {
+        return [{ reason: "no_price_row", rows: [cardRef] }, ...gaps];
+      }
       return [
         {
           key: "vehicle_card",
-          amount: card.points * quantity,
-          quantity,
-          rows: [cardRef],
+          amount: card.points * fitted.length,
+          quantity: fitted.length,
+          rows: [cardRef, ...fitted],
         },
+        ...gaps,
       ];
     }
     case BASIS.perCentOfVehicle:

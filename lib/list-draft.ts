@@ -116,6 +116,11 @@ export const fitsCatalogue = (
     const weapons = new Map(
       catalogue.datafaxWeapons.map((row) => [row.id, row]),
     );
+    const locations = new Set(
+      catalogue.units.flatMap((candidate) =>
+        (candidate.datafaxes?.datafax_locations ?? []).map((row) => row.id),
+      ),
+    );
     const wargearCards = idsOf(catalogue.wargearCards);
     const vehicleCards = idsOf(catalogue.vehicleCards);
     return (
@@ -153,7 +158,12 @@ export const fitsCatalogue = (
       (unit.vehicleCards ?? []).every(
         (card) =>
           vehicleCards.has(card.cardId) &&
-          (card.rows ?? []).every((row) => weapons.has(row.rowId)),
+          (card.rows ?? []).every((row) => weapons.has(row.rowId)) &&
+          (card.locations === undefined ||
+            (Array.isArray(card.locations) &&
+              card.locations.every(
+                (id) => typeof id === "number" && locations.has(id),
+              ))),
       ) &&
       (unit.putDown ?? []).every(
         (each) =>
