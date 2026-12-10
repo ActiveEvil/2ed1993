@@ -770,4 +770,35 @@ export const pricingCases: PricingCase[] = [
     ],
     source: "LB-40 · Later (2)",
   },
+  {
+    id: "ab-i",
+    label:
+      "Imperial Guard Squad with its Chimera: Auto-Launcher with Frag Defender, Searchlight, Heavy Flamer on the Heavy Bolter",
+    listIds: [1],
+    units: [
+      unit("squad", 1, 1, {
+        options: [{ unitOptionId: 5 }],
+        datafaxWeapons: [{ rowId: 114, ammunitionId: 34 }],
+        vehicleCards: [{ cardId: 10 }, { cardId: 2, rows: [{ rowId: 112 }] }],
+      }),
+    ],
+    expected: 265,
+    source: "LB-233 · Later",
+  },
+  {
+    id: "ab-ii",
+    label:
+      "Imperial Guard Squad without the Chimera, its Auto-Launcher named: the row unpriced",
+    listIds: [1],
+    units: [
+      unit("squad", 1, 1, {
+        datafaxWeapons: [{ rowId: 114, ammunitionId: 34 }],
+      }),
+    ],
+    expected: 100,
+    expectedUnpriced: [
+      { reason: "no_price_row", row: { table: "datafax_weapons", id: 114 } },
+    ],
+    source: "LB-233 · Later",
+  },
 ];

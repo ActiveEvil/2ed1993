@@ -52,6 +52,7 @@ import {
   smallestSelection,
   upgradeTarget,
   vehicleCardRate,
+  vehicleUnitOf,
 } from "@/lib/pricing";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 
@@ -246,6 +247,7 @@ export type OptionPanel = {
   profiles: SentenceProfile[];
   sets: OfferedSets[];
   datafax: OfferedDatafaxGroup[];
+  boughtBy: number | null;
   groups: { key: OptionGroup; label: string; options: OfferedOption[] }[];
 };
 
@@ -674,7 +676,12 @@ export function profileName(catalogues: Catalogues, profileId: number): string {
 
 type OptionKind = "whole" | "models" | "levels";
 
-type Held = { catalogue: Catalogue; entry: Entry; options: CatalogueOption[] };
+type Held = {
+  catalogue: Catalogue;
+  entry: Entry;
+  options: CatalogueOption[];
+  vehicle: ReturnType<typeof vehicleUnitOf>;
+};
 
 function heldOf(catalogues: Catalogues, unit: UnitTaken): Held | null {
   const catalogue = catalogues.get(unit.listId);
@@ -686,6 +693,7 @@ function heldOf(catalogues: Catalogues, unit: UnitTaken): Held | null {
         options: catalogue.unitOptions.filter(
           (option) => option.unit_id === entry.unit_id,
         ),
+        vehicle: vehicleUnitOf(catalogue, entry, unit),
       }
     : null;
 }
@@ -1868,9 +1876,7 @@ function keptBeside(
 type DatafaxRow = Catalogue["datafaxWeapons"][number];
 
 function datafaxRows(held: Held): DatafaxRow[] {
-  const datafax =
-    held.catalogue.units.find((row) => row.id === held.entry.unit_id)
-      ?.datafaxes ?? null;
+  const datafax = held.vehicle?.unit.datafaxes ?? null;
   return datafax
     ? byPosition(
         held.catalogue.datafaxWeapons.filter(
@@ -2065,8 +2071,7 @@ function datafaxOffer(
 ): OfferedDatafaxGroup[] {
   const { catalogue } = held;
   const { rows, picks } = datafaxHeld(catalogues, unit);
-  const vehicle =
-    catalogue.units.find((row) => row.id === held.entry.unit_id)?.name ?? "";
+  const vehicle = held.vehicle?.unit.name ?? "";
   const headOf = (row: DatafaxRow) => {
     const cap = groupCap(row);
     if (!row.optional) {
@@ -2484,8 +2489,9 @@ export function optionPanel(
     }));
   const sets = offeredSets(catalogues, unit);
   const datafax = datafaxOffer(catalogues, held, unit);
+  const boughtBy = held.vehicle?.viaOptionId ?? null;
   const shown =
-    (sets.length > 0 || datafax.length > 0) &&
+    (sets.length > 0 || (datafax.length > 0 && boughtBy === null)) &&
     !groups.some((group) => group.key === "wargear")
       ? [
           {
@@ -2503,6 +2509,7 @@ export function optionPanel(
         profiles,
         sets,
         datafax,
+        boughtBy,
         groups: shown,
       };
 }
@@ -4091,20 +4098,8 @@ export type VehicleCardLine = {
 };
 
 function vehicleOf(held: Held) {
-  const { catalogue } = held;
-  const unitIds = [
-    held.entry.unit_id,
-    ...byPosition(held.options)
-      .filter((option) => !option.optional && option.alternative === 0)
-      .map((option) => option.granted_unit_id),
-  ];
-  for (const unitId of unitIds) {
-    const row = catalogue.units.find((each) => each.id === unitId);
-    if (row?.datafaxes) {
-      return { unit: row, datafax: row.datafaxes };
-    }
-  }
-  return null;
+  const unit = held.vehicle?.unit;
+  return unit?.datafaxes ? { unit, datafax: unit.datafaxes } : null;
 }
 
 const webLocations = (held: Held) =>
@@ -4486,6 +4481,23 @@ export function removeVehicleCard(
   );
 }
 
+export function reconcileDatafax(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): UnitTaken {
+  if (unit.datafaxWeapons.length === 0) {
+    return unit;
+  }
+  const held = heldOf(catalogues, unit);
+  const rows = held ? datafaxRows(held) : [];
+  const kept = unit.datafaxWeapons.filter((pick) =>
+    rows.some((row) => row.id === pick.rowId),
+  );
+  return kept.length === unit.datafaxWeapons.length
+    ? unit
+    : { ...unit, datafaxWeapons: kept };
+}
+
 export function reconcileVehicleCards(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -4759,15 +4771,23 @@ export function blockGroups(
     ] ?? "Wargear";
   const datafax = datafaxLines(catalogues, unit, price);
   const vehicleCards = vehicleCardLines(catalogues, list, unit, price);
+  const bought = held.vehicle?.viaOptionId ?? null;
+  const options = takenLines(catalogues, unit, price);
   const placed: [BlockLabel, BlockLine][] = [
     ...startingLines(catalogues, unit).map((line): [BlockLabel, BlockLine] => [
       STARTING_LABELS[line.key.split("-")[0]] ?? "Wargear",
       { kind: "starting", key: `starting-${line.key}`, line },
     ]),
+    ...options
+      .filter((line) => line.optionId === bought)
+      .map((line): [BlockLabel, BlockLine] => [
+        "Vehicle",
+        { kind: "option", key: `option-${line.optionId}`, line },
+      ]),
     ...(datafax.fixed
       ? [
           [
-            "Weapons",
+            bought === null ? "Weapons" : "Vehicle",
             { kind: "plain", key: "datafax-fixed", label: datafax.fixed },
           ] satisfies [BlockLabel, BlockLine],
         ]
@@ -4784,14 +4804,14 @@ export function blockGroups(
           ] satisfies [BlockLabel, BlockLine],
         ]
       : []),
-    ...takenLines(catalogues, unit, price).map(
-      (line): [BlockLabel, BlockLine] => [
+    ...options
+      .filter((line) => line.optionId !== bought)
+      .map((line): [BlockLabel, BlockLine] => [
         groupOf(line.optionId),
         { kind: "option", key: `option-${line.optionId}`, line },
-      ],
-    ),
+      ]),
     ...datafax.taken.map((line): [BlockLabel, BlockLine] => [
-      "Wargear",
+      bought === null ? "Wargear" : "Vehicle",
       { kind: "datafax", key: `datafax-${line.rowId}`, line },
     ]),
     ...itemLines(catalogues, unit).map((line): [BlockLabel, BlockLine] => [

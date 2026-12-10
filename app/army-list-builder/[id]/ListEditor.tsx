@@ -60,6 +60,7 @@ import {
   priceLabel,
   putDownWeapon,
   reconcileCards,
+  reconcileDatafax,
   reconcileVehicleCards,
   removeCard,
   removeItem,
@@ -114,7 +115,7 @@ const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
 const PLAIN_CLASS = "py-2 text-lg";
 const REASON_CLASS = "-mt-1 pb-2 text-sm";
 const LABEL_CLASS = "font-subtitle text-xs uppercase tracking-widest";
-const INDENTS = ["", "pl-6", "pl-12", "pl-18"];
+const INDENTS = ["", "pl-6", "pl-12", "pl-18", "pl-24"];
 const GONE_NOTE = "No longer in the army list.";
 const KEPT = "carried as well as the";
 
@@ -598,6 +599,49 @@ const UnitBlock: React.FC<{
       )),
     ];
   };
+
+  const datafaxParts = (at: number) =>
+    (panel?.datafax ?? []).flatMap((part) => [
+      ...(part.head === null
+        ? []
+        : [
+            <li
+              key={`${part.key}-head`}
+              className={clsx(PLAIN_CLASS, INDENTS[at])}
+            >
+              {part.head}
+            </li>,
+          ]),
+      ...part.rows.flatMap((row) =>
+        datafaxRow(row, part.head === null ? at : at + 1),
+      ),
+    ]);
+
+  const vehicleDecks = (at: number) =>
+    (vehicleOffer?.decks ?? []).map((deck) => (
+      <SectionRows
+        key={`vehicle-cards-deck-${deck.id}`}
+        name={deck.name}
+        items={deck.cards}
+        level={at}
+        row={vehicleCardRow}
+      />
+    ));
+
+  const broughtRows = (at: number) => [
+    ...datafaxParts(at),
+    ...(vehicleOffer
+      ? [
+          <li
+            key="vehicle-cards-head"
+            className={clsx(PLAIN_CLASS, INDENTS[at])}
+          >
+            {vehicleOffer.label}
+          </li>,
+          ...vehicleDecks(at + 1),
+        ]
+      : []),
+  ];
 
   const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
     <li key={`datafax-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
@@ -1091,18 +1135,8 @@ const UnitBlock: React.FC<{
                     }),
                   ])}
                 {group.key === "wargear" &&
-                  panel.datafax.flatMap((part) => [
-                    ...(part.head === null
-                      ? []
-                      : [
-                          <li key={`${part.key}-head`} className={PLAIN_CLASS}>
-                            {part.head}
-                          </li>,
-                        ]),
-                    ...part.rows.flatMap((row) =>
-                      datafaxRow(row, part.head === null ? 0 : 1),
-                    ),
-                  ])}
+                  panel.boughtBy === null &&
+                  datafaxParts(0)}
                 {group.options.flatMap((offered) => {
                   const sentence = {
                     option: offered.option,
@@ -1364,25 +1398,16 @@ const UnitBlock: React.FC<{
                         />
                       )}
                     </li>,
+                    ...(offered.id === panel.boughtBy ? broughtRows(1) : []),
                   ];
                 })}
               </ul>
             </div>
           ))}
-          {vehicleOffer && (
+          {vehicleOffer && (panel?.boughtBy ?? null) === null && (
             <div className="flex flex-col gap-1">
               <p className={FIELD_LABEL_CLASS}>{vehicleOffer.label}</p>
-              <ul className="flex flex-col gap-1">
-                {vehicleOffer.decks.map((deck) => (
-                  <SectionRows
-                    key={`vehicle-cards-deck-${deck.id}`}
-                    name={deck.name}
-                    items={deck.cards}
-                    level={0}
-                    row={vehicleCardRow}
-                  />
-                ))}
-              </ul>
+              <ul className="flex flex-col gap-1">{vehicleDecks(0)}</ul>
             </div>
           )}
           {offer.map((group) => (
@@ -1750,7 +1775,10 @@ export const ListEditor: React.FC<{
         unit.key === key
           ? reconcileVehicleCards(
               catalogues,
-              reconcileCards(catalogues, list, next(unit)),
+              reconcileDatafax(
+                catalogues,
+                reconcileCards(catalogues, list, next(unit)),
+              ),
             )
           : unit,
       ),

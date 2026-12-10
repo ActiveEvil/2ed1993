@@ -699,7 +699,7 @@ function priceDatafaxWeapons(
   unit: UnitTaken,
   draft: Draft,
 ): void {
-  const datafax = unitOf(catalogue, entry)?.datafaxes ?? null;
+  const datafax = vehicleUnitOf(catalogue, entry, unit)?.unit.datafaxes ?? null;
   const rows = datafax
     ? catalogue.datafaxWeapons.filter((row) => row.datafax_id === datafax.id)
     : [];
@@ -801,11 +801,46 @@ function wargearCardLine(
   };
 }
 
+export function vehicleUnitOf(
+  catalogue: Catalogue,
+  entry: Entry,
+  unit: UnitTaken,
+): { unit: Unit; viaOptionId: number | null } | null {
+  const own = unitOf(catalogue, entry);
+  if (own?.datafaxes) {
+    return { unit: own, viaOptionId: null };
+  }
+  const options = catalogue.unitOptions
+    .filter(
+      (option) =>
+        option.unit_id === entry.unit_id &&
+        option.granted_unit_id !== null &&
+        (option.optional
+          ? unit.options.some((taken) => taken.unitOptionId === option.id)
+          : option.alternative === 0),
+    )
+    .sort((a, b) => a.position - b.position);
+  for (const option of options) {
+    const granted = catalogue.units.find(
+      (row) => row.id === option.granted_unit_id,
+    );
+    if (granted?.datafaxes) {
+      return {
+        unit: granted,
+        viaOptionId: option.optional ? option.id : null,
+      };
+    }
+  }
+  return null;
+}
+
 function datafaxOf(catalogue: Catalogue, unit: UnitTaken) {
   const entry = catalogue.entries.find(
     (candidate) => candidate.id === unit.entryId,
   );
-  return (entry && unitOf(catalogue, entry)?.datafaxes) ?? null;
+  return (
+    (entry && vehicleUnitOf(catalogue, entry, unit)?.unit.datafaxes) ?? null
+  );
 }
 
 type VehicleCard = Catalogue["vehicleCards"][number];

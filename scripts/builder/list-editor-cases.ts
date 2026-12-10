@@ -41,6 +41,7 @@ import {
   priceLabel,
   putDownWeapon,
   reconcileCards,
+  reconcileDatafax,
   reconcileOptions,
   reconcileVehicleCards,
   removeCard,
@@ -9851,6 +9852,328 @@ const webCases: ListEditorCase[] = [
   },
 ];
 
+const BOUGHT_SOURCE =
+  "LB-233 and LB-233 · Later, rows read 10 December 2026; the squad's price and profile are stand-ins";
+
+const boughtCatalogues = new Map([
+  [
+    1,
+    vehicleCatalogue(1, [[218, 198, "Chimera", 32, IMPERIUM, 140, 1]], {
+      entries: [entry(1, 10, 2, PER_ENTRY, 100)],
+      units: [
+        unitRow(1, "Imperial Guard Squad", profiles([[1, "Guardsman", 1, 1]]), {
+          unit_type_id: 2,
+        }),
+      ],
+      unitOptions: [
+        offeredOption(5, 1, {
+          name: "Chimera",
+          option_group: "special",
+          whole_unit: true,
+          granted_unit_id: 198,
+        }),
+        offeredOption(9905, 1, {
+          name: "Special option",
+          option_group: "special",
+          whole_unit: true,
+        }),
+      ],
+      entryOptions: [
+        optionPrice(77, 1, 5, 140, PER_ENTRY),
+        optionPrice(9905, 1, 9905, 10, PER_ENTRY),
+      ],
+      weapons: [...FITTING_WEAPONS, [121, "Auto-Launcher"] as const].map(
+        ([id, name]) => ({ id, name, category_id: null }),
+      ),
+      datafaxWeapons: [
+        ...FITTING_ROWS,
+        fax(114, 32, 121, 4, {
+          optional: true,
+          points: 5,
+          datafax_weapon_ammunition: [
+            faxLoad(32, "Frag", 0),
+            faxLoad(33, "Blind", 1),
+            faxLoad(34, "Frag Defender", 2, 10),
+          ],
+        }),
+      ],
+    }),
+  ],
+]);
+
+const boughtList = vehicleList(1);
+
+function boughtSquad(...optionIds: number[]) {
+  const unit = unitToAdd(boughtCatalogues, boughtList, 1, undefined, "squad");
+  if (!unit) {
+    throw new Error("entry 1 gave no unit to add");
+  }
+  return optionIds.reduce(
+    (held, id) => takeOption(boughtCatalogues, held, id),
+    unit,
+  );
+}
+
+const boughtSettled = (unit: UnitTaken) =>
+  reconcileVehicleCards(
+    boughtCatalogues,
+    reconcileDatafax(boughtCatalogues, unit),
+  );
+
+const boughtPrice = (unit: UnitTaken) =>
+  priceList(boughtCatalogues, [unit]).units[0];
+
+const boughtBlock = (unit: UnitTaken) =>
+  blockView(blockGroups(boughtCatalogues, boughtList, unit, boughtPrice(unit)));
+
+const boughtDecks = (unit: UnitTaken) =>
+  (vehicleCardOffer(boughtCatalogues, boughtList, unit)?.decks ?? []).map(
+    (deck) => [deck.name, deck.cards.map((card) => card.name)],
+  );
+
+const boughtWeapons = (unit: UnitTaken) =>
+  (optionPanel(boughtCatalogues, unit)?.datafax ?? []).map((group) => [
+    group.head,
+    group.rows.map((row) => [row.name, row.price, row.count, row.open]),
+  ]);
+
+const boughtCard = (unit: UnitTaken, cardId: number, by: 1 | -1 = 1) =>
+  stepVehicleCard(boughtCatalogues, boughtList, unit, cardId, by);
+
+const CHIMERA_FIXED = "Multilaser, Storm Bolter, Heavy Bolter, 3 \u00d7 Lasgun";
+const CHIMERA_SWAPPED = "Multilaser, Storm Bolter, 3 \u00d7 Lasgun";
+
+const boughtCases: ListEditorCase[] = [
+  {
+    id: "LE-184",
+    label:
+      "a squad without its Chimera is offered no datafax weapon and no vehicle card",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = boughtSquad();
+      expect(problems, "weapons", boughtWeapons(squad), []);
+      expect(problems, "decks", boughtDecks(squad), []);
+      expect(problems, "block", boughtBlock(squad), []);
+      expect(problems, "total", priceLabel(boughtPrice(squad)), "100pts");
+      expect(
+        problems,
+        "no pick",
+        stepDatafax(boughtCatalogues, squad, 114, 1),
+        squad,
+      );
+      expect(problems, "no card", boughtCard(squad, 10), squad);
+      return problems;
+    },
+  },
+  {
+    id: "LE-185",
+    label:
+      "a squad that takes the Chimera is offered its Auto-Launcher, unheaded, and the 16 cards a Chimera takes (LB-233 · Later)",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = boughtSquad(5);
+      expect(problems, "weapons", boughtWeapons(squad), [
+        [null, [["Auto-Launcher", "5pts", 0, true]]],
+      ]);
+      expect(problems, "decks", boughtDecks(squad), [
+        ["Any Army", ANY_ARMY_TWELVE],
+        [
+          "Imperium",
+          [
+            "Bulldozer Blade",
+            "Heavy Flamer",
+            "Hunter-Killer Missile",
+            "Storm Bolters",
+          ],
+        ],
+      ]);
+      expect(problems, "total", priceLabel(boughtPrice(squad)), "240pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-186",
+    label:
+      "the squad's Chimera stands under Vehicle with its fixed weapons beneath; another special option stays under Special, and a Chimera of its own keeps its weapons under Weapons",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "squad", boughtBlock(boughtSquad(9905, 5)), [
+        [
+          "Vehicle",
+          [
+            ["option", "Chimera"],
+            ["plain", CHIMERA_FIXED],
+          ],
+        ],
+        ["Special", [["option", "Special option"]]],
+      ]);
+      const own = unitToAdd(
+        boughtCatalogues,
+        boughtList,
+        218,
+        undefined,
+        "own",
+      );
+      expect(problems, "own", own && boughtBlock(own), [
+        ["Weapons", [["plain", CHIMERA_FIXED]]],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-187",
+    label:
+      "the Chimera's Auto-Launcher and a Searchlight print beneath its line and are priced with the squad",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const armed = stepDatafax(boughtCatalogues, boughtSquad(5), 114, 1);
+      expect(problems, "pick", armed.datafaxWeapons, [
+        { rowId: 114, ammunitionId: 32 },
+      ]);
+      expect(problems, "armed", priceLabel(boughtPrice(armed)), "245pts");
+      const lit = boughtCard(armed, 10);
+      expect(problems, "block", boughtBlock(lit), [
+        [
+          "Vehicle",
+          [
+            ["option", "Chimera"],
+            ["plain", CHIMERA_FIXED],
+            ["datafax", "Auto-Launcher (Frag)"],
+            ["vehicleCard", "Searchlight"],
+          ],
+        ],
+      ]);
+      expect(problems, "lit", priceLabel(boughtPrice(lit)), "250pts");
+      expect(problems, "priced whole", boughtPrice(lit)?.unpriced, []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-188",
+    label:
+      "the Heavy Flamer fits the Chimera's one Heavy Bolter once, and the Storm Bolters step by weapons (LB-242, LB-244)",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const flamed = boughtCard(boughtSquad(5), 2);
+      expect(problems, "fitted", flamed.vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 112 }] },
+      ]);
+      expect(problems, "once", boughtCard(flamed, 2), flamed);
+      expect(problems, "flamed", priceLabel(boughtPrice(flamed)), "250pts");
+      const bolted = boughtCard(boughtCard(flamed, 3), 3);
+      expect(problems, "block", boughtBlock(bolted), [
+        [
+          "Vehicle",
+          [
+            ["option", "Chimera"],
+            ["plain", CHIMERA_SWAPPED],
+            ["datafax", "Heavy Flamer"],
+            ["vehicleCard", "Storm Bolters \u00d72"],
+          ],
+        ],
+      ]);
+      expect(problems, "bolted", priceLabel(boughtPrice(bolted)), "260pts");
+      expect(problems, "priced whole", boughtPrice(bolted)?.unpriced, []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-189",
+    label:
+      "giving up the Chimera drops its Auto-Launcher and its cards, and a squad with nothing to drop is returned as it was",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const full = boughtCard(
+        boughtCard(stepDatafax(boughtCatalogues, boughtSquad(5), 114, 1), 10),
+        2,
+      );
+      expect(problems, "kept", boughtSettled(full) === full, true);
+      const dropped = boughtSettled(dropOption(boughtCatalogues, full, 5));
+      expect(problems, "options", dropped.options, []);
+      expect(problems, "weapons", dropped.datafaxWeapons, []);
+      expect(problems, "cards", dropped.vehicleCards ?? [], []);
+      expect(problems, "total", priceLabel(boughtPrice(dropped)), "100pts");
+      const plain = boughtSquad();
+      expect(problems, "plain", boughtSettled(plain) === plain, true);
+      return problems;
+    },
+  },
+  {
+    id: "LE-190",
+    label:
+      "a pick or card left on a squad whose Chimera is gone is unpriced, not charged",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const stale = {
+        ...dropOption(
+          boughtCatalogues,
+          stepDatafax(boughtCatalogues, boughtSquad(5), 114, 1),
+          5,
+        ),
+        vehicleCards: [{ cardId: 2, rows: [{ rowId: 112 }] }],
+      };
+      const price = boughtPrice(stale);
+      expect(problems, "total", priceLabel(price), "No price held");
+      expect(
+        problems,
+        "gaps",
+        price?.unpriced.map((gap) => gap.rows.map((row) => row.id)),
+        [[114], [112]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-191",
+    label:
+      "the panel hands a bought Chimera's weapon and cards to the option that bought it, and opens no Wargear group for them; a vehicle of its own and a compulsory mount name no option",
+    source: BOUGHT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const view = (catalogues: typeof boughtCatalogues, unit: UnitTaken) => {
+        const panel = optionPanel(catalogues, unit);
+        return panel
+          ? [panel.boughtBy, panel.groups.map((group) => group.key)]
+          : null;
+      };
+      expect(problems, "plain", view(boughtCatalogues, boughtSquad()), [
+        null,
+        ["special"],
+      ]);
+      expect(problems, "bought", view(boughtCatalogues, boughtSquad(5)), [
+        5,
+        ["special"],
+      ]);
+      const own = unitToAdd(
+        boughtCatalogues,
+        boughtList,
+        218,
+        undefined,
+        "own",
+      );
+      expect(problems, "own", own && view(boughtCatalogues, own), [
+        null,
+        ["wargear"],
+      ]);
+      const wazdakka = vehicleUnit(14, 402);
+      expect(
+        problems,
+        "compulsory",
+        optionPanel(vehicleCatalogues, wazdakka)?.boughtBy ?? null,
+        null,
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -10248,4 +10571,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...pairCases,
   ...blockCases,
   ...webCases,
+  ...boughtCases,
 ];
