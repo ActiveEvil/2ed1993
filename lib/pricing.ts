@@ -144,11 +144,13 @@ export const SURCHARGE_ROUNDED_HALF_UP_LISTS: ReadonlySet<number> = new Set([
   12,
 ]);
 
-const VEHICLE_CARD = {
+export const VEHICLE_CARD = {
   heavyFlamer: 2,
   ammoFeed: 20,
   talons: 27,
 } as const;
+
+export const WEAPON = { heavyBolter: 17 } as const;
 
 const MOTIVE_TYPE_WALKERS = 4;
 
@@ -828,10 +830,15 @@ export function vehicleCardRate(
       return { points: flatCardPoints(catalogue, unit, card) };
     case BASIS.perCentOfVehicle:
       return { percent: card.points };
+    case BASIS.perWeaponUpgrade:
+      return { points: card.points };
     default:
       return null;
   }
 }
+
+export const pricedPerWeapon = (card: VehicleCard) =>
+  card.points_basis_id === BASIS.perWeaponUpgrade;
 
 function cardWeapons(
   catalogue: Catalogue,
@@ -866,7 +873,7 @@ function cardWeapons(
     if (row.linked_group === null) {
       result.weapons += pick.weapons ?? 1;
     } else if (taken.cardId === VEHICLE_CARD.ammoFeed) {
-      result.weapons += 1;
+      result.weapons += pick.weapons ?? 1;
     }
   }
   return result;

@@ -462,6 +462,21 @@ export const pricingCases: PricingCase[] = [
     source: "the card",
   },
   {
+    id: "r-iii",
+    label:
+      "Dreadnought, list 5, Heavy Bolters on both arms with an Ammo Feed each",
+    listIds: [5],
+    units: [
+      unit("dreadnought", 5, 18, {
+        vehicles: 1,
+        datafaxWeapons: [{ rowId: 125 }, { rowId: 125 }],
+        vehicleCards: [{ cardId: 20, rows: [{ rowId: 125, weapons: 2 }] }],
+      }),
+    ],
+    expected: 185,
+    source: "the card; LB-241",
+  },
+  {
     id: "s",
     label: "Land Raider, two Storm Bolters",
     listIds: [5],

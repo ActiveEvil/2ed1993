@@ -67,7 +67,11 @@ import {
 } from "@/lib/list-editor";
 import { equipmentOption, optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
-import { type UnitTaken, priceList } from "@/lib/pricing";
+import {
+  type UnitTaken,
+  type VehicleCardTaken,
+  priceList,
+} from "@/lib/pricing";
 import {
   type GoneRow,
   type SavedList,
@@ -7806,7 +7810,7 @@ const vehicleCardCases: ListEditorCase[] = [
   {
     id: "LE-138",
     label:
-      "a Space Marine Rhino is offered the Any Army and Imperium vehicle cards, without the cards priced by fitting (LB-231)",
+      "a Space Marine Rhino is offered the Any Army and Imperium vehicle cards, Storm Bolters among them, and neither Heavy Bolter card (LB-231, LB-241)",
     source: VEHICLE_CARDS_SOURCE,
     run: () => {
       const problems: string[] = [];
@@ -7816,7 +7820,12 @@ const vehicleCardCases: ListEditorCase[] = [
         ["Any Army", ANY_ARMY_TWELVE],
         [
           "Imperium",
-          ["Bulldozer Blade", "Command Comm-Link", "Hunter-Killer Missile"],
+          [
+            "Bulldozer Blade",
+            "Command Comm-Link",
+            "Hunter-Killer Missile",
+            "Storm Bolters",
+          ],
         ],
       ]);
       expect(
@@ -7893,6 +7902,7 @@ const vehicleCardCases: ListEditorCase[] = [
         "Chaos",
         [
           "Bulldozer Blade",
+          "Combi-Bolter",
           "Coruscating Warp Flame",
           "Daemonic Possession",
           "Destroyer",
@@ -7968,6 +7978,7 @@ const vehicleCardCases: ListEditorCase[] = [
         "Chaos",
         [
           "Bulldozer Blade",
+          "Combi-Bolter",
           "Coruscating Warp Flame",
           "Daemonic Possession",
           "Nurgle Infestation",
@@ -8101,7 +8112,7 @@ const vehicleCardCases: ListEditorCase[] = [
       const lone = vehicleUnit(1, 204);
       expect(problems, "imperium", vehicleDecks(lone)[1], [
         "Imperium",
-        ["Bulldozer Blade", "Hunter-Killer Missile"],
+        ["Bulldozer Blade", "Hunter-Killer Missile", "Storm Bolters"],
       ]);
       const single = fitting(lone, 10);
       expect(problems, "held", single.vehicleCards, [{ cardId: 10 }]);
@@ -8139,7 +8150,6 @@ const vehicleCardCases: ListEditorCase[] = [
         ["Storm Bolters on a Chaos Rhino", holding(11, 168, 3)],
         ["Moto-X on a Nobz Bike", holding(14, 394, 15)],
         ["Destroyer with no Possession", holding(11, 168, 42)],
-        ["Combi-Bolter until part (c-iii-b)", holding(11, 168, 45)],
       ];
       for (const [what, unit] of dropped) {
         expect(problems, what, vehicleSettled(unit).vehicleCards, undefined);
@@ -8261,6 +8271,716 @@ const vehicleCardCases: ListEditorCase[] = [
         ["Talons", "60pts", false, false],
       ]);
       expect(problems, "total", priceLabel(vehiclePrice(clawed)), "220pts");
+      return problems;
+    },
+  },
+];
+
+const FITTING_SOURCE =
+  "code brief part 4c-iii-b-i v2, rows read 10 December 2026; the Auto-Launcher rows, the Chaos Dreadnought's Assault Launchers and the Ork Dreadnought's other rows are left out";
+
+const FITTING_WEAPONS: [number, string][] = [
+  [11, "Lasgun"],
+  [12, "Boltgun"],
+  [15, "Power Fist"],
+  [16, "Autocannon"],
+  [17, "Heavy Bolter"],
+  [18, "Lascannon"],
+  [27, "Heavy Flamer"],
+  [28, "Storm Bolter"],
+  [53, "Multimelta"],
+  [54, "Heavy Plasma Gun"],
+  [60, "Multilaser"],
+  [97, "Thunder Hammer"],
+  [107, "Power Claw"],
+  [108, "Power Scourge"],
+  [111, "Assault Cannon"],
+  [116, "Havoc Missile Launcher"],
+  [117, "Mk 1 Heavy Plasma Gun"],
+  [131, "Battlecannon"],
+  [137, "Dreadnought Missile Launcher"],
+  [159, "Combi-Weapon"],
+];
+
+const arm = (points: number, rest: object = {}) => ({
+  optional: true,
+  alternative: 1,
+  alternative_max: 2,
+  points,
+  ...rest,
+});
+
+const FITTING_ROWS = [
+  fax(1, 1, 12, 0, { quantity: 2, linked_group: 1 }),
+  fax(2, 2, 16, 0),
+  fax(5, 2, 17, 1, { quantity: 2, alternative: 1, points: 30 }),
+  fax(3, 2, 18, 2, { quantity: 2, alternative: 1, points: 90 }),
+  fax(8, 4, 12, 0, { quantity: 2, linked_group: 1 }),
+  fax(9, 4, 17, 1, { alternative: 1, points: 15 }),
+  fax(10, 4, 53, 2, { alternative: 1, points: 65 }),
+  fax(13, 5, 15, 0, arm(15)),
+  fax(12, 5, 28, 1, { built_in_of: 13 }),
+  fax(14, 5, 18, 2, arm(45)),
+  fax(15, 5, 111, 3, arm(45)),
+  fax(16, 5, 137, 4, arm(45)),
+  fax(17, 5, 53, 5, arm(65)),
+  fax(18, 5, 18, 6, arm(55, { quantity: 2, linked_group: 2 })),
+  fax(125, 5, 17, 7, arm(30, { quantity: 2, linked_group: 3 })),
+  fax(126, 5, 27, 8, arm(30)),
+  fax(127, 5, 28, 9, { built_in_of: 126 }),
+  fax(128, 5, 54, 10, arm(40)),
+  fax(20, 6, 18, 0, { quantity: 2, linked_group: 1 }),
+  fax(21, 6, 18, 1, { quantity: 2, linked_group: 2 }),
+  fax(22, 6, 17, 2, { quantity: 2, linked_group: 3 }),
+  fax(27, 8, 17, 0, { quantity: 2 }),
+  fax(28, 8, 18, 1),
+  fax(29, 8, 131, 2),
+  fax(110, 32, 60, 0),
+  fax(111, 32, 28, 1),
+  fax(112, 32, 17, 2),
+  fax(113, 32, 11, 3, { quantity: 3 }),
+  fax(43, 15, 17, 0, {
+    quantity: 2,
+    linked_group: 1,
+    alternative: 1,
+    points: 20,
+  }),
+  fax(41, 15, 16, 1, {
+    quantity: 2,
+    linked_group: 2,
+    alternative: 1,
+    points: 35,
+  }),
+  fax(53, 15, 117, 2, { alternative: 1, points: 40 }),
+  fax(46, 15, 18, 3, {
+    quantity: 2,
+    linked_group: 3,
+    alternative: 1,
+    points: 55,
+  }),
+  fax(55, 15, 107, 4, { alternative: 2, points: 15 }),
+  fax(52, 15, 97, 5, { alternative: 2, points: 20 }),
+  fax(51, 15, 108, 6, { alternative: 2, points: 20 }),
+  fax(54, 15, 159, 7),
+  fax(56, 15, 116, 8, { optional: true, points: 30 }),
+  fax(83, 22, 17, 0),
+];
+
+const fittingCatalogue = (listId: number, rows: VehicleRow[]) =>
+  vehicleCatalogue(listId, rows, {
+    weapons: FITTING_WEAPONS.map(([id, name]) => ({
+      id,
+      name,
+      category_id: null,
+    })),
+    datafaxWeapons: FITTING_ROWS,
+  });
+
+const fittingCatalogues = new Map([
+  [
+    1,
+    fittingCatalogue(1, [
+      [203, 148, "Leman Russ Battle Tank", 8, IMPERIUM, 205, 1],
+      [218, 198, "Chimera", 32, IMPERIUM, 140, 1],
+    ]),
+  ],
+  [
+    5,
+    fittingCatalogue(5, [
+      [22, 3, "Rhino", 1, IMPERIUM, 50, 1],
+      [21, 4, "Predator", 2, IMPERIUM, 90, 1],
+      [17, 21, "Attack Bike", 4, IMPERIUM, 45, 3],
+      [18, 22, "Dreadnought", 5, IMPERIUM, 115, 4],
+      [19, 23, "Land Raider", 6, IMPERIUM, 220, 1],
+    ]),
+  ],
+  [
+    11,
+    fittingCatalogue(11, [[171, 155, "Chaos Dreadnought", 15, CHAOS, 135, 4]]),
+  ],
+  [14, fittingCatalogue(14, [[384, 170, "Dreadnought", 22, ORKS, 120, 4]])],
+]);
+
+function fitUnit(listId: number, entryId: number, ...picked: number[]) {
+  const unit = unitToAdd(
+    fittingCatalogues,
+    vehicleList(listId),
+    entryId,
+    undefined,
+    `fitting-${entryId}`,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return picked.reduce((held, rowId) => fitPick(held, rowId), unit);
+}
+
+const fitPick = (unit: UnitTaken, rowId: number, by: 1 | -1 = 1) =>
+  stepDatafax(fittingCatalogues, unit, rowId, by);
+
+const fitStep = (
+  unit: UnitTaken,
+  cardId: number,
+  by: 1 | -1 = 1,
+  holding = false,
+) =>
+  stepVehicleCard(
+    fittingCatalogues,
+    vehicleList(unit.listId),
+    unit,
+    cardId,
+    by,
+    holding,
+  );
+
+const fitSteps = (unit: UnitTaken, cardId: number, times: number) =>
+  Array.from({ length: times }).reduce<UnitTaken>(
+    (held) => fitStep(held, cardId),
+    unit,
+  );
+
+const fitDeck = (unit: UnitTaken, deck: string) =>
+  (
+    vehicleCardOffer(fittingCatalogues, vehicleList(unit.listId), unit)
+      ?.decks ?? []
+  )
+    .filter((each) => each.name === deck)
+    .flatMap((each) => each.cards);
+
+const fitNames = (unit: UnitTaken, deck: string) =>
+  fitDeck(unit, deck).map((card) => card.name);
+
+const fitOffered = (unit: UnitTaken, deck: string, names: string[]) =>
+  fitDeck(unit, deck)
+    .filter((card) => names.includes(card.name))
+    .map((card) => [card.name, card.price, card.open, card.why]);
+
+const fitPrice = (unit: UnitTaken) =>
+  priceList(fittingCatalogues, [unit]).units[0];
+
+const fitTotal = (unit: UnitTaken) => priceLabel(fitPrice(unit));
+
+const fitFixed = (unit: UnitTaken) =>
+  datafaxLines(fittingCatalogues, unit, fitPrice(unit)).fixed;
+
+const fitWeapons = (unit: UnitTaken) =>
+  datafaxLines(fittingCatalogues, unit, fitPrice(unit)).taken.map((line) => [
+    line.label,
+    line.price,
+    line.stepped,
+    line.more,
+  ]);
+
+const fitCards = (unit: UnitTaken) =>
+  vehicleCardLines(
+    fittingCatalogues,
+    vehicleList(unit.listId),
+    unit,
+    fitPrice(unit),
+  ).taken.map((line) => [
+    line.label,
+    line.price,
+    line.stepped,
+    line.more,
+    line.holdFewer,
+  ]);
+
+const BOLTER_CARDS = ["Ammo Feed", "Heavy Flamer", "Storm Bolters"];
+
+const fittingCases: ListEditorCase[] = [
+  {
+    id: "LE-161",
+    label:
+      "a Predator lists the Heavy Flamer and the Ammo Feed, off with no reason until its Heavy Bolters are picked (LB-241)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const predator = fitUnit(5, 21);
+      expect(problems, "imperium", fitNames(predator, "Imperium"), [
+        "Ammo Feed",
+        "Bulldozer Blade",
+        "Command Comm-Link",
+        "Heavy Flamer",
+        "Hunter-Killer Missile",
+        "Storm Bolters",
+      ]);
+      expect(problems, "new", fitOffered(predator, "Imperium", BOLTER_CARDS), [
+        ["Ammo Feed", "5pts", false, null],
+        ["Heavy Flamer", "10pts", false, null],
+        ["Storm Bolters", "5pts", true, null],
+      ]);
+      expect(problems, "not taken", fitStep(predator, 2), predator);
+      expect(
+        problems,
+        "picked",
+        fitOffered(fitPick(predator, 5), "Imperium", BOLTER_CARDS).map(
+          ([, , open]) => open,
+        ),
+        [true, true, true],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-162",
+    label:
+      "a Predator's Heavy Bolters are swapped one at a time on their own line, at the card's price each (LB-242)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const predator = fitUnit(5, 21, 5);
+      expect(problems, "bought", fitTotal(predator), "120pts");
+      const one = fitStep(predator, 2);
+      expect(problems, "one held", one.vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 5 }] },
+      ]);
+      expect(problems, "one line", fitWeapons(one), [
+        ["Heavy Bolter, Heavy Flamer", "40pts", true, true],
+      ]);
+      expect(problems, "one card line", fitCards(one), []);
+      expect(problems, "one total", fitTotal(one), "130pts");
+      const both = fitStep(one, 2);
+      expect(problems, "both held", both.vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 5, weapons: 2 }] },
+      ]);
+      expect(problems, "both line", fitWeapons(both), [
+        ["Heavy Flamer ×2", "50pts", true, false],
+      ]);
+      expect(problems, "both total", fitTotal(both), "140pts");
+      expect(problems, "a third", fitStep(both, 2), both);
+      expect(problems, "down once", fitStep(both, 2, -1).vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 5 }] },
+      ]);
+      const none = fitStep(fitStep(both, 2, -1), 2, -1);
+      expect(problems, "down twice", none.vehicleCards, undefined);
+      expect(problems, "restored", fitWeapons(none), [
+        ["Heavy Bolter ×2", "30pts", false, false],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-163",
+    label:
+      "a Leman Russ's fixed Heavy Bolters leave the fixed line for a Heavy Flamer line as they are swapped (LB-242)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const russ = fitUnit(1, 203);
+      expect(
+        problems,
+        "offer",
+        fitOffered(russ, "Imperium", ["Ammo Feed", "Heavy Flamer"]),
+        [["Heavy Flamer", "10pts", true, null]],
+      );
+      const one = fitStep(russ, 2);
+      expect(
+        problems,
+        "one fixed",
+        fitFixed(one),
+        "Heavy Bolter, Lascannon, Battlecannon",
+      );
+      expect(problems, "one line", fitWeapons(one), [
+        ["Heavy Flamer", "10pts", true, true],
+      ]);
+      expect(problems, "one total", fitTotal(one), "215pts");
+      const both = fitStep(one, 2);
+      expect(problems, "both fixed", fitFixed(both), "Lascannon, Battlecannon");
+      expect(problems, "both line", fitWeapons(both), [
+        ["Heavy Flamer ×2", "20pts", true, false],
+      ]);
+      expect(problems, "both total", fitTotal(both), "225pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-164",
+    label:
+      "a Chimera swaps its one Heavy Bolter and counts Storm Bolters beside its own (LB-242, LB-244)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const chimera = fitUnit(1, 218);
+      const swapped = fitStep(chimera, 2);
+      expect(
+        problems,
+        "fixed",
+        fitFixed(swapped),
+        "Multilaser, Storm Bolter, 3 × Lasgun",
+      );
+      expect(problems, "line", fitWeapons(swapped), [
+        ["Heavy Flamer", "10pts", false, false],
+      ]);
+      expect(problems, "total", fitTotal(swapped), "150pts");
+      const armed = fitSteps(swapped, 3, 2);
+      expect(problems, "card line", fitCards(armed), [
+        ["Storm Bolters ×2", "10pts", true, true, true],
+      ]);
+      expect(problems, "fixed kept", fitFixed(armed), fitFixed(swapped));
+      expect(problems, "armed total", fitTotal(armed), "160pts");
+      const undone = fitStep(armed, 2, -1);
+      expect(
+        problems,
+        "undone",
+        fitFixed(undone),
+        "Multilaser, Storm Bolter, Heavy Bolter, 3 × Lasgun",
+      );
+      expect(problems, "undone held", undone.vehicleCards, [
+        { cardId: 3, count: 2 },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-165",
+    label:
+      "on an Attack Bike the swap takes the Ammo Feed with it, and a Multimelta takes the swap (LB-241)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const cards = ["Ammo Feed", "Heavy Flamer"];
+      expect(
+        problems,
+        "new",
+        fitOffered(fitUnit(5, 17), "Imperium", cards).map(([, , open]) => open),
+        [false, false],
+      );
+      const bike = fitUnit(5, 17, 9);
+      expect(problems, "bought", fitTotal(bike), "60pts");
+      const fed = fitStep(bike, 20);
+      expect(problems, "fed", fitCards(fed), [
+        ["Ammo Feed", "5pts", false, false, false],
+      ]);
+      expect(problems, "fed total", fitTotal(fed), "65pts");
+      const swapped = fitStep(fed, 2);
+      expect(problems, "swapped held", swapped.vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 9 }] },
+      ]);
+      expect(problems, "swapped line", fitWeapons(swapped), [
+        ["Heavy Flamer", "25pts", false, false],
+      ]);
+      expect(
+        problems,
+        "feed off",
+        fitOffered(swapped, "Imperium", ["Ammo Feed"]),
+        [["Ammo Feed", "5pts", false, null]],
+      );
+      expect(problems, "swapped total", fitTotal(swapped), "70pts");
+      const undone = fitStep(swapped, 2, -1);
+      expect(problems, "undone held", undone.vehicleCards, undefined);
+      expect(problems, "undone line", fitWeapons(undone), [
+        ["Heavy Bolter", "15pts", false, false],
+      ]);
+      expect(
+        problems,
+        "feed open",
+        fitOffered(undone, "Imperium", ["Ammo Feed"]),
+        [["Ammo Feed", "5pts", true, null]],
+      );
+      const melta = fitPick(swapped, 10);
+      expect(problems, "multimelta held", melta.vehicleCards, undefined);
+      expect(problems, "multimelta total", fitTotal(melta), "110pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-166",
+    label:
+      "a Land Raider's fixed pair becomes one Heavy Flamer on the fixed line, listed as Free, and takes one feed; each Heavy Flamer row says what the swap does (LB-242)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const raider = fitUnit(5, 19);
+      expect(
+        problems,
+        "offer",
+        fitOffered(raider, "Imperium", ["Heavy Flamer"]),
+        [["Heavy Flamer", "Free", true, null]],
+      );
+      expect(
+        problems,
+        "remarks",
+        [raider, fitUnit(5, 21), fitUnit(1, 218)].map(
+          (unit) =>
+            fitDeck(unit, "Imperium").find(
+              (card) => card.name === "Heavy Flamer",
+            )?.remark,
+        ),
+        [
+          "The Twin-Linked Heavy Bolters become one Heavy Flamer at no cost.",
+          "Each Heavy Bolter swapped becomes a Heavy Flamer.",
+          "The Heavy Bolter becomes a Heavy Flamer.",
+        ],
+      );
+      expect(
+        problems,
+        "no other remark",
+        fitDeck(raider, "Imperium")
+          .filter((card) => card.remark !== null)
+          .map((card) => card.name),
+        ["Heavy Flamer"],
+      );
+      const swapped = fitStep(raider, 2);
+      expect(problems, "held", swapped.vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 22 }] },
+      ]);
+      expect(
+        problems,
+        "fixed",
+        fitFixed(swapped),
+        "2 × Lascannon, 2 × Lascannon, Heavy Flamer",
+      );
+      expect(problems, "no line", fitWeapons(swapped), []);
+      expect(problems, "total", fitTotal(swapped), "220pts");
+      expect(problems, "a second", fitStep(swapped, 2), swapped);
+      const fed = fitStep(raider, 20);
+      expect(problems, "fed", fitCards(fed), [
+        ["Ammo Feed", "5pts", false, false, false],
+      ]);
+      expect(problems, "a second feed", fitStep(fed, 20), fed);
+      expect(problems, "fed total", fitTotal(fed), "225pts");
+      expect(problems, "swap over feed", fitStep(fed, 2).vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 22 }] },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-167",
+    label:
+      "a Chaos Dreadnought's bought pair keeps its line and price as a Heavy Flamer, and Combi-Bolters are counted (LB-242, LB-244)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = fitUnit(11, 171, 43, 55);
+      expect(problems, "bought", fitWeapons(dreadnought), [
+        ["Heavy Bolter ×2", "20pts", false, false],
+        ["Power Claw", "15pts", false, false],
+      ]);
+      expect(problems, "bought total", fitTotal(dreadnought), "170pts");
+      expect(
+        problems,
+        "offer",
+        fitOffered(dreadnought, "Chaos", [...BOLTER_CARDS, "Combi-Bolter"]),
+        [
+          ["Combi-Bolter", "5pts", true, null],
+          ["Heavy Flamer", "Free", true, null],
+        ],
+      );
+      const swapped = fitStep(dreadnought, 2);
+      expect(problems, "swapped", fitWeapons(swapped), [
+        ["Heavy Flamer", "20pts", false, false],
+        ["Power Claw", "15pts", false, false],
+      ]);
+      expect(problems, "swapped total", fitTotal(swapped), "170pts");
+      const armed = fitSteps(swapped, 45, 3);
+      expect(problems, "combi", fitCards(armed), [
+        ["Combi-Bolter ×3", "15pts", true, true, true],
+      ]);
+      expect(problems, "combi total", fitTotal(armed), "185pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-168",
+    label:
+      "a Dreadnought with the pair on both arms swaps each pair, and an arm that goes takes its swap (LB-242 · Later, LB-241)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = fitUnit(5, 18, 125, 125);
+      expect(problems, "bought", fitWeapons(dreadnought), [
+        ["Heavy Bolter ×4", "60pts", true, false],
+      ]);
+      const one = fitStep(dreadnought, 2);
+      expect(problems, "one", fitWeapons(one), [
+        ["Heavy Bolter ×2, Heavy Flamer", "60pts", true, true],
+      ]);
+      const both = fitStep(one, 2);
+      expect(problems, "both", fitWeapons(both), [
+        ["Heavy Flamer ×2", "60pts", true, false],
+      ]);
+      expect(problems, "totals", [dreadnought, one, both].map(fitTotal), [
+        "175pts",
+        "175pts",
+        "175pts",
+      ]);
+      const lighter = fitPick(both, 125, -1);
+      expect(problems, "an arm gone", lighter.vehicleCards, [
+        { cardId: 2, rows: [{ rowId: 125 }] },
+      ]);
+      expect(problems, "an arm gone line", fitWeapons(lighter), [
+        ["Heavy Flamer", "30pts", false, false],
+      ]);
+      expect(problems, "an arm gone total", fitTotal(lighter), "145pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-169",
+    label:
+      "a Dreadnought's swapped pair stands beside its own Heavy Flamer arm as two lines (LB-242 · Later)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const swapped = fitStep(fitUnit(5, 18, 125, 126), 2);
+      expect(problems, "lines", fitWeapons(swapped), [
+        ["Heavy Flamer", "30pts", false, false],
+        ["Heavy Flamer, Storm Bolter", "30pts", true, false],
+      ]);
+      expect(problems, "total", fitTotal(swapped), "175pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-170",
+    label:
+      "a Dreadnought feeds each pair, and a swapped pair gives up its feed (LB-241)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const fed = fitSteps(fitUnit(5, 18, 125, 125), 20, 2);
+      expect(problems, "fed", fitCards(fed), [
+        ["Ammo Feed ×2", "10pts", true, false, true],
+      ]);
+      expect(problems, "fed total", fitTotal(fed), "185pts");
+      expect(problems, "a third", fitStep(fed, 20), fed);
+      const swapped = fitStep(fed, 2);
+      expect(problems, "swapped", fitCards(swapped), [
+        ["Ammo Feed", "5pts", false, false, false],
+      ]);
+      expect(problems, "swapped total", fitTotal(swapped), "180pts");
+      return problems;
+    },
+  },
+  {
+    id: "LE-171",
+    label:
+      "a Rhino counts Storm Bolters from one with no ceiling; a held minus stops at one and a press there takes the card away (LB-244)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const rhino = fitUnit(5, 22);
+      expect(problems, "offer", fitOffered(rhino, "Imperium", BOLTER_CARDS), [
+        ["Storm Bolters", "5pts", true, null],
+      ]);
+      const one = fitStep(rhino, 3);
+      expect(problems, "one", fitCards(one), [
+        ["Storm Bolters", "5pts", true, true, false],
+      ]);
+      expect(problems, "one total", fitTotal(one), "55pts");
+      const two = fitStep(one, 3);
+      expect(problems, "two held", two.vehicleCards, [{ cardId: 3, count: 2 }]);
+      expect(problems, "two", fitCards(two), [
+        ["Storm Bolters ×2", "10pts", true, true, true],
+      ]);
+      expect(problems, "two total", fitTotal(two), "60pts");
+      const held = fitStep(two, 3, -1, true);
+      expect(problems, "held down", held.vehicleCards, [{ cardId: 3 }]);
+      expect(problems, "held down again", fitStep(held, 3, -1, true), held);
+      const gone = fitStep(held, 3, -1);
+      expect(problems, "down at one", gone.vehicleCards, undefined);
+      expect(problems, "down at none", fitStep(gone, 3, -1), gone);
+      return problems;
+    },
+  },
+  {
+    id: "LE-172",
+    label:
+      "an Ork Dreadnought's Heavy Bolter takes none of the Imperium cards (LB-231)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const dreadnought = fitUnit(14, 384);
+      expect(
+        problems,
+        "none",
+        ["Any Army", "Imperium", "Orks", "Chaos"].flatMap((deck) =>
+          fitOffered(dreadnought, deck, BOLTER_CARDS),
+        ),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-173",
+    label:
+      "a unit that arrives holding more fittings than its Heavy Bolters is cut down, and one within them comes back as it was (LB-241)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const settle = (unit: UnitTaken, cards: VehicleCardTaken[]) =>
+        reconcileVehicleCards(fittingCatalogues, {
+          ...unit,
+          vehicleCards: cards,
+        }).vehicleCards;
+      const on = (cardId: number, rowId: number, weapons?: number) => ({
+        cardId,
+        rows: [{ rowId, ...(weapons ? { weapons } : {}) }],
+      });
+      expect(
+        problems,
+        "no Heavy Bolter picked",
+        settle(fitUnit(5, 21), [on(2, 5)]),
+        undefined,
+      );
+      expect(
+        problems,
+        "three on two",
+        settle(fitUnit(5, 21, 5), [on(2, 5, 3)]),
+        [on(2, 5, 2)],
+      );
+      expect(
+        problems,
+        "swap and feed on one",
+        settle(fitUnit(5, 17, 9), [on(2, 9), on(20, 9)]),
+        [on(2, 9)],
+      );
+      expect(
+        problems,
+        "no Heavy Bolter row",
+        settle(fitUnit(5, 22), [{ cardId: 2 }]),
+        undefined,
+      );
+      expect(
+        problems,
+        "not admitted",
+        settle(fitUnit(1, 203), [on(20, 27)]),
+        undefined,
+      );
+      const chimera = {
+        ...fitUnit(1, 218),
+        vehicleCards: [{ cardId: 3, count: 2 }],
+      };
+      expect(
+        problems,
+        "kept",
+        reconcileVehicleCards(fittingCatalogues, chimera) === chimera,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-174",
+    label:
+      "the panel's pair for a vehicle card is the block's: two swaps and two Storm Bolters take one, a single swap does not (LB-238)",
+    source: FITTING_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pairsOf = (unit: UnitTaken) =>
+        pairView(panelPairs(fittingCatalogues, vehicleList(unit.listId), unit))
+          .vehicleCards;
+      expect(problems, "predator", pairsOf(fitSteps(fitUnit(5, 21, 5), 2, 2)), [
+        [2, false, false],
+      ]);
+      expect(
+        problems,
+        "chimera",
+        pairsOf(fitSteps(fitStep(fitUnit(1, 218), 2), 3, 2)),
+        [[3, true, true]],
+      );
       return problems;
     },
   },
@@ -9093,6 +9813,7 @@ export const listEditorCases: ListEditorCase[] = [
   ...cardCases,
   ...countCases,
   ...vehicleCardCases,
+  ...fittingCases,
   ...pairCases,
   ...blockCases,
 ];

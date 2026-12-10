@@ -40,11 +40,14 @@ import {
   type VehicleCardTaken,
   type WargearCardTaken,
   type WeaponPutDown,
+  VEHICLE_CARD,
+  WEAPON,
   cardPoints,
   grantsSomething,
   opensSection,
   priceList,
   priceRow,
+  pricedPerWeapon,
   smallestSelection,
   upgradeTarget,
   vehicleCardRate,
@@ -230,6 +233,7 @@ export type DatafaxLine = {
   name: string;
   label: string;
   price: string;
+  swapped: number;
   stepped: boolean;
   more: boolean;
   holdFewer: boolean;
@@ -1943,13 +1947,13 @@ export function stepDatafax(
     const at = picks.map((pick) => pick.rowId).lastIndexOf(rowId);
     return mine === 0 || row === freeOf(rows, row)
       ? unit
-      : {
+      : withFittings(catalogues, {
           ...unit,
           datafaxWeapons: settled(
             rows,
             picks.filter((_, index) => index !== at),
           ),
-        };
+        });
   }
   const members = groupOf(rows, row);
   const inGroup = (pick: DatafaxPick) =>
@@ -1958,16 +1962,19 @@ export function stepDatafax(
   if (cap === 1) {
     return mine > 0
       ? unit
-      : {
+      : withFittings(catalogues, {
           ...unit,
           datafaxWeapons: [
             ...picks.filter((pick) => !inGroup(pick)),
             newPick(row),
           ],
-        };
+        });
   }
   return picks.filter(inGroup).length < cap
-    ? { ...unit, datafaxWeapons: [...picks, newPick(row)] }
+    ? withFittings(catalogues, {
+        ...unit,
+        datafaxWeapons: [...picks, newPick(row)],
+      })
     : unit;
 }
 
@@ -1980,13 +1987,13 @@ export function dropDatafax(
   const row = rows.find((each) => each.id === rowId);
   return !row || picksOf(picks, rowId) === 0 || row === freeOf(rows, row)
     ? unit
-    : {
+    : withFittings(catalogues, {
         ...unit,
         datafaxWeapons: settled(
           rows,
           picks.filter((pick) => pick.rowId !== rowId),
         ),
-      };
+      });
 }
 
 export function loadDatafax(
@@ -2161,14 +2168,33 @@ export function datafaxLines(
     ).length;
   const onFixedLine = (row: DatafaxRow) =>
     isFixed(row) || (!row.points && picksOf(picks, row.id) > 0);
+  const bolter = heavyBolter(held, unit);
+  const mounted = bolter?.mounted ?? 0;
+  const swapOf = (row: DatafaxRow) =>
+    bolter && row.id === bolter.row.id ? Math.min(bolter.swapped, mounted) : 0;
+  const flamer =
+    catalogue.vehicleCards.find((card) => card.id === VEHICLE_CARD.heavyFlamer)
+      ?.name ?? "";
+  const swapLines = (price?.lines ?? []).filter(
+    (line) =>
+      line.key === "vehicle_card" &&
+      line.rows.some(
+        (ref) =>
+          ref.table === "vehicle_cards" && ref.id === VEHICLE_CARD.heavyFlamer,
+      ),
+  );
   const fixed = rows
     .filter((row) => row.built_in_of === null && onFixedLine(row))
     .flatMap((parent) => {
-      const left = parent.quantity - inPlace(parent);
+      const swap = swapOf(parent);
+      const pair = swap > 0 && bolter?.linked;
+      const left = parent.quantity - inPlace(parent) - (pair ? 0 : swap);
       return [
-        ...(left > 0
-          ? [withLoad(datafaxText(catalogue, parent, left), parent)]
-          : []),
+        ...(pair
+          ? [flamer]
+          : left > 0
+            ? [withLoad(datafaxText(catalogue, parent, left), parent)]
+            : []),
         ...rows
           .filter((row) => row.built_in_of === parent.id && onFixedLine(row))
           .map((row) => withLoad(datafaxText(catalogue, row), row)),
@@ -2176,9 +2202,36 @@ export function datafaxLines(
     });
   const counted = (text: string, count: number) =>
     count > 1 ? `${text} ${TIMES}${count}` : text;
+  const priced = (lines: PriceLine[]) =>
+    lines.length === 0
+      ? NO_PRICE
+      : formatPoints(sum(lines.map((line) => line.amount)));
+  const swapSteps = (swap: number, stepped: boolean) => ({
+    swapped: swap,
+    stepped,
+    more: swap < mounted,
+    holdFewer: swap > 1,
+    holdMore: swap < mounted,
+  });
+  const bought = (row: DatafaxRow) =>
+    Boolean(row.points) && picksOf(picks, row.id) > 0;
   const taken = rows
-    .filter((row) => row.points && picksOf(picks, row.id) > 0)
+    .filter(
+      (row) =>
+        bought(row) ||
+        (swapOf(row) > 0 && !bolter?.linked && row.built_in_of === null),
+    )
     .map((row): DatafaxLine => {
+      const swap = swapOf(row);
+      if (!bought(row)) {
+        return {
+          rowId: row.id,
+          name: flamer,
+          label: counted(flamer, swap),
+          price: priced(swapLines),
+          ...swapSteps(swap, mounted > 1),
+        };
+      }
       const picked = picksOf(picks, row.id);
       const name = datafaxName(catalogue, row);
       const replaced = replacedRow(rows, row);
@@ -2194,11 +2247,17 @@ export function datafaxLines(
             (ref) => ref.table === "datafax_weapons" && ref.id === row.id,
           ),
       );
+      const kept = (mounted - swap) * (bolter?.linked ? row.quantity : 1);
       return {
         rowId: row.id,
-        name,
+        name: swap > 0 ? flamer : name,
         label: [
-          counted(withLoad(name, row), picked * row.quantity),
+          ...(swap === 0
+            ? [counted(withLoad(name, row), picked * row.quantity)]
+            : [
+                ...(kept > 0 ? [counted(withLoad(name, row), kept)] : []),
+                counted(flamer, swap),
+              ]),
           ...rows
             .filter((child) => child.built_in_of === row.id && isFixed(child))
             .map((child) =>
@@ -2207,14 +2266,16 @@ export function datafaxLines(
         ]
           .join(", ")
           .concat(place),
-        price:
-          lines.length === 0
-            ? NO_PRICE
-            : formatPoints(sum(lines.map((line) => line.amount))),
-        stepped: groupCap(row) > 1,
-        more: stepDatafax(catalogues, unit, row.id, 1) !== unit,
-        holdFewer: false,
-        holdMore: false,
+        price: priced(swap > 0 ? [...lines, ...swapLines] : lines),
+        ...(swap > 0
+          ? swapSteps(swap, mounted > 1)
+          : {
+              swapped: 0,
+              stepped: groupCap(row) > 1,
+              more: stepDatafax(catalogues, unit, row.id, 1) !== unit,
+              holdFewer: false,
+              holdMore: false,
+            }),
       };
     });
   return { fixed: fixed.length > 0 ? fixed.join(", ") : null, taken };
@@ -3999,6 +4060,7 @@ export type OfferedVehicleCard = {
   taken: boolean;
   open: boolean;
   why: string | null;
+  remark: string | null;
 };
 
 export type VehicleCardOffer = {
@@ -4073,6 +4135,7 @@ function fittingCards(
   }
   const own = vehicle.datafax.vehicle_card_availability_id;
   const carried = carriedCards(held);
+  const bolter = heavyBolter(held, unit);
   return catalogue.vehicleCards.flatMap((card) => {
     const holds = (deckId: number | null) =>
       card.vehicle_cards_availabilities.some(
@@ -4082,6 +4145,7 @@ function fittingCards(
     return deckId !== null &&
       vehicleCardRate(catalogue, unit, card) !== null &&
       vehicleAdmitted(catalogue, card, vehicle.unit) &&
+      (!fitsBolter(card.id) || bolter !== null) &&
       !carried.includes(card.id)
       ? [{ card, deckId }]
       : [];
@@ -4098,6 +4162,108 @@ const needMet = (unit: UnitTaken, card: VehicleCard) =>
   card.needs_vehicle_card_id === null ||
   vehicleCardsOn(unit, card.needs_vehicle_card_id) !== undefined;
 
+const fitsBolter = (cardId: number) =>
+  cardId === VEHICLE_CARD.heavyFlamer || cardId === VEHICLE_CARD.ammoFeed;
+
+const fittedOn = (unit: UnitTaken, cardId: number, rowId: number) => {
+  const row = vehicleCardsOn(unit, cardId)?.rows?.find(
+    (each) => each.rowId === rowId,
+  );
+  return row ? (row.weapons ?? 1) : 0;
+};
+
+type HeavyBolter = {
+  row: DatafaxRow;
+  linked: boolean;
+  mounted: number;
+  swapped: number;
+  fed: number;
+};
+
+function heavyBolter(held: Held, unit: UnitTaken): HeavyBolter | null {
+  const rows = datafaxRows(held);
+  const row = rows.find(
+    (each) =>
+      each.weapon_id === WEAPON.heavyBolter && each.built_in_of === null,
+  );
+  if (!row) {
+    return null;
+  }
+  const linked = row.linked_group !== null;
+  const times = isFixed(row)
+    ? 1
+    : picksOf(settled(rows, unit.datafaxWeapons), row.id);
+  return {
+    row,
+    linked,
+    mounted: times * (linked ? 1 : row.quantity),
+    swapped: fittedOn(unit, VEHICLE_CARD.heavyFlamer, row.id),
+    fed: fittedOn(unit, VEHICLE_CARD.ammoFeed, row.id),
+  };
+}
+
+function swapRemark(catalogue: Catalogue, bolter: HeavyBolter, to: string) {
+  const from = datafaxName(catalogue, bolter.row);
+  if (bolter.linked) {
+    return `The Twin-Linked ${from}s become one ${to} at no cost.`;
+  }
+  return bolter.row.quantity > 1
+    ? `Each ${from} swapped becomes a ${to}.`
+    : `The ${from} becomes a ${to}.`;
+}
+
+const roomFor = (bolter: HeavyBolter | null, cardId: number) =>
+  !bolter
+    ? 0
+    : cardId === VEHICLE_CARD.heavyFlamer
+      ? bolter.mounted
+      : bolter.mounted - Math.min(bolter.swapped, bolter.mounted);
+
+const fittedCard = (
+  cardId: number,
+  rowId: number,
+  weapons: number,
+): VehicleCardTaken => ({
+  cardId,
+  rows: [{ rowId, ...(weapons > 1 ? { weapons } : {}) }],
+});
+
+function withFittings(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
+  const cards = unit.vehicleCards ?? [];
+  if (!cards.some((taken) => fitsBolter(taken.cardId))) {
+    return unit;
+  }
+  const held = heldOf(catalogues, unit);
+  const bolter = held ? heavyBolter(held, unit) : null;
+  const swapped = Math.min(
+    bolter?.swapped ?? 0,
+    roomFor(bolter, VEHICLE_CARD.heavyFlamer),
+  );
+  const fed = Math.min(bolter?.fed ?? 0, (bolter?.mounted ?? 0) - swapped);
+  const next = cards.flatMap((taken): VehicleCardTaken[] => {
+    if (!fitsBolter(taken.cardId)) {
+      return [taken];
+    }
+    const weapons = taken.cardId === VEHICLE_CARD.heavyFlamer ? swapped : fed;
+    if (!bolter || weapons <= 0) {
+      return [];
+    }
+    const [only] = taken.rows ?? [];
+    return [
+      taken.rows?.length === 1 &&
+      taken.count === undefined &&
+      only.rowId === bolter.row.id &&
+      (only.weapons ?? 1) === weapons
+        ? taken
+        : fittedCard(taken.cardId, bolter.row.id, weapons),
+    ];
+  });
+  return next.length === cards.length &&
+    next.every((each, index) => each === cards[index])
+    ? unit
+    : withVehicleCards(unit, next);
+}
+
 export function vehicleCardOffer(
   catalogues: Catalogues,
   list: SavedList,
@@ -4109,6 +4275,7 @@ export function vehicleCardOffer(
     return null;
   }
   const { catalogue } = held;
+  const bolter = heavyBolter(held, unit);
   return {
     label: VEHICLE_CARDS,
     decks: [...catalogue.availabilities]
@@ -4129,6 +4296,8 @@ export function vehicleCardOffer(
             const off = magazineOff(list, source);
             const rate = vehicleCardRate(catalogue, unit, card);
             const taken = vehicleCardsOn(unit, card.id) !== undefined;
+            const freePair =
+              card.id === VEHICLE_CARD.heavyFlamer && bolter?.linked === true;
             return {
               cardId: card.id,
               name: card.name,
@@ -4137,11 +4306,19 @@ export function vehicleCardOffer(
                 rate === null
                   ? null
                   : "points" in rate
-                    ? formatPoints(rate.points)
+                    ? formatPoints(freePair ? 0 : rate.points)
                     : `+${rate.percent}%`,
               taken,
-              open: !taken && off === null && needMet(unit, card),
+              open:
+                !taken &&
+                off === null &&
+                needMet(unit, card) &&
+                (!fitsBolter(card.id) || roomFor(bolter, card.id) > 0),
               why: off && `${off.option} is off.`,
+              remark:
+                card.id === VEHICLE_CARD.heavyFlamer && bolter
+                  ? swapRemark(catalogue, bolter, card.name)
+                  : null,
             };
           }),
       }))
@@ -4169,24 +4346,53 @@ export function stepVehicleCard(
   holding = false,
 ): UnitTaken {
   const taken = vehicleCardsOn(unit, cardId);
-  if (by < 0) {
-    return !taken || holding
-      ? unit
-      : removeVehicleCard(catalogues, unit, cardId);
-  }
   const held = heldOf(catalogues, unit);
+  const bolter = held ? heavyBolter(held, unit) : null;
+  const fitted = !taken
+    ? 0
+    : fitsBolter(cardId)
+      ? fittedOn(unit, cardId, bolter?.row.id ?? 0)
+      : (taken.count ?? 1);
+  const counted = (count: number): VehicleCardTaken =>
+    fitsBolter(cardId)
+      ? fittedCard(cardId, bolter?.row.id ?? 0, count)
+      : { cardId, ...(count > 1 ? { count } : {}) };
+  const set = (count: number) =>
+    withFittings(
+      catalogues,
+      withVehicleCards(
+        unit,
+        taken
+          ? (unit.vehicleCards ?? []).map((each) =>
+              each === taken ? counted(count) : each,
+            )
+          : [...(unit.vehicleCards ?? []), counted(count)],
+      ),
+    );
+  if (by < 0) {
+    if (!taken || (holding && fitted <= 1)) {
+      return unit;
+    }
+    return fitted <= 1
+      ? removeVehicleCard(catalogues, unit, cardId)
+      : set(fitted - 1);
+  }
   const card = held
     ? fittingCards(held, unit).find((each) => each.card.id === cardId)?.card
     : undefined;
   if (
     !card ||
-    taken ||
     magazineOff(list, vehicleCardSource(card)) !== null ||
     !needMet(unit, card)
   ) {
     return unit;
   }
-  return withVehicleCards(unit, [...(unit.vehicleCards ?? []), { cardId }]);
+  if (!pricedPerWeapon(card)) {
+    return taken ? unit : set(1);
+  }
+  return fitsBolter(cardId) && fitted >= roomFor(bolter, cardId)
+    ? unit
+    : set(fitted + 1);
 }
 
 export function removeVehicleCard(
@@ -4232,10 +4438,13 @@ export function reconcileVehicleCards(
     }
     kept = met;
   }
-  return kept.length === taken.length &&
-    kept.every((each, index) => each === taken[index])
-    ? unit
-    : withVehicleCards(unit, kept);
+  return withFittings(
+    catalogues,
+    kept.length === taken.length &&
+      kept.every((each, index) => each === taken[index])
+      ? unit
+      : withVehicleCards(unit, kept),
+  );
 }
 
 export function vehicleCardLines(
@@ -4251,34 +4460,46 @@ export function vehicleCardLines(
   const cards = held.catalogue.vehicleCards;
   const nameOf = (cardId: number) =>
     cards.find((card) => card.id === cardId)?.name ?? "";
+  const bolter = heavyBolter(held, unit);
+  const feeds = roomFor(bolter, VEHICLE_CARD.ammoFeed);
   return {
     carried: carriedCards(held).map(nameOf).join(", ") || null,
-    taken: (unit.vehicleCards ?? []).map((taken): VehicleCardLine => {
-      const card = cards.find((each) => each.id === taken.cardId);
-      const name = card?.name ?? "";
-      const lines = (price?.lines ?? []).filter(
-        (line) =>
-          (line.key === "vehicle_card" ||
-            line.key === "vehicle_card_percent") &&
-          line.rows.some(
-            (row) => row.table === "vehicle_cards" && row.id === taken.cardId,
-          ),
-      );
-      return {
-        key: `vehicle-card-${taken.cardId}`,
-        cardId: taken.cardId,
-        name,
-        label: name,
-        price:
-          lines.length === 0
-            ? NO_PRICE
-            : formatPoints(sum(lines.map((line) => line.amount))),
-        stepped: false,
-        more: false,
-        holdFewer: false,
-        holdMore: false,
-      };
-    }),
+    taken: (unit.vehicleCards ?? [])
+      .filter((taken) => taken.cardId !== VEHICLE_CARD.heavyFlamer)
+      .map((taken): VehicleCardLine => {
+        const card = cards.find((each) => each.id === taken.cardId);
+        const name = card?.name ?? "";
+        const fed = taken.cardId === VEHICLE_CARD.ammoFeed;
+        const counted = card !== undefined && pricedPerWeapon(card);
+        const fitted = !counted
+          ? 1
+          : fed
+            ? Math.max(bolter?.fed ?? 1, 1)
+            : (taken.count ?? 1);
+        const more = counted && (!fed || fitted < feeds);
+        const lines = (price?.lines ?? []).filter(
+          (line) =>
+            (line.key === "vehicle_card" ||
+              line.key === "vehicle_card_percent") &&
+            line.rows.some(
+              (row) => row.table === "vehicle_cards" && row.id === taken.cardId,
+            ),
+        );
+        return {
+          key: `vehicle-card-${taken.cardId}`,
+          cardId: taken.cardId,
+          name,
+          label: fitted > 1 ? `${name} ${TIMES}${fitted}` : name,
+          price:
+            lines.length === 0
+              ? NO_PRICE
+              : formatPoints(sum(lines.map((line) => line.amount))),
+          stepped: counted && (!fed || feeds > 1),
+          more,
+          holdFewer: fitted > 1,
+          holdMore: more,
+        };
+      }),
   };
 }
 
@@ -4314,9 +4535,22 @@ export function panelPairs(
       ]),
     ),
     vehicleCards: new Map(
-      aboveOne(vehicleCardLines(catalogues, list, unit, undefined).taken).map(
-        (line) => [line.cardId, line],
-      ),
+      aboveOne([
+        ...datafaxLines(catalogues, unit, undefined)
+          .taken.filter((line) => line.swapped > 0)
+          .map((line): VehicleCardLine => ({
+            key: `vehicle-card-${VEHICLE_CARD.heavyFlamer}`,
+            cardId: VEHICLE_CARD.heavyFlamer,
+            name: line.name,
+            label: line.label,
+            price: line.price,
+            stepped: line.stepped,
+            more: line.more,
+            holdFewer: line.holdFewer,
+            holdMore: line.holdMore,
+          })),
+        ...vehicleCardLines(catalogues, list, unit, undefined).taken,
+      ]).map((line) => [line.cardId, line]),
     ),
   };
 }

@@ -81,7 +81,12 @@ import {
   vehicleCardOffer,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
-import { type UnitPrice, type UnitTaken, priceList } from "@/lib/pricing";
+import {
+  type UnitPrice,
+  type UnitTaken,
+  VEHICLE_CARD,
+  priceList,
+} from "@/lib/pricing";
 import {
   type GoneRow,
   type SavedList,
@@ -141,11 +146,10 @@ const HolderLinks: React.FC<{ holders: UnitHolder[] }> = ({
   );
 };
 
-const Reason: React.FC<{ id: string } & React.PropsWithChildren> = ({
-  id,
-  children,
-}): React.JSX.Element => (
-  <p id={id} className={REASON_CLASS}>
+const Reason: React.FC<
+  { id: string; dimmed?: boolean } & React.PropsWithChildren
+> = ({ id, dimmed = false, children }): React.JSX.Element => (
+  <p id={id} className={clsx(REASON_CLASS, dimmed && "opacity-60")}>
     {children}
   </p>
 );
@@ -241,6 +245,7 @@ const CardRow: React.FC<
       taken: boolean;
       open: boolean;
       why: string | null;
+      remark?: string | null;
     };
     indent?: string;
     reasonId: string;
@@ -282,6 +287,7 @@ const CardRow: React.FC<
             disabled={off}
             describedBy={describedBy([
               Boolean(card.why) && `${reasonId}-why`,
+              Boolean(card.remark) && `${reasonId}-remark`,
               ...reasons,
             ])}
             onClick={onClick}
@@ -289,6 +295,11 @@ const CardRow: React.FC<
         )}
       </div>
       {card.why && <Reason id={`${reasonId}-why`}>{card.why}</Reason>}
+      {card.remark && (
+        <Reason id={`${reasonId}-remark`} dimmed={off}>
+          {card.remark}
+        </Reason>
+      )}
       {children}
     </li>
   );
@@ -805,14 +816,31 @@ const UnitBlock: React.FC<{
       return (
         <TakenRow
           line={line}
-          onStep={(by) =>
+          onStep={(by, holding) =>
             onChange(unit.key, (held) =>
-              stepDatafax(catalogues, held, line.rowId, by),
+              line.swapped > 0
+                ? stepVehicleCard(
+                    catalogues,
+                    list,
+                    held,
+                    VEHICLE_CARD.heavyFlamer,
+                    by,
+                    holding,
+                  )
+                : stepDatafax(catalogues, held, line.rowId, by),
             )
           }
           onRemove={() =>
             onChange(unit.key, (held) =>
-              dropDatafax(catalogues, held, line.rowId),
+              line.swapped > 0
+                ? stepVehicleCard(
+                    catalogues,
+                    list,
+                    held,
+                    VEHICLE_CARD.heavyFlamer,
+                    -1,
+                  )
+                : dropDatafax(catalogues, held, line.rowId),
             )
           }
         />
