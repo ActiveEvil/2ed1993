@@ -54,6 +54,11 @@ import {
   vehicleCardRate,
   vehicleUnitOf,
 } from "@/lib/pricing";
+import {
+  isCharacterEntry,
+  rideAllowed,
+  transportOption,
+} from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;
@@ -131,6 +136,7 @@ export type BandGroup = {
   bandId: number | null;
   name: string;
   units: UnitTaken[];
+  rides: UnitTaken[];
   gone: GoneUnit[];
   count: number;
   points: number;
@@ -375,7 +381,8 @@ export function offeredLines(
       (entry) =>
         entry.unit_category_id === bandId &&
         entry.points_basis_id !== BASIS_PER_MODEL_UPGRADE &&
-        !entry.profile_reference_only,
+        !entry.profile_reference_only &&
+        !entry.requires_rider,
     )
     .sort((a, b) => a.position - b.position)
     .map((entry): OfferedLine => {
@@ -480,12 +487,12 @@ export function bandGroups(
     bandId: number | null,
     name: string,
   ): BandGroup => {
+    const inBand = (unit: UnitTaken) =>
+      bandId !== null && unit.listId === list.armyListId
+        ? entryOf(catalogues, unit)?.unit_category_id === bandId
+        : bandNameOf(unit) === name;
     const live = units
-      .filter((unit) =>
-        bandId !== null && unit.listId === list.armyListId
-          ? entryOf(catalogues, unit)?.unit_category_id === bandId
-          : bandNameOf(unit) === name,
-      )
+      .filter((unit) => !riderOf(units, unit) && inBand(unit))
       .sort(
         (a, b) =>
           Number(a.listId !== list.armyListId) -
@@ -495,16 +502,27 @@ export function bandGroups(
       );
     const lost = goneUnits.filter((row) => row.snapshot.band === name);
     const count = live.length + lost.length;
+    const counted = units.filter((unit) => {
+      const rider = riderOf(units, unit);
+      return inBand(
+        rider && isCharacterEntry(catalogues, rider) ? rider : unit,
+      );
+    });
     const points =
-      sum(live.map((unit) => priceOf.get(unit.key)?.total ?? 0)) +
+      sum(counted.map((unit) => priceOf.get(unit.key)?.total ?? 0)) +
       sum(lost.map((row) => row.snapshot.total));
     const priced =
-      lost.length > 0 || live.some((unit) => priceOf.get(unit.key)?.complete);
+      lost.length > 0 ||
+      counted.some((unit) => priceOf.get(unit.key)?.complete);
     return {
       key,
       bandId,
       name,
       units: live,
+      rides: units.filter((unit) => {
+        const rider = riderOf(units, unit);
+        return rider !== undefined && live.includes(rider);
+      }),
       gone: lost,
       count,
       points,
@@ -517,7 +535,7 @@ export function bandGroups(
     ...bands.map((band) => group(`band-${band.id}`, band.id, band.category)),
     ...strays.map((name) => group(`stray-${name}`, null, name)),
   ];
-  const army = groups.flatMap((band) => band.units);
+  const army = orderForSaving(groups);
   return groups
     .map((band) =>
       band.bandId === null
@@ -531,7 +549,9 @@ export function bandGroups(
 }
 
 export const orderForSaving = (groups: BandGroup[]): UnitTaken[] =>
-  groups.flatMap((group) => group.units);
+  groups.flatMap((group) =>
+    group.units.flatMap((unit) => [unit, ...ridesOf(group.rides, unit.key)]),
+  );
 
 export function countFields(
   catalogues: Catalogues,
@@ -4742,16 +4762,281 @@ const GROUP_LABELS: Record<string, BlockLabel> = {
   support: "Support",
 };
 
-export type BlockLine =
+export type BlockLine = (
   | { kind: "starting"; key: string; line: StartingLine }
   | { kind: "plain"; key: string; label: string }
   | { kind: "option"; key: string; line: TakenLine }
   | { kind: "datafax"; key: string; line: DatafaxLine }
   | { kind: "item"; key: string; line: ItemLine }
   | { kind: "card"; key: string; line: CardLine }
-  | { kind: "vehicleCard"; key: string; line: VehicleCardLine };
+  | { kind: "vehicleCard"; key: string; line: VehicleCardLine }
+  | { kind: "ride"; key: string; line: RideLine }
+) & { of?: string };
 
 export type BlockGroup = { label: BlockLabel; lines: BlockLine[] };
+
+export type OfferedRide = {
+  kind: "mount" | "transport";
+  entryId: number;
+  name: string;
+  source: string | null;
+  price: string;
+  rideKey: string | null;
+  open: boolean;
+  disabled?: OfferedLine["disabled"];
+};
+
+export type RideOffer = { head: string | null; rides: OfferedRide[] };
+
+export type RideLine = {
+  rideKey: string;
+  name: string;
+  label: string;
+  price: string;
+  stepped: false;
+  more: false;
+  holdFewer: false;
+  holdMore: false;
+};
+
+const tieOf = (unit: UnitTaken) => unit.mountFor ?? unit.transportFor;
+
+const rideKind = (unit: UnitTaken) =>
+  unit.mountFor !== undefined ? "mount" : "transport";
+
+export const ridesOf = (army: UnitTaken[], riderKey: string): UnitTaken[] =>
+  army.filter((unit) => tieOf(unit) === riderKey);
+
+const riderOf = (army: UnitTaken[], unit: UnitTaken) => {
+  const key = tieOf(unit);
+  return key === undefined ? undefined : army.find((each) => each.key === key);
+};
+
+function rideUnit(
+  catalogues: Catalogues,
+  rider: UnitTaken,
+  entryId: number,
+  kind: OfferedRide["kind"],
+  key: string,
+): UnitTaken | null {
+  const catalogue = catalogues.get(rider.listId);
+  const base = catalogue ? smallestSelection(catalogue, entryId)[0] : undefined;
+  if (!base) {
+    return null;
+  }
+  const first = Object.keys(base.models)[0];
+  const bare: UnitTaken = {
+    ...base,
+    key,
+    models:
+      base.vehicles === undefined && first !== undefined
+        ? { [Number(first)]: 1 }
+        : base.models,
+    ...(kind === "mount"
+      ? { mountFor: rider.key }
+      : { transportFor: rider.key }),
+  };
+  const held = heldOf(catalogues, bare);
+  return held
+    ? { ...bare, datafaxWeapons: settled(datafaxRows(held), []) }
+    : bare;
+}
+
+export function rideOffer(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): RideOffer | null {
+  const catalogue = catalogues.get(unit.listId);
+  if (!catalogue || tieOf(unit) !== undefined) {
+    return null;
+  }
+  const character = isCharacterEntry(catalogues, unit);
+  const travel = character ? undefined : transportOption(catalogues, unit);
+  if (!character && !travel) {
+    return null;
+  }
+  const taken = ridesOf(army, unit.key);
+  const rides = catalogue.entries
+    .filter(
+      (entry) =>
+        entry.id !== unit.entryId &&
+        !entry.profile_reference_only &&
+        (entry.mount_scope ? character : Boolean(entry.transport_scope)),
+    )
+    .sort(
+      (a, b) =>
+        Number(!a.mount_scope) - Number(!b.mount_scope) ||
+        a.position - b.position,
+    )
+    .flatMap((entry): OfferedRide[] => {
+      const kind = entry.mount_scope ? "mount" : "transport";
+      const probe = rideUnit(catalogues, unit, entry.id, kind, "probe");
+      if (!probe || !rideAllowed(catalogues, probe, unit, kind)) {
+        return [];
+      }
+      const row = catalogue.units.find((each) => each.id === entry.unit_id);
+      const disabled = magazineOff(list, row?.source ?? null);
+      return [
+        {
+          kind,
+          entryId: entry.id,
+          name: row?.name ?? "",
+          source: row?.source ?? null,
+          price: priceLabel(priceList(catalogues, [probe]).units[0]),
+          rideKey: taken.find((ride) => ride.entryId === entry.id)?.key ?? null,
+          open: !disabled && !taken.some((ride) => rideKind(ride) === kind),
+          ...(disabled ? { disabled } : {}),
+        },
+      ];
+    });
+  return rides.length === 0
+    ? null
+    : {
+        head: travel?.note && !travel.note.includes("<") ? travel.note : null,
+        rides,
+      };
+}
+
+export function takeRide(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  riderKey: string,
+  entryId: number,
+  key: string,
+): UnitTaken[] {
+  const rider = army.find((unit) => unit.key === riderKey);
+  const line = rider
+    ? rideOffer(catalogues, list, rider, army)?.rides.find(
+        (ride) => ride.entryId === entryId,
+      )
+    : undefined;
+  if (!rider || !line || !line.open || line.rideKey !== null) {
+    return army;
+  }
+  const ride = rideUnit(catalogues, rider, entryId, line.kind, key);
+  if (!ride) {
+    return army;
+  }
+  const travel =
+    line.kind === "transport" ? transportOption(catalogues, rider) : undefined;
+  const last = army.findLastIndex(
+    (unit) => unit.key === riderKey || tieOf(unit) === riderKey,
+  );
+  return [
+    ...army
+      .slice(0, last + 1)
+      .map((unit) =>
+        unit.key === riderKey &&
+        travel &&
+        !unit.options.some((taken) => taken.unitOptionId === travel.id)
+          ? { ...unit, options: [...unit.options, { unitOptionId: travel.id }] }
+          : unit,
+      ),
+    ride,
+    ...army.slice(last + 1),
+  ];
+}
+
+export function dropRide(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  rideKey: string,
+): UnitTaken[] {
+  const ride = army.find((unit) => unit.key === rideKey);
+  const rider = ride ? riderOf(army, ride) : undefined;
+  if (!ride || !rider) {
+    return army;
+  }
+  const rest = army.filter((unit) => unit.key !== rideKey);
+  const travel =
+    rideKind(ride) === "transport" &&
+    !rest.some((unit) => unit.transportFor === rider.key)
+      ? transportOption(catalogues, rider)
+      : undefined;
+  return travel
+    ? rest.map((unit) =>
+        unit.key === rider.key ? removeOption(unit, travel.id) : unit,
+      )
+    : rest;
+}
+
+export const withoutUnit = (army: UnitTaken[], key: string): UnitTaken[] =>
+  army.filter((unit) => unit.key !== key && tieOf(unit) !== key);
+
+export function blockPrice(
+  prices: ReadonlyMap<string, UnitPrice>,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): UnitPrice | undefined {
+  const own = prices.get(unit.key);
+  const rides = ridesOf(army, unit.key).flatMap(
+    (ride) => prices.get(ride.key) ?? [],
+  );
+  return own && rides.length > 0
+    ? {
+        ...own,
+        total: own.total + sum(rides.map((price) => price.total)),
+        complete: own.complete && rides.every((price) => price.complete),
+      }
+    : own;
+}
+
+const RIDE_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
+  "entry",
+  "models",
+  "datafax",
+  "grade",
+  "ride_replaced",
+]);
+
+function rideLines(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+  prices: ReadonlyMap<string, UnitPrice>,
+): [BlockLabel, BlockLine][] {
+  return ridesOf(army, unit.key).flatMap((ride): [BlockLabel, BlockLine][] => {
+    const held = heldOf(catalogues, ride);
+    const label: BlockLabel = held && vehicleOf(held) ? "Vehicle" : "Special";
+    const price = prices.get(ride.key);
+    const own = (price?.lines ?? []).filter((line) =>
+      RIDE_LINE_KEYS.has(line.key),
+    );
+    const name = unitName(catalogues, ride);
+    return [
+      [
+        label,
+        {
+          kind: "ride",
+          key: `ride-${ride.key}`,
+          line: {
+            rideKey: ride.key,
+            name,
+            label: name,
+            price:
+              own.length === 0
+                ? NO_PRICE
+                : formatPoints(sum(own.map((line) => line.amount))),
+            stepped: false,
+            more: false,
+            holdFewer: false,
+            holdMore: false,
+          },
+        },
+      ],
+      ...blockGroups(catalogues, list, ride, price, [ride]).flatMap((group) =>
+        group.lines.map((line): [BlockLabel, BlockLine] => [
+          label,
+          { ...line, key: `ride-${ride.key}-${line.key}`, of: ride.key },
+        ]),
+      ),
+    ];
+  });
+}
 
 export function blockGroups(
   catalogues: Catalogues,
@@ -4759,6 +5044,7 @@ export function blockGroups(
   unit: UnitTaken,
   price: UnitPrice | undefined,
   army: UnitTaken[] = [unit],
+  prices: ReadonlyMap<string, UnitPrice> = new Map(),
 ): BlockGroup[] {
   const held = heldOf(catalogues, unit);
   if (!held) {
@@ -4828,6 +5114,7 @@ export function blockGroups(
       "Vehicle",
       { kind: "vehicleCard", key: line.key, line },
     ]),
+    ...rideLines(catalogues, list, unit, army, prices),
   ];
   return BLOCK_LABELS.map((label) => ({
     label,

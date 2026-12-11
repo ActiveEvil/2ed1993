@@ -9,6 +9,7 @@ import type {
   VehicleCardTaken,
 } from "@/lib/pricing";
 import { assertNoQueryErrors } from "@/lib/query-errors";
+import { isCharacterEntry } from "@/lib/requirements";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Client = SupabaseClient<Database>;
@@ -389,6 +390,17 @@ function unitSnapshot(
   };
 }
 
+function placedWith(
+  catalogues: ReadonlyMap<number, Catalogue>,
+  units: UnitTaken[],
+  unit: UnitTaken,
+): UnitTaken {
+  const key = unit.mountFor ?? unit.transportFor;
+  const rider =
+    key === undefined ? undefined : units.find((each) => each.key === key);
+  return rider && isCharacterEntry(catalogues, rider) ? rider : unit;
+}
+
 function choiceRows(
   unit: UnitTaken,
   price: UnitPrice | undefined,
@@ -487,11 +499,18 @@ export function toSaveDocument(
         ally_id: unit.allyId ?? null,
         squadron: unit.squadron ?? null,
         position,
-        snapshot: unitSnapshot(
-          unit,
-          catalogues.get(unit.listId),
-          priceOf.get(unit.key)?.total ?? 0,
-        ),
+        snapshot: {
+          ...unitSnapshot(
+            unit,
+            catalogues.get(unit.listId),
+            priceOf.get(unit.key)?.total ?? 0,
+          ),
+          band: unitSnapshot(
+            placedWith(catalogues, units, unit),
+            catalogues.get(placedWith(catalogues, units, unit).listId),
+            0,
+          ).band,
+        },
         mount_for: unit.mountFor ?? null,
         transport_for: unit.transportFor ?? null,
       })),

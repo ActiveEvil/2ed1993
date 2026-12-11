@@ -2,7 +2,12 @@ import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
-import { type DraftStorage, readDraft, writeDraft } from "@/lib/list-draft";
+import {
+  type DraftStorage,
+  fitsCatalogue,
+  readDraft,
+  writeDraft,
+} from "@/lib/list-draft";
 import {
   type BandGroup,
   type BlockGroup,
@@ -14,6 +19,11 @@ import {
   panelPairs,
   bandGroups,
   blockGroups,
+  blockPrice,
+  dropRide,
+  rideOffer,
+  takeRide,
+  withoutUnit,
   cardAllowance,
   cardLines,
   cardOffer,
@@ -10174,6 +10184,460 @@ const boughtCases: ListEditorCase[] = [
   },
 ];
 
+const RIDE_SOURCE = "LB-249, LB-251, LB-252";
+
+const rideEntry = (
+  id: number,
+  band: number,
+  position: number,
+  basis: number,
+  points: number | null,
+  rest: object = {},
+) =>
+  entry(id, band, position, basis, points, {
+    mount_scope: null,
+    transport_scope: null,
+    requires_rider: false,
+    ...rest,
+  });
+
+const rideVehicle = (id: number, name: string, points: number) =>
+  unitRow(id, name, profiles([]), {
+    unit_type_id: 3,
+    datafaxes: {
+      id,
+      points,
+      motive_type_id: 1,
+      vehicle_card_availability_id: null,
+    },
+  });
+
+const rideCatalogues = new Map([
+  [
+    60,
+    offerCatalogue(60, 601, {
+      bands: [
+        { id: 601, category: "Characters", position: 1 },
+        { id: 602, category: "Squads", position: 2 },
+        { id: 603, category: "Support", position: 3 },
+      ],
+      allowanceSetEntries: [],
+      vehicleCardEligibility: [],
+      entries: [
+        rideEntry(6001, 601, 1, PER_ENTRY, 100),
+        rideEntry(6002, 602, 1, PER_ENTRY, 150),
+        rideEntry(6003, 603, 1, SEE_DATAFAX, null, {
+          mount_scope: "characters_and_squads",
+          requires_rider: true,
+        }),
+        rideEntry(6004, 603, 2, PER_MODEL, 6, { mount_scope: "characters" }),
+        rideEntry(6005, 603, 3, SEE_DATAFAX, null, {
+          transport_scope: "characters_and_squads",
+        }),
+        rideEntry(6006, 603, 4, SEE_DATAFAX, null, {
+          transport_scope: "characters",
+        }),
+        rideEntry(6007, 603, 5, SEE_DATAFAX, null),
+      ],
+      units: [
+        unitRow(6001, "Captain", profiles([[6001, "Captain", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(6002, "Pack", profiles([[6002, "Hunter", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+        rideVehicle(6003, "Bike", 20),
+        unitRow(6004, "Warboar", profiles([[6004, "Warboar", 5, null]]), {
+          unit_type_id: 2,
+        }),
+        rideVehicle(6005, "Rhino", 50),
+        rideVehicle(6006, "Land Raider", 220),
+        rideVehicle(6007, "Predator", 100),
+      ],
+      unitOptions: [
+        offeredOption(690, 6002, {
+          option_group: "support",
+          whole_unit: true,
+          optional: true,
+          note: "Can travel in a Rhino bought from Support.",
+        }),
+      ],
+      requirements: [
+        {
+          id: 1,
+          kind: "band_reassignment",
+          mode: "rider",
+          entry_id: null,
+          unit_category_id: 603,
+          target_category_id: 601,
+        },
+        {
+          id: 2,
+          kind: "band_reassignment",
+          mode: "carried",
+          entry_id: null,
+          unit_category_id: 603,
+          target_category_id: 601,
+        },
+        {
+          id: 3,
+          kind: "transport",
+          mode: "squads",
+          entry_id: 6005,
+          target_entry_id: 6002,
+          target_set_id: null,
+        },
+      ],
+    }),
+  ],
+]);
+
+const rideList = listOf({ armyListId: 60 });
+
+const rideAdd = (entryId: number, key: string) =>
+  unitToAdd(rideCatalogues, rideList, entryId, undefined, key) as UnitTaken;
+
+const ridesView = (unit: UnitTaken, army: UnitTaken[]) => {
+  const offer = rideOffer(rideCatalogues, rideList, unit, army);
+  return (
+    offer && [
+      offer.head,
+      offer.rides.map((ride) => [
+        ride.kind,
+        ride.name,
+        ride.price,
+        ride.rideKey,
+        ride.open,
+      ]),
+    ]
+  );
+};
+
+const rideTake = (
+  army: UnitTaken[],
+  riderKey: string,
+  entryId: number,
+  key: string,
+) => takeRide(rideCatalogues, rideList, army, riderKey, entryId, key);
+
+const ridePrices = (army: UnitTaken[]) =>
+  new Map(
+    priceList(rideCatalogues, army).units.map((price) => [
+      price.unitKey,
+      price,
+    ]),
+  );
+
+const rideBlock = (unit: UnitTaken, army: UnitTaken[]) => {
+  const prices = ridePrices(army);
+  return blockGroups(
+    rideCatalogues,
+    rideList,
+    unit,
+    prices.get(unit.key),
+    army,
+    prices,
+  ).map((group) => [
+    group.label,
+    group.lines.map((line) =>
+      line.kind === "ride"
+        ? [line.line.label, line.line.price]
+        : [line.kind, line.of ?? null],
+    ),
+  ]);
+};
+
+const rideBands = (army: UnitTaken[]) =>
+  bandGroups(
+    rideCatalogues,
+    rideList,
+    army,
+    [],
+    priceList(rideCatalogues, army),
+  ).map((group) => [
+    group.name,
+    group.units.map((unit) => unit.key),
+    group.count,
+    group.points,
+  ]);
+
+const rideCases: ListEditorCase[] = [
+  {
+    id: "LE-192",
+    label:
+      "a character is offered the list's mounts and transports, and no vehicle without a scope (LB-249, LB-251)",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const captain = rideAdd(6001, "captain");
+      expect(problems, "offer", ridesView(captain, [captain]), [
+        null,
+        [
+          ["mount", "Bike", "20pts", null, true],
+          ["mount", "Warboar", "6pts", null, true],
+          ["transport", "Rhino", "50pts", null, true],
+          ["transport", "Land Raider", "220pts", null, true],
+        ],
+      ]);
+      const predator = rideAdd(6007, "predator");
+      expect(problems, "a vehicle", ridesView(predator, [predator]), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-193",
+    label:
+      "a mount taken is a unit of its own tied to the character; a second mount is off and the transports stay open (LB-249, LB-252)",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const captain = rideAdd(6001, "captain");
+      const army = rideTake([captain], "captain", 6003, "bike");
+      expect(problems, "army", army, [
+        captain,
+        {
+          key: "bike",
+          listId: 60,
+          entryId: 6003,
+          models: {},
+          vehicles: 1,
+          options: [],
+          items: [],
+          datafaxWeapons: [],
+          mountFor: "captain",
+        },
+      ]);
+      expect(problems, "offer", ridesView(captain, army), [
+        null,
+        [
+          ["mount", "Bike", "20pts", "bike", false],
+          ["mount", "Warboar", "6pts", null, false],
+          ["transport", "Rhino", "50pts", null, true],
+          ["transport", "Land Raider", "220pts", null, true],
+        ],
+      ]);
+      expect(
+        problems,
+        "a second mount",
+        rideTake(army, "captain", 6004, "boar"),
+        army,
+      );
+      expect(problems, "a ride's own offer", ridesView(army[1], army), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-194",
+    label:
+      "a mount and a transport together stand in the character's block under Vehicle, and their points count in the character's band (LB-252)",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const captain = rideAdd(6001, "captain");
+      const army = rideTake(
+        rideTake([captain], "captain", 6003, "bike"),
+        "captain",
+        6005,
+        "rhino",
+      );
+      expect(problems, "block", rideBlock(captain, army), [
+        [
+          "Vehicle",
+          [
+            ["Bike", "20pts"],
+            ["Rhino", "50pts"],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "block price",
+        priceLabel(blockPrice(ridePrices(army), army, captain)),
+        "170pts",
+      );
+      expect(problems, "bands", rideBands(army), [
+        ["Characters", ["captain"], 1, 170],
+        ["Squads", [], 0, 0],
+        ["Support", [], 0, 0],
+      ]);
+      expect(
+        problems,
+        "order for saving",
+        orderForSaving(
+          bandGroups(
+            rideCatalogues,
+            rideList,
+            army,
+            [],
+            priceList(rideCatalogues, army),
+          ),
+        ).map((unit) => unit.key),
+        ["captain", "bike", "rhino"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-195",
+    label: "a mount with no datafax is one model, under Special in the block",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const captain = rideAdd(6001, "captain");
+      const army = rideTake([captain], "captain", 6004, "boar");
+      expect(problems, "models", army[1]?.models, { 6004: 1 });
+      expect(problems, "block", rideBlock(captain, army), [
+        ["Special", [["Warboar", "6pts"]]],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-196",
+    label:
+      "giving a ride up removes its unit, and removing the rider removes its rides",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const captain = rideAdd(6001, "captain");
+      const other = rideAdd(6001, "other");
+      const army = rideTake(
+        rideTake([captain, other], "captain", 6003, "bike"),
+        "captain",
+        6006,
+        "raider",
+      );
+      expect(
+        problems,
+        "dropped",
+        dropRide(rideCatalogues, army, "bike").map((unit) => unit.key),
+        ["captain", "raider", "other"],
+      );
+      expect(
+        problems,
+        "rider removed",
+        withoutUnit(army, "captain").map((unit) => unit.key),
+        ["other"],
+      );
+      expect(
+        problems,
+        "not a ride",
+        dropRide(rideCatalogues, army, "other"),
+        army,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-197",
+    label:
+      "a pack's travel option offers the vehicle its row names; taking it takes the option, and the vehicle's points stay in Support (LB-251)",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const pack = rideAdd(6002, "pack");
+      expect(problems, "offer", ridesView(pack, [pack]), [
+        "Can travel in a Rhino bought from Support.",
+        [["transport", "Rhino", "50pts", null, true]],
+      ]);
+      const army = rideTake([pack], "pack", 6005, "rhino");
+      expect(problems, "option", army[0]?.options, [{ unitOptionId: 690 }]);
+      expect(problems, "tie", army[1]?.transportFor, "pack");
+      expect(problems, "bands", rideBands(army), [
+        ["Characters", [], 0, 0],
+        ["Squads", ["pack"], 1, 150],
+        ["Support", [], 0, 50],
+      ]);
+      expect(problems, "block", rideBlock(army[0], army), [
+        ["Vehicle", [["Rhino", "50pts"]]],
+      ]);
+      expect(problems, "given up", dropRide(rideCatalogues, army, "rhino"), [
+        pack,
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-199",
+    label:
+      "a character's ride is saved with the character's band, and a pack's vehicle with its own",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = rideTake(
+        rideTake(
+          [rideAdd(6001, "captain"), rideAdd(6002, "pack")],
+          "captain",
+          6003,
+          "bike",
+        ),
+        "pack",
+        6005,
+        "rhino",
+      );
+      expect(
+        problems,
+        "saved",
+        toSaveDocument(
+          rideList,
+          army,
+          [],
+          priceList(rideCatalogues, army),
+          rideCatalogues,
+          () => "",
+        ).units.map((unit) => [
+          unit.snapshot.name,
+          unit.snapshot.band,
+          unit.snapshot.total,
+          unit.mount_for,
+          unit.transport_for,
+        ]),
+        [
+          ["Captain", "Characters", 100, null, null],
+          ["Bike", "Characters", 20, "captain", null],
+          ["Pack", "Squads", 150, null, null],
+          ["Rhino", "Support", 50, null, "pack"],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-200",
+    label:
+      "a mount that needs a rider is not offered under Add unit; one that can stand alone is (LB-250)",
+    source: "LB-250",
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "Support offers",
+        offeredLines(rideCatalogues, rideList, 603).map((line) => line.name),
+        ["Warboar", "Rhino", "Land Raider", "Predator"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-198",
+    label: "a draft whose tie names a unit it does not hold is refused",
+    source: RIDE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const captain = rideAdd(6001, "captain");
+      const army = rideTake([captain], "captain", 6003, "bike");
+      expect(problems, "whole", fitsCatalogue(rideCatalogues, army), true);
+      expect(
+        problems,
+        "rider gone",
+        fitsCatalogue(rideCatalogues, [army[1]]),
+        false,
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -10572,4 +11036,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...blockCases,
   ...webCases,
   ...boughtCases,
+  ...rideCases,
 ];

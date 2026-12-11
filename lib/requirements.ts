@@ -470,7 +470,7 @@ const entryType = (
     ?.units.find((row) => row.id === entry?.unit_id)?.unit_type_id;
 };
 
-const isCharacterEntry = (
+export const isCharacterEntry = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
 ) => entryType(catalogues, unit) === CHARACTER_TYPE;
@@ -751,7 +751,7 @@ const checkMount = (
   return breaches;
 };
 
-const transportOption = (
+export const transportOption = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
 ) => {
@@ -924,6 +924,16 @@ const checkTransport = (
   }
   return breaches;
 };
+
+export const rideAllowed = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  ride: UnitTaken,
+  rider: UnitTaken,
+  kind: "mount" | "transport",
+): boolean =>
+  (kind === "mount"
+    ? mountNotAllowed(catalogues, ride, rider, false, undefined)
+    : transportNotAllowed(catalogues, ride, rider)) === undefined;
 
 const compareBreaches = (a: RequirementBreach, b: RequirementBreach) =>
   a.listId - b.listId ||

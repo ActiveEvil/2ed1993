@@ -91,6 +91,9 @@ const isDraft = (value: unknown): value is ListDraft & { version: number } =>
   Array.isArray(value.gone) &&
   value.gone.every((id) => typeof id === "string");
 
+const tied = (units: UnitTaken[], key: string | undefined) =>
+  key === undefined || units.some((unit) => unit.key === key);
+
 export const fitsCatalogue = (
   catalogues: ReadonlyMap<number, Catalogue>,
   units: UnitTaken[],
@@ -98,6 +101,8 @@ export const fitsCatalogue = (
   units.every((unit) => {
     const catalogue = catalogues.get(unit.listId);
     if (
+      !tied(units, unit.mountFor) ||
+      !tied(units, unit.transportFor) ||
       !catalogue ||
       !catalogue.entries.some((entry) => entry.id === unit.entryId)
     ) {

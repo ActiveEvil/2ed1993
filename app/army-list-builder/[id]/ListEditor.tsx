@@ -60,6 +60,11 @@ import {
   priceLabel,
   putDownWeapon,
   reconcileCards,
+  blockPrice,
+  dropRide,
+  rideOffer,
+  takeRide,
+  withoutUnit,
   reconcileDatafax,
   reconcileVehicleCards,
   removeCard,
@@ -312,6 +317,7 @@ const CardRow: React.FC<
 };
 
 type Change = (key: string, next: (unit: UnitTaken) => UnitTaken) => void;
+type ChangeArmy = (next: (army: UnitTaken[]) => UnitTaken[]) => void;
 
 type Step = (by: 1 | -1, holding?: boolean) => void;
 
@@ -425,10 +431,12 @@ const UnitBlock: React.FC<{
   list: SavedList;
   catalogues: ReadonlyMap<number, Catalogue>;
   price: UnitPrice | undefined;
+  prices: ReadonlyMap<string, UnitPrice>;
   saved: number | undefined;
   updated: boolean;
   goneChoices: GoneChoice[];
   onChange: Change;
+  onArmy: ChangeArmy;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
@@ -437,10 +445,12 @@ const UnitBlock: React.FC<{
   list,
   catalogues,
   price,
+  prices,
   saved,
   updated,
   goneChoices,
   onChange,
+  onArmy,
   onRemoveUnit,
   onRemoveGone,
 }): React.JSX.Element => {
@@ -467,8 +477,15 @@ const UnitBlock: React.FC<{
   const panel = optionPanel(catalogues, unit);
   const offer = cardOffer(catalogues, list, unit, army);
   const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
-  const groups = blockGroups(catalogues, list, unit, price, army);
-  const offers = Boolean(panel || offer.length > 0 || vehicleOffer);
+  const groups = blockGroups(catalogues, list, unit, price, army, prices);
+  const rides = rideOffer(catalogues, list, unit, army);
+  const offers = Boolean(panel || offer.length > 0 || vehicleOffer || rides);
+  const panelGroups = [
+    ...(panel?.groups ?? []),
+    ...(rides && !panel?.groups.some((group) => group.key === "special")
+      ? [{ key: "special" as const, label: "Special", options: [] }]
+      : []),
+  ];
   const pairs = panelPairs(catalogues, list, unit, army);
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
@@ -533,224 +550,299 @@ const UnitBlock: React.FC<{
     );
   };
 
-  const vehicleCardRow = (card: OfferedVehicleCard, at: number) => {
-    const pair = pairs.vehicleCards.get(card.cardId);
-    const reasonId = `reason-${unit.key}-vehicle-${card.cardId}`;
-    return [
-      <CardRow
-        key={`vehicle-card-${card.cardId}`}
-        card={card}
-        indent={INDENTS[at]}
-        reasonId={reasonId}
-        bare={card.locations.length > 0 && !card.taken}
-        pair={
-          pair && (
-            <StepPair
-              line={pair}
-              onStep={(by, holding) =>
-                onChange(unit.key, (held) =>
-                  stepVehicleCard(
-                    catalogues,
-                    list,
-                    held,
-                    card.cardId,
-                    by,
-                    holding,
-                  ),
+  const vehicleRows = (of: UnitTaken) => {
+    const ofPanel = optionPanel(catalogues, of);
+    const ofOffer = vehicleCardOffer(catalogues, list, of);
+    const ofPairs = panelPairs(catalogues, list, of, army);
+    const vehicleCardRow = (card: OfferedVehicleCard, at: number) => {
+      const pair = ofPairs.vehicleCards.get(card.cardId);
+      const reasonId = `reason-${of.key}-vehicle-${card.cardId}`;
+      return [
+        <CardRow
+          key={`vehicle-card-${card.cardId}`}
+          card={card}
+          indent={INDENTS[at]}
+          reasonId={reasonId}
+          bare={card.locations.length > 0 && !card.taken}
+          pair={
+            pair && (
+              <StepPair
+                line={pair}
+                onStep={(by, holding) =>
+                  onChange(of.key, (held) =>
+                    stepVehicleCard(
+                      catalogues,
+                      list,
+                      held,
+                      card.cardId,
+                      by,
+                      holding,
+                    ),
+                  )
+                }
+              />
+            )
+          }
+          onClick={() =>
+            onChange(of.key, (held) =>
+              card.taken
+                ? removeVehicleCard(catalogues, held, card.cardId)
+                : stepVehicleCard(catalogues, list, held, card.cardId, 1),
+            )
+          }
+        />,
+        ...card.locations.map((location) => (
+          <li
+            key={`vehicle-card-${card.cardId}-location-${location.id}`}
+            className={clsx(LINE_CLASS, INDENTS[at + 1])}
+          >
+            <div className={clsx("min-w-0", !location.open && "opacity-60")}>
+              {location.name}
+            </div>
+            <span className={LEADER_CLASS} aria-hidden="true" />
+            <span
+              className={clsx(FIGURE_CLASS, !location.open && "opacity-60")}
+            >
+              {location.price}
+            </span>
+            <ChipButton
+              glyph={location.fitted ? TIMES : "+"}
+              label={`${location.fitted ? "Remove" : "Add"} ${card.name}, ${location.name}`}
+              disabled={!location.open}
+              describedBy={describedBy([
+                Boolean(card.why) && !location.open && `${reasonId}-why`,
+              ])}
+              onClick={() =>
+                onChange(of.key, (held) =>
+                  fitLocation(catalogues, list, held, card.cardId, location.id),
                 )
               }
             />
-          )
-        }
-        onClick={() =>
-          onChange(unit.key, (held) =>
-            card.taken
-              ? removeVehicleCard(catalogues, held, card.cardId)
-              : stepVehicleCard(catalogues, list, held, card.cardId, 1),
-          )
-        }
-      />,
-      ...card.locations.map((location) => (
+          </li>
+        )),
+      ];
+    };
+
+    const datafaxParts = (at: number) =>
+      (ofPanel?.datafax ?? []).flatMap((part) => [
+        ...(part.head === null
+          ? []
+          : [
+              <li
+                key={`${part.key}-head`}
+                className={clsx(PLAIN_CLASS, INDENTS[at])}
+              >
+                {part.head}
+              </li>,
+            ]),
+        ...part.rows.flatMap((row) =>
+          datafaxRow(row, part.head === null ? at : at + 1),
+        ),
+      ]);
+
+    const vehicleDecks = (at: number) =>
+      (ofOffer?.decks ?? []).map((deck) => (
+        <SectionRows
+          key={`vehicle-cards-deck-${deck.id}`}
+          name={deck.name}
+          items={deck.cards}
+          level={at}
+          row={vehicleCardRow}
+        />
+      ));
+
+    const broughtRows = (at: number) => [
+      ...datafaxParts(at),
+      ...(ofOffer
+        ? [
+            <li
+              key="vehicle-cards-head"
+              className={clsx(PLAIN_CLASS, INDENTS[at])}
+            >
+              {ofOffer.label}
+            </li>,
+            ...vehicleDecks(at + 1),
+          ]
+        : []),
+    ];
+
+    const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
+      <li
+        key={`datafax-${row.rowId}`}
+        className={clsx(LINE_CLASS, INDENTS[at])}
+      >
+        <div className="min-w-0">{row.name}</div>
+        {row.price === null ? (
+          <span className="grow" />
+        ) : (
+          <>
+            <span className={LEADER_CLASS} aria-hidden="true" />
+            <span className={FIGURE_CLASS}>{row.price}</span>
+          </>
+        )}
+        {row.fixed ? null : row.stepped ? (
+          <span className="flex shrink-0 items-baseline gap-x-6">
+            <ChipButton
+              glyph={MINUS}
+              label={`One fewer ${row.name}`}
+              disabled={!row.removable}
+              onClick={() =>
+                onChange(of.key, (held) =>
+                  stepDatafax(catalogues, held, row.rowId, -1),
+                )
+              }
+            />
+            <ChipButton
+              glyph="+"
+              label={`One more ${row.name}`}
+              disabled={!row.open}
+              onClick={() =>
+                onChange(of.key, (held) =>
+                  stepDatafax(catalogues, held, row.rowId, 1),
+                )
+              }
+            />
+          </span>
+        ) : (
+          <ChipButton
+            glyph={row.count > 0 ? TIMES : "+"}
+            label={`${row.count > 0 ? "Remove" : "Add"} ${row.name}`}
+            disabled={row.count > 0 ? !row.removable : !row.open}
+            onClick={() =>
+              onChange(of.key, (held) =>
+                row.count > 0
+                  ? dropDatafax(catalogues, held, row.rowId)
+                  : stepDatafax(catalogues, held, row.rowId, 1),
+              )
+            }
+          />
+        )}
+      </li>,
+      ...(row.addition
+        ? [
+            <li
+              key={`datafax-${row.rowId}-addition`}
+              className={clsx(LINE_CLASS, INDENTS[at + 1])}
+            >
+              <div className="min-w-0">{row.addition.label}</div>
+              {row.addition.price === null ? (
+                <span className="grow" />
+              ) : (
+                <>
+                  <span className={LEADER_CLASS} aria-hidden="true" />
+                  <span className={FIGURE_CLASS}>{row.addition.price}</span>
+                </>
+              )}
+              <ChipButton
+                glyph={row.addition.taken ? TIMES : "+"}
+                label={`${row.addition.taken ? "Remove" : "Add"} ${row.name}, ${row.addition.words}`}
+                onClick={() =>
+                  onChange(of.key, (held) =>
+                    fitDatafax(
+                      catalogues,
+                      held,
+                      row.rowId,
+                      row.addition?.taken ? "in_place" : "in_addition",
+                    ),
+                  )
+                }
+              />
+            </li>,
+          ]
+        : []),
+      ...row.loads.map((load) => (
         <li
-          key={`vehicle-card-${card.cardId}-location-${location.id}`}
+          key={`datafax-${row.rowId}-load-${load.id}`}
           className={clsx(LINE_CLASS, INDENTS[at + 1])}
         >
-          <div className={clsx("min-w-0", !location.open && "opacity-60")}>
-            {location.name}
-          </div>
-          <span className={LEADER_CLASS} aria-hidden="true" />
-          <span className={clsx(FIGURE_CLASS, !location.open && "opacity-60")}>
-            {location.price}
-          </span>
+          <div className="min-w-0">{load.name}</div>
+          {load.price === null ? (
+            <span className="grow" />
+          ) : (
+            <>
+              <span className={LEADER_CLASS} aria-hidden="true" />
+              <span className={FIGURE_CLASS}>{load.price}</span>
+            </>
+          )}
           <ChipButton
-            glyph={location.fitted ? TIMES : "+"}
-            label={`${location.fitted ? "Remove" : "Add"} ${card.name}, ${location.name}`}
-            disabled={!location.open}
-            describedBy={describedBy([
-              Boolean(card.why) && !location.open && `${reasonId}-why`,
-            ])}
+            glyph={load.taken ? TIMES : "+"}
+            label={`${load.taken ? "Remove" : "Add"} ${row.name} (${load.name})`}
+            disabled={load.taken}
             onClick={() =>
-              onChange(unit.key, (held) =>
-                fitLocation(catalogues, list, held, card.cardId, location.id),
+              onChange(of.key, (held) =>
+                loadDatafax(catalogues, held, row.rowId, load.id),
               )
             }
           />
         </li>
       )),
     ];
+
+    return { datafaxParts, vehicleDecks, broughtRows };
   };
+  const own = vehicleRows(unit);
 
-  const datafaxParts = (at: number) =>
-    (panel?.datafax ?? []).flatMap((part) => [
-      ...(part.head === null
-        ? []
-        : [
-            <li
-              key={`${part.key}-head`}
-              className={clsx(PLAIN_CLASS, INDENTS[at])}
-            >
-              {part.head}
+  const rideRows = () => {
+    const at = rides?.head ? 1 : 0;
+    return [
+      ...(rides?.head
+        ? [
+            <li key="rides-head" className={PLAIN_CLASS}>
+              {rides.head}
             </li>,
-          ]),
-      ...part.rows.flatMap((row) =>
-        datafaxRow(row, part.head === null ? at : at + 1),
-      ),
-    ]);
-
-  const vehicleDecks = (at: number) =>
-    (vehicleOffer?.decks ?? []).map((deck) => (
-      <SectionRows
-        key={`vehicle-cards-deck-${deck.id}`}
-        name={deck.name}
-        items={deck.cards}
-        level={at}
-        row={vehicleCardRow}
-      />
-    ));
-
-  const broughtRows = (at: number) => [
-    ...datafaxParts(at),
-    ...(vehicleOffer
-      ? [
-          <li
-            key="vehicle-cards-head"
-            className={clsx(PLAIN_CLASS, INDENTS[at])}
-          >
-            {vehicleOffer.label}
-          </li>,
-          ...vehicleDecks(at + 1),
-        ]
-      : []),
-  ];
-
-  const datafaxRow = (row: OfferedDatafaxRow, at: number) => [
-    <li key={`datafax-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
-      <div className="min-w-0">{row.name}</div>
-      {row.price === null ? (
-        <span className="grow" />
-      ) : (
-        <>
-          <span className={LEADER_CLASS} aria-hidden="true" />
-          <span className={FIGURE_CLASS}>{row.price}</span>
-        </>
-      )}
-      {row.fixed ? null : row.stepped ? (
-        <span className="flex shrink-0 items-baseline gap-x-6">
-          <ChipButton
-            glyph={MINUS}
-            label={`One fewer ${row.name}`}
-            disabled={!row.removable}
-            onClick={() =>
-              onChange(unit.key, (held) =>
-                stepDatafax(catalogues, held, row.rowId, -1),
-              )
-            }
-          />
-          <ChipButton
-            glyph="+"
-            label={`One more ${row.name}`}
-            disabled={!row.open}
-            onClick={() =>
-              onChange(unit.key, (held) =>
-                stepDatafax(catalogues, held, row.rowId, 1),
-              )
-            }
-          />
-        </span>
-      ) : (
-        <ChipButton
-          glyph={row.count > 0 ? TIMES : "+"}
-          label={`${row.count > 0 ? "Remove" : "Add"} ${row.name}`}
-          disabled={row.count > 0 ? !row.removable : !row.open}
-          onClick={() =>
-            onChange(unit.key, (held) =>
-              row.count > 0
-                ? dropDatafax(catalogues, held, row.rowId)
-                : stepDatafax(catalogues, held, row.rowId, 1),
-            )
-          }
-        />
-      )}
-    </li>,
-    ...(row.addition
-      ? [
-          <li
-            key={`datafax-${row.rowId}-addition`}
-            className={clsx(LINE_CLASS, INDENTS[at + 1])}
-          >
-            <div className="min-w-0">{row.addition.label}</div>
-            {row.addition.price === null ? (
-              <span className="grow" />
-            ) : (
-              <>
+          ]
+        : []),
+      ...(rides?.rides ?? []).map((ride) => {
+        const taken = army.find((each) => each.key === ride.rideKey);
+        const reasonId = `reason-${unit.key}-ride-${ride.entryId}`;
+        const off = !taken && !ride.open;
+        return (
+          <Fragment key={`ride-${ride.entryId}`}>
+            <li className={INDENTS[at]}>
+              <div className={LINE_CLASS}>
+                <div className={clsx("min-w-0", off && "opacity-60")}>
+                  {ride.name}
+                  <MagazineMark source={ride.source} />
+                </div>
                 <span className={LEADER_CLASS} aria-hidden="true" />
-                <span className={FIGURE_CLASS}>{row.addition.price}</span>
-              </>
-            )}
-            <ChipButton
-              glyph={row.addition.taken ? TIMES : "+"}
-              label={`${row.addition.taken ? "Remove" : "Add"} ${row.name}, ${row.addition.words}`}
-              onClick={() =>
-                onChange(unit.key, (held) =>
-                  fitDatafax(
-                    catalogues,
-                    held,
-                    row.rowId,
-                    row.addition?.taken ? "in_place" : "in_addition",
-                  ),
-                )
-              }
-            />
-          </li>,
-        ]
-      : []),
-    ...row.loads.map((load) => (
-      <li
-        key={`datafax-${row.rowId}-load-${load.id}`}
-        className={clsx(LINE_CLASS, INDENTS[at + 1])}
-      >
-        <div className="min-w-0">{load.name}</div>
-        {load.price === null ? (
-          <span className="grow" />
-        ) : (
-          <>
-            <span className={LEADER_CLASS} aria-hidden="true" />
-            <span className={FIGURE_CLASS}>{load.price}</span>
-          </>
-        )}
-        <ChipButton
-          glyph={load.taken ? TIMES : "+"}
-          label={`${load.taken ? "Remove" : "Add"} ${row.name} (${load.name})`}
-          disabled={load.taken}
-          onClick={() =>
-            onChange(unit.key, (held) =>
-              loadDatafax(catalogues, held, row.rowId, load.id),
-            )
-          }
-        />
-      </li>
-    )),
-  ];
+                <span className={clsx(FIGURE_CLASS, off && "opacity-60")}>
+                  {ride.price}
+                </span>
+                <ChipButton
+                  glyph={taken ? TIMES : "+"}
+                  label={`${taken ? "Remove" : "Add"} ${ride.name}`}
+                  disabled={off}
+                  describedBy={describedBy([
+                    Boolean(ride.disabled) && `${reasonId}-why`,
+                  ])}
+                  onClick={() =>
+                    onArmy((held) =>
+                      taken
+                        ? dropRide(catalogues, held, taken.key)
+                        : takeRide(
+                            catalogues,
+                            list,
+                            held,
+                            unit.key,
+                            ride.entryId,
+                            crypto.randomUUID(),
+                          ),
+                    )
+                  }
+                />
+              </div>
+              {ride.disabled && (
+                <Reason id={`${reasonId}-why`}>
+                  {ride.disabled.option} is off.
+                </Reason>
+              )}
+            </li>
+            {taken && vehicleRows(taken).broughtRows(at + 1)}
+          </Fragment>
+        );
+      }),
+    ];
+  };
 
   const countLine = (line: CountLine) => (
     <div key={line.key} className={LINE_CLASS}>
@@ -784,6 +876,7 @@ const UnitBlock: React.FC<{
   );
 
   const blockLine = (each: BlockLine) => {
+    const target = each.of ?? unit.key;
     if (each.kind === "plain") {
       return <p className={PLAIN_CLASS}>{each.label}</p>;
     }
@@ -802,7 +895,7 @@ const UnitBlock: React.FC<{
               glyph={TIMES}
               label={`Remove ${set.name}`}
               onClick={() =>
-                onChange(unit.key, (held) =>
+                onChange(target, (held) =>
                   removeSet(catalogues, held, set.profileId, set.alternative),
                 )
               }
@@ -814,7 +907,7 @@ const UnitBlock: React.FC<{
                 label={`One fewer ${set.name}`}
                 hold={set.holdFewer}
                 onClick={() =>
-                  onChange(unit.key, (held) =>
+                  onChange(target, (held) =>
                     stepSet(
                       catalogues,
                       held,
@@ -825,7 +918,7 @@ const UnitBlock: React.FC<{
                   )
                 }
                 onHold={() =>
-                  onChange(unit.key, (held) =>
+                  onChange(target, (held) =>
                     stepSet(
                       catalogues,
                       held,
@@ -843,7 +936,7 @@ const UnitBlock: React.FC<{
                 disabled={!set.more}
                 hold={set.holdMore}
                 onClick={() =>
-                  onChange(unit.key, (held) =>
+                  onChange(target, (held) =>
                     stepSet(
                       catalogues,
                       held,
@@ -854,7 +947,7 @@ const UnitBlock: React.FC<{
                   )
                 }
                 onHold={() =>
-                  onChange(unit.key, (held) =>
+                  onChange(target, (held) =>
                     stepSet(
                       catalogues,
                       held,
@@ -877,12 +970,12 @@ const UnitBlock: React.FC<{
         <TakenRow
           line={line}
           onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               stepOption(catalogues, held, line.optionId, by, holding),
             )
           }
           onRemove={() =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               dropOption(catalogues, held, line.optionId),
             )
           }
@@ -895,7 +988,7 @@ const UnitBlock: React.FC<{
         <TakenRow
           line={line}
           onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               line.swapped > 0
                 ? stepVehicleCard(
                     catalogues,
@@ -909,7 +1002,7 @@ const UnitBlock: React.FC<{
             )
           }
           onRemove={() =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               line.swapped > 0
                 ? stepVehicleCard(
                     catalogues,
@@ -930,14 +1023,12 @@ const UnitBlock: React.FC<{
         <TakenRow
           line={line}
           onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               stepItem(catalogues, held, line.slot, by, holding),
             )
           }
           onRemove={() =>
-            onChange(unit.key, (held) =>
-              removeItem(catalogues, held, line.slot),
-            )
+            onChange(target, (held) => removeItem(catalogues, held, line.slot))
           }
         />
       );
@@ -948,14 +1039,26 @@ const UnitBlock: React.FC<{
         <TakenRow
           line={line}
           onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               stepVehicleCard(catalogues, list, held, line.cardId, by, holding),
             )
           }
           onRemove={() =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               removeVehicleCard(catalogues, held, line.cardId),
             )
+          }
+        />
+      );
+    }
+    if (each.kind === "ride") {
+      const { line } = each;
+      return (
+        <TakenRow
+          line={line}
+          onStep={() => undefined}
+          onRemove={() =>
+            onArmy((held) => dropRide(catalogues, held, line.rideKey))
           }
         />
       );
@@ -971,7 +1074,7 @@ const UnitBlock: React.FC<{
               : undefined
           }
           onStep={(by, holding) =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               stepCard(
                 catalogues,
                 list,
@@ -985,7 +1088,7 @@ const UnitBlock: React.FC<{
             )
           }
           onRemove={() =>
-            onChange(unit.key, (held) =>
+            onChange(target, (held) =>
               removeCard(held, line.profileId, line.cardId),
             )
           }
@@ -1086,12 +1189,12 @@ const UnitBlock: React.FC<{
           >
             Options for {name}
           </h4>
-          {panel?.groups.map((group) => (
+          {panelGroups.map((group) => (
             <div key={group.key} className="flex flex-col gap-1">
               <p className={FIELD_LABEL_CLASS}>{group.label}</p>
               <ul className="flex flex-col gap-1">
                 {group.key === "wargear" &&
-                  panel.sets.flatMap((profile) => [
+                  panel?.sets.flatMap((profile) => [
                     <li
                       key={`sets-${profile.profileId}`}
                       className={PLAIN_CLASS}
@@ -1135,15 +1238,16 @@ const UnitBlock: React.FC<{
                     }),
                   ])}
                 {group.key === "wargear" &&
-                  panel.boughtBy === null &&
-                  datafaxParts(0)}
+                  panel?.boughtBy === null &&
+                  own.datafaxParts(0)}
                 {group.options.flatMap((offered) => {
                   const sentence = {
                     option: offered.option,
                     previous: offered.previous,
                     members: offered.members,
-                    profiles: offered.character?.profiles ?? panel.profiles,
-                    unitId: offered.character?.unitId ?? panel.unitId,
+                    profiles:
+                      offered.character?.profiles ?? panel?.profiles ?? [],
+                    unitId: offered.character?.unitId ?? panel?.unitId ?? 0,
                     links: false,
                     stop: false,
                   };
@@ -1398,16 +1502,19 @@ const UnitBlock: React.FC<{
                         />
                       )}
                     </li>,
-                    ...(offered.id === panel.boughtBy ? broughtRows(1) : []),
+                    ...(offered.id === panel?.boughtBy
+                      ? own.broughtRows(1)
+                      : []),
                   ];
                 })}
+                {group.key === "special" && rideRows()}
               </ul>
             </div>
           ))}
           {vehicleOffer && (panel?.boughtBy ?? null) === null && (
             <div className="flex flex-col gap-1">
               <p className={FIELD_LABEL_CLASS}>{vehicleOffer.label}</p>
-              <ul className="flex flex-col gap-1">{vehicleDecks(0)}</ul>
+              <ul className="flex flex-col gap-1">{own.vehicleDecks(0)}</ul>
             </div>
           )}
           {offer.map((group) => (
@@ -1449,6 +1556,7 @@ const Band: React.FC<{
   goneChoices: GoneChoice[];
   onAdd: (entryId: number, grade?: number) => void;
   onChange: Change;
+  onArmy: ChangeArmy;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
@@ -1462,6 +1570,7 @@ const Band: React.FC<{
   goneChoices,
   onAdd,
   onChange,
+  onArmy,
   onRemoveUnit,
   onRemoveGone,
 }): React.JSX.Element => {
@@ -1489,11 +1598,13 @@ const Band: React.FC<{
         army={army}
         list={list}
         catalogues={catalogues}
-        price={prices.get(unit.key)}
+        price={blockPrice(prices, army, unit)}
+        prices={prices}
         saved={was.get(unit.key)}
         updated={updated.has(unit.key)}
         goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
         onChange={onChange}
+        onArmy={onArmy}
         onRemoveUnit={onRemoveUnit}
         onRemoveGone={onRemoveGone}
       />
@@ -1786,8 +1897,13 @@ export const ListEditor: React.FC<{
     changed();
   };
 
+  const changeArmy: ChangeArmy = (next) => {
+    setUnits(next);
+    changed();
+  };
+
   const removeUnit = (key: string) => {
-    setUnits((held) => held.filter((unit) => unit.key !== key));
+    setUnits((held) => withoutUnit(held, key));
     setGone((held) => held.filter((row) => row.unitId !== key));
     changed();
   };
@@ -1915,6 +2031,7 @@ export const ListEditor: React.FC<{
           goneChoices={goneChoices}
           onAdd={add}
           onChange={change}
+          onArmy={changeArmy}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}
         />
