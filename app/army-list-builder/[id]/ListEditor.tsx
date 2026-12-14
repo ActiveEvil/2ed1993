@@ -28,6 +28,7 @@ import {
   type BlockLine,
   type CountLine,
   type GoneChoice,
+  type MountGroup,
   MUST_TAKE_ONE_OF,
   type OfferedCard,
   type OfferedCardGroup,
@@ -66,6 +67,7 @@ import {
   mountOffer,
   reconcileMounts,
   rideOffer,
+  setMountApart,
   stepMount,
   takeMounts,
   takeRide,
@@ -90,6 +92,7 @@ import {
   toMakeLine,
   unitName,
   unitToAdd,
+  vehicleCardLines,
   vehicleCardOffer,
 } from "@/lib/list-editor";
 import { formatPoints } from "@/lib/points";
@@ -863,6 +866,83 @@ const UnitBlock: React.FC<{
     ];
   };
 
+  const mountGroupRows = (group: MountGroup, at: number) => {
+    const mount = army.find((each) => each.key === group.mountKey);
+    if (!mount) {
+      return null;
+    }
+    if (group.apart) {
+      return (
+        <Fragment key={group.key}>
+          {vehicleCardLines(
+            catalogues,
+            list,
+            mount,
+            prices.get(mount.key),
+          ).taken.map((line) => (
+            <li key={line.key} className={INDENTS[at]}>
+              <TakenRow
+                line={line}
+                onStep={(by, holding) =>
+                  onChange(mount.key, (held) =>
+                    stepVehicleCard(
+                      catalogues,
+                      list,
+                      held,
+                      line.cardId,
+                      by,
+                      holding,
+                    ),
+                  )
+                }
+                onRemove={() =>
+                  onChange(mount.key, (held) =>
+                    removeVehicleCard(catalogues, held, line.cardId),
+                  )
+                }
+              />
+            </li>
+          ))}
+          {vehicleRows(mount).broughtRows(at)}
+        </Fragment>
+      );
+    }
+    return (
+      <Fragment key={group.key}>
+        <li className={clsx(PLAIN_CLASS, INDENTS[at])}>{group.offer?.label}</li>
+        {(group.offer?.decks ?? []).map((deck) => (
+          <SectionRows
+            key={`${group.key}-deck-${deck.id}`}
+            name={deck.name}
+            items={deck.cards}
+            level={at + 1}
+            row={(card, level) => (
+              <CardRow
+                key={`${group.key}-card-${card.cardId}`}
+                card={card}
+                indent={INDENTS[level]}
+                reasonId={`reason-${unit.key}-${group.key}-${card.cardId}`}
+                onClick={() =>
+                  onArmy((held) =>
+                    setMountApart(
+                      catalogues,
+                      list,
+                      held,
+                      unit.key,
+                      group.mountKey,
+                      card.cardId,
+                      () => crypto.randomUUID(),
+                    ),
+                  )
+                }
+              />
+            )}
+          />
+        ))}
+      </Fragment>
+    );
+  };
+
   const mountRows = () =>
     mounts
       ? [
@@ -924,6 +1004,15 @@ const UnitBlock: React.FC<{
                 </span>
               )}
             </li>
+          )),
+          ...mounts.groups.map((group) => (
+            <SectionRows
+              key={group.key}
+              name={group.name}
+              items={[group]}
+              level={1}
+              row={mountGroupRows}
+            />
           )),
         ]
       : [];
@@ -1151,6 +1240,15 @@ const UnitBlock: React.FC<{
         </div>
       );
     }
+    if (each.kind === "mountApart") {
+      const { line } = each;
+      return (
+        <div className={LINE_CLASS}>
+          <span className="min-w-0">{line.label}</span>
+          {figure(line.price)}
+        </div>
+      );
+    }
     if (each.kind === "ride") {
       const { line } = each;
       return (
@@ -1225,7 +1323,11 @@ const UnitBlock: React.FC<{
           {groups.map((group) =>
             group.lines.map((each, index) => (
               <Labelled key={each.key} label={group.label} repeated={index > 0}>
-                {blockLine(each)}
+                {each.indent ? (
+                  <div className={INDENTS[each.indent]}>{blockLine(each)}</div>
+                ) : (
+                  blockLine(each)
+                )}
               </Labelled>
             )),
           )}

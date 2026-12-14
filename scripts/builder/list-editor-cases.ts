@@ -62,6 +62,7 @@ import {
   removeCard,
   removeItem,
   removeVehicleCard,
+  setMountApart,
   startingLines,
   stepCard,
   stepCount,
@@ -11286,6 +11287,433 @@ const mountCases: ListEditorCase[] = [
   },
 ];
 
+const cardMountCatalogues = new Map([
+  [
+    61,
+    {
+      ...mountCatalogues.get(61),
+      availabilities: AVAILABILITIES,
+      vehicleCards: VEHICLE_CARDS,
+      vehicleCardEligibility: VEHICLE_CARD_ELIGIBILITY,
+    } as unknown as Catalogue,
+  ],
+]);
+
+const SEARCHLIGHT = 10;
+const REINFORCED_ARMOUR = 7;
+
+const cardAdd = (entryId: number, key: string) =>
+  unitToAdd(
+    cardMountCatalogues,
+    mountList,
+    entryId,
+    undefined,
+    key,
+  ) as UnitTaken;
+
+const cardPrices = (army: UnitTaken[]) =>
+  new Map(
+    priceList(cardMountCatalogues, army).units.map((price) => [
+      price.unitKey,
+      price,
+    ]),
+  );
+
+const apartBlock = (unit: UnitTaken, army: UnitTaken[]) => {
+  const prices = cardPrices(army);
+  return blockGroups(
+    cardMountCatalogues,
+    mountList,
+    unit,
+    prices.get(unit.key),
+    army,
+    prices,
+  ).map((group) => [
+    group.label,
+    group.lines.map((line) =>
+      line.kind === "mountOption"
+        ? [line.kind, line.line.label, line.line.price]
+        : line.kind === "mountApart"
+          ? [line.kind, line.line.name, line.line.price]
+          : line.kind === "vehicleCard"
+            ? [
+                line.kind,
+                line.line.label,
+                line.line.price,
+                line.of ?? null,
+                line.indent ?? 0,
+              ]
+            : [line.kind],
+    ),
+  ]);
+};
+
+const cardGroups = (unit: UnitTaken, army: UnitTaken[]) =>
+  mountOffer(
+    cardMountCatalogues,
+    mountList,
+    unit,
+    army,
+    cardPrices(army),
+  )?.groups.map((group) => [
+    group.name,
+    group.apart,
+    group.offer === null
+      ? null
+      : group.offer.decks
+          .flatMap((deck) => deck.cards)
+          .some((card) => card.name === "Searchlight" && card.open),
+  ]);
+
+const apartShort = (army: UnitTaken[]) =>
+  army.map((unit) => [
+    unit.key,
+    unit.vehicles ?? Object.values(unit.models),
+    unit.mountFor ?? null,
+    (unit.vehicleCards ?? []).map((card) => card.cardId),
+  ]);
+
+const cardRiding = (entryId: number, keys: () => string) =>
+  takeMounts(
+    cardMountCatalogues,
+    mountList,
+    [cardAdd(entryId, "squad")],
+    "squad",
+    keys,
+  );
+
+const setApart = (
+  army: UnitTaken[],
+  mountKey: string,
+  cardId: number,
+  keys: () => string,
+) =>
+  setMountApart(
+    cardMountCatalogues,
+    mountList,
+    army,
+    "squad",
+    mountKey,
+    cardId,
+    keys,
+  );
+
+const cardChange = (
+  army: UnitTaken[],
+  key: string,
+  next: (unit: UnitTaken) => UnitTaken,
+  keys: () => string,
+) =>
+  reconcileMounts(
+    cardMountCatalogues,
+    mountList,
+    army.map((unit) =>
+      unit.key === key
+        ? reconcileVehicleCards(cardMountCatalogues, next(unit))
+        : unit,
+    ),
+    keys,
+  );
+
+const cardStep = (army: UnitTaken[], by: 1 | -1, keys: () => string) =>
+  cardChange(
+    army,
+    "squad",
+    (unit) => stepCount(cardMountCatalogues, unit, "61022", by),
+    keys,
+  );
+
+const CARD_MOUNT_SOURCE = "LB-255, LB-258";
+
+const cardMountCases: ListEditorCase[] = [
+  {
+    id: "LE-210",
+    label:
+      "a card taken on the counted mounts sets one mount apart as a unit of one tied to the squad, with its own line and its card beneath (LB-255)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const army = cardRiding(6102, keys);
+      const apart = setApart(army, "made-1", SEARCHLIGHT, keys);
+      expect(problems, "army", apartShort(apart), [
+        ["squad", [1, 4], null, []],
+        ["made-1", 4, "squad", []],
+        ["made-2", 1, "squad", [SEARCHLIGHT]],
+      ]);
+      expect(problems, "block", apartBlock(apart[0], apart), [
+        [
+          "Vehicle",
+          [
+            ["mountOption", "Bike ×4", "80pts"],
+            ["mountApart", "Bike", "20pts"],
+            ["vehicleCard", "Searchlight", "5pts", "made-2", 1],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(cardPrices(apart), apart, apart[0])?.total,
+        155,
+      );
+      expect(
+        problems,
+        "breaches",
+        checkRequirements(cardMountCatalogues, apart, { hostListId: 61 }),
+        [],
+      );
+      expect(problems, "fits", fitsCatalogue(cardMountCatalogues, apart), true);
+      expect(
+        problems,
+        "a card not offered",
+        setApart(army, "made-1", 9999, keys) === army,
+        true,
+      );
+      expect(
+        problems,
+        "a mount set apart already",
+        setApart(apart, "made-2", REINFORCED_ARMOUR, keys) === apart,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-211",
+    label:
+      "a squad on one kind has a line in the panel for its counted mounts once their cards are offered, and one for each mount set apart (LB-255, LB-258)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const foot = cardAdd(6102, "squad");
+      expect(problems, "on foot", cardGroups(foot, [foot]), []);
+      const army = cardRiding(6102, keys);
+      expect(problems, "riding", cardGroups(army[0], army), [
+        ["Bike ×5", false, true],
+      ]);
+      const apart = setApart(army, "made-1", SEARCHLIGHT, keys);
+      expect(problems, "one apart", cardGroups(apart[0], apart), [
+        ["Bike ×4", false, true],
+        ["Bike with Searchlight", true, null],
+      ]);
+      const plain = mountTake([mountAdd(6102, "squad")], "squad", mountKeys());
+      expect(
+        problems,
+        "no cards offered",
+        mountOffer(
+          mountCatalogues,
+          mountList,
+          plain[0],
+          plain,
+          mountPrices(plain),
+        )?.groups,
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-212",
+    label:
+      "a mount set apart takes a second card under its own name, and a second mount set apart is a second line (LB-255)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const one = setApart(cardRiding(6102, keys), "made-1", SEARCHLIGHT, keys);
+      const two = cardChange(
+        one,
+        "made-2",
+        (unit) =>
+          stepVehicleCard(
+            cardMountCatalogues,
+            mountList,
+            unit,
+            REINFORCED_ARMOUR,
+            1,
+          ),
+        keys,
+      );
+      const three = setApart(two, "made-1", SEARCHLIGHT, keys);
+      expect(problems, "army", apartShort(three), [
+        ["squad", [1, 4], null, []],
+        ["made-1", 3, "squad", []],
+        ["made-2", 1, "squad", [SEARCHLIGHT, REINFORCED_ARMOUR]],
+        ["made-3", 1, "squad", [SEARCHLIGHT]],
+      ]);
+      expect(problems, "panel", cardGroups(three[0], three), [
+        ["Bike ×3", false, true],
+        ["Bike with Searchlight, Reinforced Armour", true, null],
+        ["Bike with Searchlight", true, null],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(cardPrices(three), three, three[0])?.total,
+        170,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-213",
+    label:
+      "a mount set apart that gives up its last card goes back among the counted ones; one that keeps a card stays apart (LB-255)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const apart = setApart(
+        cardRiding(6102, keys),
+        "made-1",
+        SEARCHLIGHT,
+        keys,
+      );
+      const back = cardChange(
+        apart,
+        "made-2",
+        (unit) => removeVehicleCard(cardMountCatalogues, unit, SEARCHLIGHT),
+        keys,
+      );
+      expect(problems, "back", apartShort(back), [
+        ["squad", [1, 4], null, []],
+        ["made-1", 5, "squad", []],
+      ]);
+      const two = cardChange(
+        apart,
+        "made-2",
+        (unit) =>
+          stepVehicleCard(
+            cardMountCatalogues,
+            mountList,
+            unit,
+            REINFORCED_ARMOUR,
+            1,
+          ),
+        keys,
+      );
+      const kept = cardChange(
+        two,
+        "made-2",
+        (unit) => removeVehicleCard(cardMountCatalogues, unit, SEARCHLIGHT),
+        keys,
+      );
+      expect(problems, "kept", apartShort(kept), [
+        ["squad", [1, 4], null, []],
+        ["made-1", 4, "squad", []],
+        ["made-2", 1, "squad", [REINFORCED_ARMOUR]],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-214",
+    label:
+      "the counted mounts take the squad's steps up and down before any mount set apart (LB-255)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const apart = setApart(
+        cardRiding(6102, keys),
+        "made-1",
+        SEARCHLIGHT,
+        keys,
+      );
+      const up = cardStep(apart, 1, keys);
+      expect(problems, "up", apartShort(up), [
+        ["squad", [1, 5], null, []],
+        ["made-1", 5, "squad", []],
+        ["made-2", 1, "squad", [SEARCHLIGHT]],
+      ]);
+      const down = cardStep(up, -1, keys);
+      expect(problems, "down", apartShort(down), apartShort(apart));
+      return problems;
+    },
+  },
+  {
+    id: "LE-215",
+    label:
+      "with every mount set apart the block's line names the mount with no count, and a model added is counted again (LB-255)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      let army = cardRiding(6102, keys);
+      for (let made = 0; made < 5; made++) {
+        army = setApart(army, "made-1", SEARCHLIGHT, keys);
+      }
+      expect(
+        problems,
+        "all apart",
+        apartShort(army).map(([key, count]) => [key, count]),
+        [
+          ["squad", [1, 4]],
+          ["made-2", 1],
+          ["made-3", 1],
+          ["made-4", 1],
+          ["made-5", 1],
+          ["made-6", 1],
+        ],
+      );
+      expect(problems, "the line", apartBlock(army[0], army)[0][1][0], [
+        "mountOption",
+        "Bike",
+        null,
+      ]);
+      expect(
+        problems,
+        "panel",
+        cardGroups(army[0], army)?.map(([name]) => name),
+        Array(5).fill("Bike with Searchlight"),
+      );
+      const up = cardStep(army, 1, keys);
+      expect(problems, "up", apartShort(up).at(-1), ["made-7", 1, "squad", []]);
+      expect(
+        problems,
+        "down",
+        apartShort(cardStep(up, -1, keys)),
+        apartShort(army),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-216",
+    label:
+      "a priced mount option's price is split by count between the counted mounts and each mount set apart (LB-255, BF-54)",
+    source: CARD_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const army = cardRiding(6107, keys);
+      expect(problems, "riding", apartBlock(army[0], army), [
+        ["Vehicle", [["mountOption", "Warbike ×5", "175pts"]]],
+      ]);
+      const apart = setApart(army, "made-1", SEARCHLIGHT, keys);
+      expect(problems, "apart", apartBlock(apart[0], apart), [
+        [
+          "Vehicle",
+          [
+            ["mountOption", "Warbike ×4", "140pts"],
+            ["mountApart", "Warbike", "35pts"],
+            ["vehicleCard", "Searchlight", "5pts", "made-2", 1],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(cardPrices(apart), apart, apart[0])?.total,
+        240,
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -11686,4 +12114,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...boughtCases,
   ...rideCases,
   ...mountCases,
+  ...cardMountCases,
 ];

@@ -4832,7 +4832,8 @@ export type BlockLine = (
   | { kind: "vehicleCard"; key: string; line: VehicleCardLine }
   | { kind: "ride"; key: string; line: RideLine }
   | { kind: "mountOption"; key: string; line: MountOptionLine }
-) & { of?: string };
+  | { kind: "mountApart"; key: string; line: MountApartLine }
+) & { of?: string; indent?: number };
 
 export type BlockGroup = { label: BlockLabel; lines: BlockLine[] };
 
@@ -5117,6 +5118,20 @@ export type MountOptionLine = {
   price: string | null;
 };
 
+export type MountApartLine = {
+  name: string;
+  label: string;
+  price: string | null;
+};
+
+export type MountGroup = {
+  key: string;
+  mountKey: string;
+  name: string;
+  apart: boolean;
+  offer: VehicleCardOffer | null;
+};
+
 export type MountLine = {
   key: string;
   entryId: number;
@@ -5137,6 +5152,7 @@ export type MountOffer = {
   cost: string | null;
   taken: boolean;
   mounts: MountLine[];
+  groups: MountGroup[];
 };
 
 type Squad = { held: Held; option: CatalogueOption; kinds: Entry[] };
@@ -5201,6 +5217,33 @@ const isRiding = (squad: Squad, unit: UnitTaken) =>
 const squadMounts = (army: UnitTaken[], unit: UnitTaken) =>
   army.filter((each) => each.mountFor === unit.key);
 
+// LB-255
+const isApart = (mount: UnitTaken) => (mount.vehicleCards ?? []).length > 0;
+
+const countedMounts = (army: UnitTaken[], unit: UnitTaken) =>
+  squadMounts(army, unit).filter((mount) => !isApart(mount));
+
+function regathered(army: UnitTaken[], unit: UnitTaken): UnitTaken[] {
+  const kept = new Map<number, UnitTaken>();
+  const grown = new Map<string, UnitTaken>();
+  const gone = new Set<string>();
+  for (const mount of countedMounts(army, unit)) {
+    const first = kept.get(mount.entryId);
+    if (!first) {
+      kept.set(mount.entryId, mount);
+      continue;
+    }
+    const held = grown.get(first.key) ?? first;
+    grown.set(first.key, withMounts(held, mountsIn(held) + mountsIn(mount)));
+    gone.add(mount.key);
+  }
+  return gone.size === 0
+    ? army
+    : army.flatMap((each) =>
+        gone.has(each.key) ? [] : [grown.get(each.key) ?? each],
+      );
+}
+
 const placedAfter = (
   army: UnitTaken[],
   riderKey: string,
@@ -5226,7 +5269,9 @@ function inStep(
   }
   if (spare < 0) {
     const first = squad.kinds[0];
-    const held = mounts.find((mount) => mount.entryId === first.id);
+    const held = mounts.find(
+      (mount) => mount.entryId === first.id && !isApart(mount),
+    );
     if (held) {
       return army.map((each) =>
         each.key === held.key ? withMounts(each, mountsIn(each) - spare) : each,
@@ -5237,8 +5282,13 @@ function inStep(
   }
   const place = (mount: UnitTaken) =>
     squad.kinds.findIndex((entry) => entry.id === mount.entryId);
+  const order = (mount: UnitTaken) => mounts.indexOf(mount);
   const left = new Map<string, number>();
-  for (const mount of [...mounts].sort((a, b) => place(a) - place(b))) {
+  for (const mount of [...mounts].sort(
+    (a, b) =>
+      Number(isApart(a)) - Number(isApart(b)) ||
+      (isApart(a) ? order(b) - order(a) : place(a) - place(b)),
+  )) {
     const cut = Math.min(spare, mountsIn(mount));
     left.set(mount.key, mountsIn(mount) - cut);
     spare -= cut;
@@ -5267,9 +5317,46 @@ export function reconcileMounts(
     }
     const squad = squadOf(catalogues, list, unit);
     return squad && isRiding(squad, unit)
-      ? inStep(catalogues, squad, unit, held, keyOf)
+      ? inStep(catalogues, squad, unit, regathered(held, unit), keyOf)
       : held;
   }, army);
+}
+
+// LB-255
+export function setMountApart(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  squadKey: string,
+  mountKey: string,
+  cardId: number,
+  keyOf: () => string,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  const squad = unit && squadOf(catalogues, list, unit);
+  const counted =
+    unit && countedMounts(army, unit).find((mount) => mount.key === mountKey);
+  if (!unit || !squad || !isRiding(squad, unit) || !counted) {
+    return army;
+  }
+  const made = rideUnit(catalogues, unit, counted.entryId, "mount", keyOf());
+  const carded =
+    made && stepVehicleCard(catalogues, list, withMounts(made, 1), cardId, 1);
+  if (!carded || !isApart(carded)) {
+    return army;
+  }
+  const left = mountsIn(counted) - 1;
+  return placedAfter(
+    army.flatMap((each) =>
+      each.key !== counted.key
+        ? [each]
+        : left === 0
+          ? []
+          : [withMounts(each, left)],
+    ),
+    squadKey,
+    carded,
+  );
 }
 
 export function takeMounts(
@@ -5380,7 +5467,7 @@ function mountLines(
   prices: ReadonlyMap<string, UnitPrice>,
   every = false,
 ): MountLine[] {
-  const mounts = squadMounts(army, unit);
+  const mounts = countedMounts(army, unit);
   const stepped = squad.kinds.length > 1;
   const all = sum(mounts.map(mountsIn));
   return squad.kinds.flatMap((entry): MountLine[] => {
@@ -5479,7 +5566,54 @@ export function mountOffer(
       taken && squad.kinds.length > 1
         ? mountLines(catalogues, squad, unit, army, prices, true)
         : [],
+    groups:
+      taken && squad.kinds.length === 1
+        ? mountGroups(catalogues, list, unit, army)
+        : [],
   };
+}
+
+function mountGroups(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): MountGroup[] {
+  const mounts = squadMounts(army, unit).sort(
+    (a, b) => Number(isApart(a)) - Number(isApart(b)),
+  );
+  return mounts.flatMap((mount): MountGroup[] => {
+    const name = unitName(catalogues, mount);
+    const key = `mount-${mount.key}`;
+    if (isApart(mount)) {
+      const cards = heldOf(catalogues, mount)?.catalogue.vehicleCards ?? [];
+      const names = (mount.vehicleCards ?? []).map(
+        (taken) => cards.find((card) => card.id === taken.cardId)?.name ?? "",
+      );
+      return [
+        {
+          key,
+          mountKey: mount.key,
+          name: `${name} with ${names.join(", ")}`,
+          apart: true,
+          offer: null,
+        },
+      ];
+    }
+    const offer = vehicleCardOffer(catalogues, list, withMounts(mount, 1));
+    const count = mountsIn(mount);
+    return offer
+      ? [
+          {
+            key,
+            mountKey: mount.key,
+            name: count > 1 ? `${name} ${TIMES}${count}` : name,
+            apart: false,
+            offer,
+          },
+        ]
+      : [];
+  });
 }
 
 function mountBlockLines(
@@ -5502,12 +5636,19 @@ function mountBlockLines(
       ),
   );
   const mounts = squadMounts(army, unit);
-  const ridden = mounts.flatMap((mount) =>
-    (prices.get(mount.key)?.lines ?? []).filter((line) =>
-      RIDE_LINE_KEYS.has(line.key),
-    ),
-  );
-  const amount = sum([...own, ...ridden].map((line) => line.amount));
+  const counted = mounts.filter((mount) => !isApart(mount));
+  const apart = mounts.filter(isApart);
+  const all = sum(mounts.map(mountsIn));
+  const share = all === 0 ? 0 : sum(own.map((line) => line.amount)) / all;
+  const ridden = (held: UnitTaken[]) =>
+    sum(
+      held.flatMap((mount) =>
+        (prices.get(mount.key)?.lines ?? [])
+          .filter((line) => RIDE_LINE_KEYS.has(line.key))
+          .map((line) => line.amount),
+      ),
+    );
+  const amount = share * sum(counted.map(mountsIn)) + ridden(counted);
   const lines = mountLines(catalogues, squad, unit, army, prices);
   const first = mounts[0] && heldOf(catalogues, mounts[0]);
   const label: BlockLabel = first && vehicleOf(first) ? "Vehicle" : "Special";
@@ -5519,13 +5660,18 @@ function mountBlockLines(
         key: `mount-option-${squad.option.id}`,
         line: {
           name: optionName(squad.held.catalogue, squad.option),
-          label: lines.map((line) => line.label).join(", "),
+          label:
+            lines.length > 0
+              ? lines.map((line) => line.label).join(", ")
+              : mounts[0]
+                ? unitName(catalogues, mounts[0])
+                : "",
           price: amount === 0 ? null : formatPoints(amount),
         },
       },
     ],
     ...lines.flatMap((line): [BlockLabel, BlockLine][] => {
-      const mount = mounts.find((each) => each.entryId === line.entryId);
+      const mount = counted.find((each) => each.entryId === line.entryId);
       return (
         mount ? blockGroups(catalogues, list, mount, undefined, [mount]) : []
       ).flatMap((group) =>
@@ -5544,6 +5690,36 @@ function mountBlockLines(
             : [],
         ),
       );
+    }),
+    ...apart.flatMap((mount): [BlockLabel, BlockLine][] => {
+      const price = share + ridden([mount]);
+      return [
+        [
+          label,
+          {
+            kind: "mountApart",
+            key: `mount-apart-${mount.key}`,
+            line: {
+              name: unitName(catalogues, mount),
+              label: unitName(catalogues, mount),
+              price: price === 0 ? null : formatPoints(price),
+            },
+          },
+        ],
+        ...blockGroups(catalogues, list, mount, prices.get(mount.key), [
+          mount,
+        ]).flatMap((group) =>
+          group.lines.map((each): [BlockLabel, BlockLine] => [
+            label,
+            {
+              ...each,
+              key: `mount-apart-${mount.key}-${each.key}`,
+              of: mount.key,
+              indent: 1,
+            },
+          ]),
+        ),
+      ];
     }),
   ];
 }
