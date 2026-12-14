@@ -56,6 +56,7 @@ import {
 } from "@/lib/pricing";
 import {
   isCharacterEntry,
+  mountOption,
   rideAllowed,
   transportOption,
 } from "@/lib/requirements";
@@ -563,6 +564,9 @@ export function countFields(
       .filter((option) => option.unit_id === entry?.unit_id)
       .map((option) => option.to_unit_profile_id),
   );
+  const floor = ridingFloor(catalogues, unit);
+  const others = (profileId: number) =>
+    sum(Object.values(unit.models)) - (unit.models[profileId] ?? 0);
   return profilesOf(catalogues, unit)
     .filter(
       (profile) =>
@@ -571,16 +575,72 @@ export function countFields(
         (profile.models_max === null ||
           profile.models_max > profile.models_min),
     )
-    .map((profile): CountField => ({
-      profileId: profile.id,
-      label: profile.name,
-      min:
+    .map((profile): CountField => {
+      const min =
         profile.id === unit.grade
           ? Math.max(profile.models_min, 1)
-          : profile.models_min,
-      max: profile.models_max,
-      value: unit.models[profile.id] ?? 0,
-    }));
+          : profile.models_min;
+      return {
+        profileId: profile.id,
+        label: profile.name,
+        min:
+          floor === null
+            ? min
+            : Math.min(min, Math.max(floor - others(profile.id), 0)),
+        max: profile.models_max,
+        value: unit.models[profile.id] ?? 0,
+      };
+    });
+}
+
+// LB-257
+function ridingFloor(catalogues: Catalogues, unit: UnitTaken): number | null {
+  const option = mountOption(catalogues, unit);
+  if (
+    !option ||
+    !unit.options.some((taken) => taken.unitOptionId === option.id)
+  ) {
+    return null;
+  }
+  return (
+    catalogues
+      .get(unit.listId)
+      ?.requirements.find(
+        (row) =>
+          row.kind === "unit_composition" &&
+          row.mode === "min_models_when_mounted" &&
+          row.entry_id === unit.entryId,
+      )?.count ?? null
+  );
+}
+
+function atFloor(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
+  const floor = ridingFloor(catalogues, unit);
+  let spare = floor === null ? 0 : sum(Object.values(unit.models)) - floor;
+  if (spare <= 0) {
+    return unit;
+  }
+  let next = unit;
+  for (const field of [...countFields(catalogues, unit)].reverse()) {
+    const cut = Math.min(spare, field.value - field.min);
+    if (cut > 0) {
+      next = withCount(next, field, field.value - cut);
+      spare -= cut;
+    }
+  }
+  return settleSets(catalogues, next);
+}
+
+function onFoot(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
+  const short = countFields(catalogues, unit).filter(
+    (field) => field.value < field.min,
+  );
+  return short.length === 0
+    ? unit
+    : settleSets(
+        catalogues,
+        short.reduce((held, field) => withCount(held, field, field.min), unit),
+      );
 }
 
 export function modelsLine(
@@ -4771,6 +4831,7 @@ export type BlockLine = (
   | { kind: "card"; key: string; line: CardLine }
   | { kind: "vehicleCard"; key: string; line: VehicleCardLine }
   | { kind: "ride"; key: string; line: RideLine }
+  | { kind: "mountOption"; key: string; line: MountOptionLine }
 ) & { of?: string };
 
 export type BlockGroup = { label: BlockLabel; lines: BlockLine[] };
@@ -4894,7 +4955,10 @@ export function rideOffer(
   return rides.length === 0
     ? null
     : {
-        head: travel?.note && !travel.note.includes("<") ? travel.note : null,
+        head:
+          travel?.note && !travel.note.includes("<")
+            ? inEditor(travel.note)
+            : null,
         rides,
       };
 }
@@ -4999,7 +5063,11 @@ function rideLines(
   army: UnitTaken[],
   prices: ReadonlyMap<string, UnitPrice>,
 ): [BlockLabel, BlockLine][] {
+  const squad = !isCharacterEntry(catalogues, unit);
   return ridesOf(army, unit.key).flatMap((ride): [BlockLabel, BlockLine][] => {
+    if (squad && ride.mountFor !== undefined) {
+      return [];
+    }
     const held = heldOf(catalogues, ride);
     const label: BlockLabel = held && vehicleOf(held) ? "Vehicle" : "Special";
     const price = prices.get(ride.key);
@@ -5036,6 +5104,448 @@ function rideLines(
       ),
     ];
   });
+}
+
+// LB-256
+const BOUGHT = " bought from Support";
+
+const inEditor = (note: string) => note.replace(BOUGHT, "");
+
+export type MountOptionLine = {
+  name: string;
+  label: string;
+  price: string | null;
+};
+
+export type MountLine = {
+  key: string;
+  entryId: number;
+  name: string;
+  label: string;
+  price: string | null;
+  stepped: boolean;
+  fewer: boolean;
+  more: boolean;
+};
+
+export type MountOffer = {
+  optionId: number;
+  name: string;
+  option: EquipmentOption;
+  profiles: SentenceProfile[];
+  unitId: number;
+  cost: string | null;
+  taken: boolean;
+  mounts: MountLine[];
+};
+
+type Squad = { held: Held; option: CatalogueOption; kinds: Entry[] };
+
+const mountsIn = (unit: UnitTaken) =>
+  unit.vehicles ?? sum(Object.values(unit.models));
+
+const withMounts = (unit: UnitTaken, count: number): UnitTaken =>
+  unit.vehicles !== undefined
+    ? { ...unit, vehicles: count }
+    : {
+        ...unit,
+        models: Object.fromEntries(
+          Object.keys(unit.models)
+            .slice(0, 1)
+            .map((id) => [Number(id), count]),
+        ),
+      };
+
+function squadOf(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+): Squad | null {
+  const held = heldOf(catalogues, unit);
+  if (
+    !held ||
+    tieOf(unit) !== undefined ||
+    isCharacterEntry(catalogues, unit)
+  ) {
+    return null;
+  }
+  const option = mountOption(catalogues, unit);
+  if (!option || !option.optional || option.per_half) {
+    return null;
+  }
+  const kinds = held.catalogue.entries
+    .filter(
+      (entry) =>
+        entry.id !== unit.entryId &&
+        entry.mount_scope &&
+        !entry.profile_reference_only,
+    )
+    .sort((a, b) => a.position - b.position)
+    .filter((entry) => {
+      const probe = rideUnit(catalogues, unit, entry.id, "mount", "probe");
+      const row = held.catalogue.units.find(
+        (each) => each.id === entry.unit_id,
+      );
+      return (
+        probe !== null &&
+        rideAllowed(catalogues, probe, unit, "mount") &&
+        !magazineOff(list, row?.source ?? null)
+      );
+    });
+  return kinds.length === 0 ? null : { held, option, kinds };
+}
+
+const isRiding = (squad: Squad, unit: UnitTaken) =>
+  unit.options.some((taken) => taken.unitOptionId === squad.option.id);
+
+const squadMounts = (army: UnitTaken[], unit: UnitTaken) =>
+  army.filter((each) => each.mountFor === unit.key);
+
+const placedAfter = (
+  army: UnitTaken[],
+  riderKey: string,
+  unit: UnitTaken,
+): UnitTaken[] => {
+  const last = army.findLastIndex(
+    (each) => each.key === riderKey || tieOf(each) === riderKey,
+  );
+  return [...army.slice(0, last + 1), unit, ...army.slice(last + 1)];
+};
+
+function inStep(
+  catalogues: Catalogues,
+  squad: Squad,
+  unit: UnitTaken,
+  army: UnitTaken[],
+  keyOf: () => string,
+): UnitTaken[] {
+  const mounts = squadMounts(army, unit);
+  let spare = sum(mounts.map(mountsIn)) - sum(Object.values(unit.models));
+  if (mounts.length === 0 || spare === 0) {
+    return army;
+  }
+  if (spare < 0) {
+    const first = squad.kinds[0];
+    const held = mounts.find((mount) => mount.entryId === first.id);
+    if (held) {
+      return army.map((each) =>
+        each.key === held.key ? withMounts(each, mountsIn(each) - spare) : each,
+      );
+    }
+    const made = rideUnit(catalogues, unit, first.id, "mount", keyOf());
+    return made ? placedAfter(army, unit.key, withMounts(made, -spare)) : army;
+  }
+  const place = (mount: UnitTaken) =>
+    squad.kinds.findIndex((entry) => entry.id === mount.entryId);
+  const left = new Map<string, number>();
+  for (const mount of [...mounts].sort((a, b) => place(a) - place(b))) {
+    const cut = Math.min(spare, mountsIn(mount));
+    left.set(mount.key, mountsIn(mount) - cut);
+    spare -= cut;
+  }
+  return army.flatMap((each) => {
+    const count = left.get(each.key);
+    return count === undefined
+      ? [each]
+      : count === 0
+        ? []
+        : [withMounts(each, count)];
+  });
+}
+
+// LB-247
+export function reconcileMounts(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  keyOf: () => string,
+): UnitTaken[] {
+  return army.reduce((held, each) => {
+    const unit = held.find((candidate) => candidate.key === each.key);
+    if (!unit || squadMounts(held, unit).length === 0) {
+      return held;
+    }
+    const squad = squadOf(catalogues, list, unit);
+    return squad && isRiding(squad, unit)
+      ? inStep(catalogues, squad, unit, held, keyOf)
+      : held;
+  }, army);
+}
+
+export function takeMounts(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  squadKey: string,
+  keyOf: () => string,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  const squad = unit && squadOf(catalogues, list, unit);
+  if (!unit || !squad || isRiding(squad, unit)) {
+    return army;
+  }
+  const riding = atFloor(catalogues, {
+    ...unit,
+    options: [...unit.options, { unitOptionId: squad.option.id }],
+  });
+  const made = rideUnit(
+    catalogues,
+    riding,
+    squad.kinds[0].id,
+    "mount",
+    keyOf(),
+  );
+  return made
+    ? placedAfter(
+        army.map((each) => (each.key === squadKey ? riding : each)),
+        squadKey,
+        withMounts(made, sum(Object.values(riding.models))),
+      )
+    : army;
+}
+
+// LB-248
+export function stepMount(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  squadKey: string,
+  entryId: number,
+  by: 1 | -1,
+  keyOf: () => string,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  const squad = unit && squadOf(catalogues, list, unit);
+  if (
+    !unit ||
+    !squad ||
+    !isRiding(squad, unit) ||
+    !squad.kinds.some((entry) => entry.id === entryId)
+  ) {
+    return army;
+  }
+  const mounts = squadMounts(army, unit);
+  const of = (id: number) => mounts.find((mount) => mount.entryId === id);
+  const other = squad.kinds.find(
+    (entry) => entry.id !== entryId && (by < 0 || of(entry.id)),
+  );
+  const giver = of(by > 0 ? (other?.id ?? 0) : entryId);
+  const to = by > 0 ? entryId : other?.id;
+  if (!giver || to === undefined) {
+    return army;
+  }
+  const taker = of(to);
+  const made = taker
+    ? undefined
+    : rideUnit(catalogues, unit, to, "mount", keyOf());
+  if (!taker && !made) {
+    return army;
+  }
+  const moved = army.flatMap((each) =>
+    each.key === giver.key
+      ? mountsIn(each) === 1
+        ? []
+        : [withMounts(each, mountsIn(each) - 1)]
+      : each.key === taker?.key
+        ? [withMounts(each, mountsIn(each) + 1)]
+        : [each],
+  );
+  return made ? placedAfter(moved, unit.key, made) : moved;
+}
+
+export function dropMounts(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  squadKey: string,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  const squad = unit && squadOf(catalogues, list, unit);
+  return squad
+    ? army
+        .filter((each) => each.mountFor !== squadKey)
+        .map((each) =>
+          each.key === squadKey
+            ? onFoot(catalogues, removeOption(each, squad.option.id))
+            : each,
+        )
+    : army;
+}
+
+function mountLines(
+  catalogues: Catalogues,
+  squad: Squad,
+  unit: UnitTaken,
+  army: UnitTaken[],
+  prices: ReadonlyMap<string, UnitPrice>,
+  every = false,
+): MountLine[] {
+  const mounts = squadMounts(army, unit);
+  const stepped = squad.kinds.length > 1;
+  const all = sum(mounts.map(mountsIn));
+  return squad.kinds.flatMap((entry): MountLine[] => {
+    const held = mounts.filter((mount) => mount.entryId === entry.id);
+    const count = sum(held.map(mountsIn));
+    const one =
+      count === 0
+        ? rideUnit(catalogues, unit, entry.id, "mount", "probe")
+        : held[0];
+    if (!one || (count === 0 && !(every && stepped))) {
+      return [];
+    }
+    const name = unitName(catalogues, one);
+    if (count === 0) {
+      return [
+        {
+          key: `mount-${entry.id}`,
+          entryId: entry.id,
+          name,
+          label: name,
+          price: priceLabel(priceList(catalogues, [one]).units[0]),
+          stepped,
+          fewer: false,
+          more: all > 0,
+        },
+      ];
+    }
+    const amount = sum(
+      held.flatMap((mount) =>
+        (prices.get(mount.key)?.lines ?? [])
+          .filter((line) => RIDE_LINE_KEYS.has(line.key))
+          .map((line) => line.amount),
+      ),
+    );
+    return [
+      {
+        key: `mount-${entry.id}`,
+        entryId: entry.id,
+        name,
+        label: count > 1 ? `${name} ${TIMES}${count}` : name,
+        price: amount === 0 ? null : formatPoints(amount),
+        stepped,
+        fewer: stepped,
+        more: stepped && count < all,
+      },
+    ];
+  });
+}
+
+export function mountOffer(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+  prices: ReadonlyMap<string, UnitPrice>,
+): MountOffer | null {
+  const squad = squadOf(catalogues, list, unit);
+  if (!squad) {
+    return null;
+  }
+  const { held, option } = squad;
+  const row = priceRow(held.catalogue, held.entry.id, option.id);
+  const taken = isRiding(squad, unit);
+  const one = rideUnit(catalogues, unit, squad.kinds[0].id, "mount", "probe");
+  const each = one && priceList(catalogues, [one]).units[0];
+  const rate = row
+    ? row
+    : each?.complete
+      ? {
+          points: each.total,
+          points_percent: null,
+          points_basis_id: BASIS_PER_MODEL_UPGRADE,
+        }
+      : null;
+  return {
+    optionId: option.id,
+    name: optionName(held.catalogue, option),
+    option: equipmentOption(held.catalogue, {
+      ...option,
+      note: option.note === null ? null : inEditor(option.note),
+    }),
+    profiles: profilesOf(catalogues, unit),
+    unitId: held.entry.unit_id,
+    cost: rate
+      ? formatOptionCost({
+          points: rate.points,
+          points_percent: rate.points_percent,
+          points_bases:
+            held.catalogue.pointsBases.find(
+              (basis) => basis.id === rate.points_basis_id,
+            ) ?? null,
+        })
+      : null,
+    taken,
+    mounts:
+      taken && squad.kinds.length > 1
+        ? mountLines(catalogues, squad, unit, army, prices, true)
+        : [],
+  };
+}
+
+function mountBlockLines(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  price: UnitPrice | undefined,
+  army: UnitTaken[],
+  prices: ReadonlyMap<string, UnitPrice>,
+): [BlockLabel, BlockLine][] {
+  const squad = squadOf(catalogues, list, unit);
+  if (!squad || !isRiding(squad, unit)) {
+    return [];
+  }
+  const own = (price?.lines ?? []).filter(
+    (line) =>
+      OPTION_LINE_KEYS.has(line.key) &&
+      line.rows.some(
+        (row) => row.table === "unit_options" && row.id === squad.option.id,
+      ),
+  );
+  const mounts = squadMounts(army, unit);
+  const ridden = mounts.flatMap((mount) =>
+    (prices.get(mount.key)?.lines ?? []).filter((line) =>
+      RIDE_LINE_KEYS.has(line.key),
+    ),
+  );
+  const amount = sum([...own, ...ridden].map((line) => line.amount));
+  const lines = mountLines(catalogues, squad, unit, army, prices);
+  const first = mounts[0] && heldOf(catalogues, mounts[0]);
+  const label: BlockLabel = first && vehicleOf(first) ? "Vehicle" : "Special";
+  return [
+    [
+      label,
+      {
+        kind: "mountOption",
+        key: `mount-option-${squad.option.id}`,
+        line: {
+          name: optionName(squad.held.catalogue, squad.option),
+          label: lines.map((line) => line.label).join(", "),
+          price: amount === 0 ? null : formatPoints(amount),
+        },
+      },
+    ],
+    ...lines.flatMap((line): [BlockLabel, BlockLine][] => {
+      const mount = mounts.find((each) => each.entryId === line.entryId);
+      return (
+        mount ? blockGroups(catalogues, list, mount, undefined, [mount]) : []
+      ).flatMap((group) =>
+        group.lines.flatMap((each): [BlockLabel, BlockLine][] =>
+          each.kind === "plain" || each.kind === "datafax"
+            ? [
+                [
+                  label,
+                  {
+                    kind: "plain",
+                    key: `${line.key}-${each.key}`,
+                    label: each.kind === "plain" ? each.label : each.line.label,
+                  },
+                ],
+              ]
+            : [],
+        ),
+      );
+    }),
+  ];
 }
 
 export function blockGroups(
@@ -5115,6 +5625,7 @@ export function blockGroups(
       { kind: "vehicleCard", key: line.key, line },
     ]),
     ...rideLines(catalogues, list, unit, army, prices),
+    ...mountBlockLines(catalogues, list, unit, price, army, prices),
   ];
   return BLOCK_LABELS.map((label) => ({
     label,

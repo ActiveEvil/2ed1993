@@ -61,8 +61,13 @@ import {
   putDownWeapon,
   reconcileCards,
   blockPrice,
+  dropMounts,
   dropRide,
+  mountOffer,
+  reconcileMounts,
   rideOffer,
+  stepMount,
+  takeMounts,
   takeRide,
   withoutUnit,
   reconcileDatafax,
@@ -376,6 +381,16 @@ const TakenRow: React.FC<{
   </div>
 );
 
+const figure = (price: string | null) =>
+  price === null ? (
+    <span className="grow" />
+  ) : (
+    <>
+      <span className={LEADER_CLASS} aria-hidden="true" />
+      <span className={FIGURE_CLASS}>{price}</span>
+    </>
+  );
+
 const Labelled: React.FC<{
   label: string;
   repeated: boolean;
@@ -479,10 +494,14 @@ const UnitBlock: React.FC<{
   const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
   const groups = blockGroups(catalogues, list, unit, price, army, prices);
   const rides = rideOffer(catalogues, list, unit, army);
-  const offers = Boolean(panel || offer.length > 0 || vehicleOffer || rides);
+  const mounts = mountOffer(catalogues, list, unit, army, prices);
+  const offers = Boolean(
+    panel || offer.length > 0 || vehicleOffer || rides || mounts,
+  );
   const panelGroups = [
     ...(panel?.groups ?? []),
-    ...(rides && !panel?.groups.some((group) => group.key === "special")
+    ...((rides || mounts) &&
+    !panel?.groups.some((group) => group.key === "special")
       ? [{ key: "special" as const, label: "Special", options: [] }]
       : []),
   ];
@@ -844,6 +863,71 @@ const UnitBlock: React.FC<{
     ];
   };
 
+  const mountRows = () =>
+    mounts
+      ? [
+          <li key="mount-option" className={LINE_CLASS}>
+            <div className="min-w-0">
+              <OptionSentence
+                option={mounts.option}
+                previous={null}
+                members={[mounts.option]}
+                profiles={mounts.profiles}
+                unitId={mounts.unitId}
+                links={false}
+                stop={false}
+              />
+            </div>
+            {figure(mounts.cost)}
+            <ChipButton
+              glyph={mounts.taken ? TIMES : "+"}
+              label={`${mounts.taken ? "Remove" : "Add"} ${mounts.name}`}
+              onClick={() =>
+                onArmy((held) =>
+                  mounts.taken
+                    ? dropMounts(catalogues, list, held, unit.key)
+                    : takeMounts(catalogues, list, held, unit.key, () =>
+                        crypto.randomUUID(),
+                      ),
+                )
+              }
+            />
+          </li>,
+          ...mounts.mounts.map((line) => (
+            <li key={line.key} className={clsx(LINE_CLASS, INDENTS[1])}>
+              <div className="min-w-0">{line.label}</div>
+              {figure(line.price)}
+              {line.stepped && (
+                <span className="flex shrink-0 items-baseline gap-x-6">
+                  {([-1, 1] as const).map((by) => (
+                    <ChipButton
+                      key={by}
+                      glyph={by < 0 ? MINUS : "+"}
+                      label={`One ${by < 0 ? "fewer" : "more"} ${line.name}`}
+                      disabled={by < 0 ? !line.fewer : !line.more}
+                      hold
+                      onClick={() =>
+                        onArmy((held) =>
+                          stepMount(
+                            catalogues,
+                            list,
+                            held,
+                            unit.key,
+                            line.entryId,
+                            by,
+                            () => crypto.randomUUID(),
+                          ),
+                        )
+                      }
+                    />
+                  ))}
+                </span>
+              )}
+            </li>
+          )),
+        ]
+      : [];
+
   const countLine = (line: CountLine) => (
     <div key={line.key} className={LINE_CLASS}>
       <span className="min-w-0">{line.label}</span>
@@ -1049,6 +1133,22 @@ const UnitBlock: React.FC<{
             )
           }
         />
+      );
+    }
+    if (each.kind === "mountOption") {
+      const { line } = each;
+      return (
+        <div className={LINE_CLASS}>
+          <span className="min-w-0">{line.label}</span>
+          {figure(line.price)}
+          <ChipButton
+            glyph={TIMES}
+            label={`Remove ${line.name}`}
+            onClick={() =>
+              onArmy((held) => dropMounts(catalogues, list, held, unit.key))
+            }
+          />
+        </div>
       );
     }
     if (each.kind === "ride") {
@@ -1508,6 +1608,7 @@ const UnitBlock: React.FC<{
                   ];
                 })}
                 {group.key === "special" && rideRows()}
+                {group.key === "special" && mountRows()}
               </ul>
             </div>
           ))}
@@ -1882,16 +1983,21 @@ export const ListEditor: React.FC<{
 
   const change: Change = (key, next) => {
     setUnits((held) =>
-      held.map((unit) =>
-        unit.key === key
-          ? reconcileVehicleCards(
-              catalogues,
-              reconcileDatafax(
+      reconcileMounts(
+        catalogues,
+        list,
+        held.map((unit) =>
+          unit.key === key
+            ? reconcileVehicleCards(
                 catalogues,
-                reconcileCards(catalogues, list, next(unit)),
-              ),
-            )
-          : unit,
+                reconcileDatafax(
+                  catalogues,
+                  reconcileCards(catalogues, list, next(unit)),
+                ),
+              )
+            : unit,
+        ),
+        () => crypto.randomUUID(),
       ),
     );
     changed();

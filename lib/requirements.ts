@@ -500,7 +500,7 @@ const mountCount = (
   return hasDatafax ? (unit.vehicles ?? 1) : sum(Object.values(unit.models));
 };
 
-const mountOption = (
+export const mountOption = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
 ) => {

@@ -20,8 +20,13 @@ import {
   bandGroups,
   blockGroups,
   blockPrice,
+  dropMounts,
   dropRide,
+  mountOffer,
+  reconcileMounts,
   rideOffer,
+  stepMount,
+  takeMounts,
   takeRide,
   withoutUnit,
   cardAllowance,
@@ -84,6 +89,7 @@ import {
   type VehicleCardTaken,
   priceList,
 } from "@/lib/pricing";
+import { checkRequirements } from "@/lib/requirements";
 import {
   type GoneRow,
   type SavedList,
@@ -10537,7 +10543,7 @@ const rideCases: ListEditorCase[] = [
       const problems: string[] = [];
       const pack = rideAdd(6002, "pack");
       expect(problems, "offer", ridesView(pack, [pack]), [
-        "Can travel in a Rhino bought from Support.",
+        "Can travel in a Rhino.",
         [["transport", "Rhino", "50pts", null, true]],
       ]);
       const army = rideTake([pack], "pack", 6005, "rhino");
@@ -10632,6 +10638,648 @@ const rideCases: ListEditorCase[] = [
         "rider gone",
         fitsCatalogue(rideCatalogues, [army[1]]),
         false,
+      );
+      return problems;
+    },
+  },
+];
+
+const MOUNT_SOURCE = "LB-247, LB-248, LB-256, LB-257";
+
+const mountNeed = (id: number, entry_id: number, target_entry_id: number) => ({
+  id,
+  kind: "mount",
+  mode: "squads",
+  entry_id,
+  target_entry_id,
+  target_set_id: null,
+  target_datafax_weapon_id: null,
+  count: null,
+});
+
+const mountOptionRow = (id: number, unit_id: number, name: string) =>
+  offeredOption(id, unit_id, {
+    option_group: "support",
+    whole_unit: true,
+    name,
+    note: `May ride ${name} bought from Support.`,
+  });
+
+const mountCatalogues = new Map([
+  [
+    61,
+    offerCatalogue(61, 611, {
+      bands: [
+        { id: 611, category: "Characters", position: 1 },
+        { id: 612, category: "Squads", position: 2 },
+        { id: 613, category: "Support", position: 3 },
+      ],
+      allowanceSetEntries: [],
+      vehicleCardEligibility: [],
+      allies: [],
+      entries: [
+        rideEntry(6101, 611, 1, PER_ENTRY, 100),
+        rideEntry(6102, 612, 1, PER_MODEL, 10),
+        rideEntry(6103, 613, 1, SEE_DATAFAX, null, {
+          mount_scope: "characters_and_squads",
+          requires_rider: true,
+        }),
+        rideEntry(6104, 612, 2, PER_MODEL, 12),
+        rideEntry(6105, 613, 2, PER_MODEL, 6, {
+          mount_scope: "characters_and_squads",
+          requires_rider: true,
+        }),
+        rideEntry(6106, 613, 3, PER_MODEL, 15, {
+          mount_scope: "characters_and_squads",
+          requires_rider: true,
+        }),
+        rideEntry(6107, 612, 3, PER_MODEL, 12),
+        rideEntry(6108, 613, 4, SEE_DATAFAX, null, { mount_scope: "squads" }),
+        rideEntry(6109, 612, 4, PER_MODEL, 25),
+        rideEntry(6110, 613, 5, SEE_DATAFAX, null, {
+          mount_scope: "squads",
+          requires_rider: true,
+        }),
+        rideEntry(6111, 612, 5, PER_MODEL, 10),
+      ],
+      units: [
+        unitRow(6101, "Captain", profiles([[6101, "Captain", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(
+          6102,
+          "Squad",
+          profiles([
+            [61021, "Leader", 1, 1],
+            [61022, "Trooper", 4, 9],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        rideVehicle(6103, "Bike", 20),
+        unitRow(6104, "Mob", profiles([[6104, "Boy", 5, 20]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6105, "Warboar", profiles([[6105, "Warboar", 1, 20]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6106, "Cyboar", profiles([[6106, "Cyboar", 1, 20]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6107, "Speed Mob", profiles([[6107, "Boy", 5, 20]]), {
+          unit_type_id: 2,
+        }),
+        rideVehicle(6108, "Warbike", 45),
+        unitRow(
+          6109,
+          "Troupe",
+          profiles([
+            [61091, "Leader", 1, 1],
+            [61092, "Player", 9, null],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        rideVehicle(6110, "Jetbike", 20),
+        unitRow(6111, "Foot Squad", profiles([[6111, "Trooper", 5, 10]]), {
+          unit_type_id: 2,
+        }),
+      ],
+      unitOptions: [
+        mountOptionRow(691, 6102, "Bikes"),
+        mountOptionRow(692, 6104, "Warboars or Cyboars"),
+        mountOptionRow(693, 6107, "Warbikes"),
+        {
+          ...mountOptionRow(694, 6109, "Jetbikes"),
+          note: 'May ride <a href="/x">Jetbikes</a> bought from Support. A squad on Jetbikes needs only five models.',
+        },
+      ],
+      entryOptions: [optionPrice(1, 6107, 693, 35, PER_MODEL_UPGRADE)],
+      requirements: [
+        {
+          id: 1,
+          kind: "band_reassignment",
+          mode: "rider",
+          entry_id: null,
+          unit_category_id: 613,
+          target_category_id: 611,
+        },
+        mountNeed(2, 6103, 6102),
+        mountNeed(3, 6105, 6104),
+        mountNeed(4, 6106, 6104),
+        mountNeed(5, 6108, 6107),
+        mountNeed(6, 6110, 6109),
+        {
+          id: 7,
+          kind: "unit_composition",
+          mode: "min_models_when_mounted",
+          entry_id: 6109,
+          target_entry_id: 6110,
+          target_set_id: null,
+          count: 5,
+        },
+      ],
+    }),
+  ],
+]);
+
+const mountList = listOf({ armyListId: 61 });
+
+const mountAdd = (entryId: number, key: string) =>
+  unitToAdd(mountCatalogues, mountList, entryId, undefined, key) as UnitTaken;
+
+const mountKeys = () => {
+  let made = 0;
+  return () => `made-${++made}`;
+};
+
+const mountTake = (army: UnitTaken[], key: string, keys: () => string) =>
+  takeMounts(mountCatalogues, mountList, army, key, keys);
+
+const mountPrices = (army: UnitTaken[]) =>
+  new Map(
+    priceList(mountCatalogues, army).units.map((price) => [
+      price.unitKey,
+      price,
+    ]),
+  );
+
+const mountView = (unit: UnitTaken, army: UnitTaken[]) => {
+  const offer = mountOffer(
+    mountCatalogues,
+    mountList,
+    unit,
+    army,
+    mountPrices(army),
+  );
+  return (
+    offer && [
+      offer.name,
+      offer.cost,
+      offer.taken,
+      offer.mounts.map((line) => [line.label, line.price]),
+    ]
+  );
+};
+
+const mountBlock = (unit: UnitTaken, army: UnitTaken[]) => {
+  const prices = mountPrices(army);
+  return blockGroups(
+    mountCatalogues,
+    mountList,
+    unit,
+    prices.get(unit.key),
+    army,
+    prices,
+  ).map((group) => [
+    group.label,
+    group.lines.map((line) =>
+      line.kind === "mountOption"
+        ? [line.kind, line.line.label, line.line.price]
+        : [line.kind],
+    ),
+  ]);
+};
+
+const mountStep = (
+  army: UnitTaken[],
+  key: string,
+  field: string,
+  by: 1 | -1,
+  keys: () => string,
+) =>
+  reconcileMounts(
+    mountCatalogues,
+    mountList,
+    army.map((unit) =>
+      unit.key === key ? stepCount(mountCatalogues, unit, field, by) : unit,
+    ),
+    keys,
+  );
+const mountShort = (army: UnitTaken[]) =>
+  army.map((unit) => [
+    unit.key,
+    unit.entryId,
+    unit.vehicles ?? Object.values(unit.models),
+    unit.mountFor ?? null,
+  ]);
+
+const mountCases: ListEditorCase[] = [
+  {
+    id: "LE-201",
+    label:
+      "a squad whose option lets it ride is offered the option under its stored name; a character, a squad with no such option and a mount are not (LB-247, LB-135)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = mountAdd(6102, "squad");
+      expect(problems, "squad", mountView(squad, [squad]), [
+        "Bikes",
+        "+20pts per model",
+        false,
+        [],
+      ]);
+      const mob = mountAdd(6104, "mob");
+      expect(problems, "first kind's rate", mountView(mob, [mob]), [
+        "Warboars or Cyboars",
+        "+6pts per model",
+        false,
+        [],
+      ]);
+      const speed = mountAdd(6107, "speed");
+      expect(problems, "priced", mountView(speed, [speed]), [
+        "Warbikes",
+        "+35pts per model",
+        false,
+        [],
+      ]);
+      const captain = mountAdd(6101, "captain");
+      expect(problems, "character", mountView(captain, [captain]), null);
+      const foot = mountAdd(6111, "foot");
+      expect(problems, "no option", mountView(foot, [foot]), null);
+      const army = mountTake([squad], "squad", mountKeys());
+      expect(problems, "mount", mountView(army[1], army), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-202",
+    label:
+      "taking the option adds one mount for each model as one unit tied to the squad, drawn as one line with the mounts' count and price (LB-247, LB-258)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = mountAdd(6102, "squad");
+      const army = mountTake([squad], "squad", mountKeys());
+      expect(problems, "army", army, [
+        { ...squad, options: [{ unitOptionId: 691 }] },
+        {
+          key: "made-1",
+          listId: 61,
+          entryId: 6103,
+          models: {},
+          vehicles: 5,
+          options: [],
+          items: [],
+          datafaxWeapons: [],
+          mountFor: "squad",
+        },
+      ]);
+      expect(problems, "panel", mountView(army[0], army), [
+        "Bikes",
+        "+20pts per model",
+        true,
+        [],
+      ]);
+      expect(problems, "block", mountBlock(army[0], army), [
+        ["Vehicle", [["mountOption", "Bike ×5", "100pts"]]],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(mountPrices(army), army, army[0])?.total,
+        150,
+      );
+      expect(
+        problems,
+        "taken twice",
+        mountTake(army, "squad", mountKeys()) === army,
+        true,
+      );
+      expect(
+        problems,
+        "breaches",
+        checkRequirements(mountCatalogues, army, { hostListId: 61 }),
+        [],
+      );
+      expect(problems, "fits", fitsCatalogue(mountCatalogues, army), true);
+      return problems;
+    },
+  },
+  {
+    id: "LE-203",
+    label:
+      "the mounts keep step with the squad as it is stepped up and down, and go with the option or the squad (LB-247)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const army = mountTake([mountAdd(6102, "squad")], "squad", keys);
+      const up = mountStep(
+        mountStep(army, "squad", "61022", 1, keys),
+        "squad",
+        "61022",
+        1,
+        keys,
+      );
+      expect(problems, "up", mountShort(up), [
+        ["squad", 6102, [1, 6], null],
+        ["made-1", 6103, 7, "squad"],
+      ]);
+      expect(
+        problems,
+        "down",
+        mountShort(mountStep(up, "squad", "61022", -1, keys)),
+        [
+          ["squad", 6102, [1, 5], null],
+          ["made-1", 6103, 6, "squad"],
+        ],
+      );
+      expect(
+        problems,
+        "given up",
+        dropMounts(mountCatalogues, mountList, up, "squad"),
+        [{ ...up[0], options: [] }],
+      );
+      expect(problems, "squad removed", withoutUnit(up, "squad"), []);
+      const foot = mountAdd(6111, "foot");
+      expect(
+        problems,
+        "not riding",
+        dropMounts(mountCatalogues, mountList, [foot], "foot"),
+        [foot],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-204",
+    label:
+      "a squad's mounts are no block of their own; their points count in the mount's band and they are saved after the squad (LB-247, LB-256)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = mountTake([mountAdd(6102, "squad")], "squad", mountKeys());
+      const groups = bandGroups(
+        mountCatalogues,
+        mountList,
+        army,
+        [],
+        priceList(mountCatalogues, army),
+      );
+      expect(
+        problems,
+        "bands",
+        groups.map((group) => [
+          group.name,
+          group.units.map((unit) => unit.key),
+          group.rides.map((unit) => unit.key),
+          group.points,
+        ]),
+        [
+          ["Characters", [], [], 0],
+          ["Squads", ["squad"], ["made-1"], 50],
+          ["Support", [], [], 100],
+        ],
+      );
+      expect(
+        problems,
+        "order",
+        orderForSaving(groups).map((unit) => unit.key),
+        ["squad", "made-1"],
+      );
+      expect(
+        problems,
+        "no ride offer",
+        rideOffer(mountCatalogues, mountList, army[0], army),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-205",
+    label:
+      "where the option has its own price the mounts' line carries it, and the panel shows no row for one kind (LB-247, LB-258, option 472's form)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = mountTake([mountAdd(6107, "speed")], "speed", mountKeys());
+      expect(problems, "panel", mountView(army[0], army), [
+        "Warbikes",
+        "+35pts per model",
+        true,
+        [],
+      ]);
+      expect(problems, "block", mountBlock(army[0], army), [
+        ["Vehicle", [["mountOption", "Warbike ×5", "175pts"]]],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(mountPrices(army), army, army[0])?.total,
+        235,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-206",
+    label:
+      "an option naming two kinds gives every model the first; stepping a kind moves one mount across, and the mounts always equal the squad (LB-248)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const step = (army: UnitTaken[], entryId: number, by: 1 | -1) =>
+        stepMount(mountCatalogues, mountList, army, "mob", entryId, by, keys);
+      const lines = (army: UnitTaken[]) =>
+        mountOffer(
+          mountCatalogues,
+          mountList,
+          army[0],
+          army,
+          mountPrices(army),
+        )?.mounts.map((line) => [
+          line.label,
+          line.price,
+          line.fewer,
+          line.more,
+        ]);
+      const taken = mountTake([mountAdd(6104, "mob")], "mob", keys);
+      expect(problems, "taken", mountShort(taken), [
+        ["mob", 6104, [5], null],
+        ["made-1", 6105, [5], "mob"],
+      ]);
+      expect(problems, "rows", lines(taken), [
+        ["Warboar ×5", "30pts", true, false],
+        ["Cyboar", "15pts", false, true],
+      ]);
+      expect(problems, "first kind full", step(taken, 6105, 1) === taken, true);
+      expect(problems, "none to give", step(taken, 6106, -1) === taken, true);
+      const mixed = step(step(taken, 6106, 1), 6106, 1);
+      expect(problems, "mixed", mountShort(mixed), [
+        ["mob", 6104, [5], null],
+        ["made-1", 6105, [3], "mob"],
+        ["made-2", 6106, [2], "mob"],
+      ]);
+      expect(problems, "mixed rows", lines(mixed), [
+        ["Warboar ×3", "18pts", true, true],
+        ["Cyboar ×2", "30pts", true, true],
+      ]);
+      expect(problems, "block", mountBlock(mixed[0], mixed), [
+        ["Special", [["mountOption", "Warboar ×3, Cyboar ×2", "48pts"]]],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(mountPrices(mixed), mixed, mixed[0])?.total,
+        108,
+      );
+      expect(
+        problems,
+        "breaches",
+        checkRequirements(mountCatalogues, mixed, { hostListId: 61 }),
+        [],
+      );
+      expect(
+        problems,
+        "back",
+        mountShort(step(step(mixed, 6105, 1), 6106, -1)),
+        [
+          ["mob", 6104, [5], null],
+          ["made-1", 6105, [5], "mob"],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-207",
+    label:
+      "a model added takes the first kind named, anew if none is left; a model removed gives up the first kind while one remains and the second after (LB-248)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const step = (army: UnitTaken[], entryId: number, by: 1 | -1) =>
+        stepMount(mountCatalogues, mountList, army, "mob", entryId, by, keys);
+      const size = (army: UnitTaken[], by: 1 | -1) =>
+        mountStep(army, "mob", "6104", by, keys);
+      const taken = mountTake([mountAdd(6104, "mob")], "mob", keys);
+      const mixed = step(step(taken, 6106, 1), 6106, 1);
+      expect(problems, "added", mountShort(size(mixed, 1)), [
+        ["mob", 6104, [6], null],
+        ["made-1", 6105, [4], "mob"],
+        ["made-2", 6106, [2], "mob"],
+      ]);
+      const cyboars = [1, 2, 3].reduce((army) => step(army, 6106, 1), mixed);
+      expect(problems, "all the second", mountShort(cyboars), [
+        ["mob", 6104, [5], null],
+        ["made-2", 6106, [5], "mob"],
+      ]);
+      const grown = size(cyboars, 1);
+      expect(problems, "added anew", mountShort(grown), [
+        ["mob", 6104, [6], null],
+        ["made-2", 6106, [5], "mob"],
+        ["made-3", 6105, [1], "mob"],
+      ]);
+      expect(problems, "first given up", mountShort(size(grown, -1)), [
+        ["mob", 6104, [5], null],
+        ["made-2", 6106, [5], "mob"],
+      ]);
+      const seven = step(size(grown, 1), 6106, 1);
+      expect(problems, "seven", mountShort(seven), [
+        ["mob", 6104, [7], null],
+        ["made-2", 6106, [6], "mob"],
+        ["made-3", 6105, [1], "mob"],
+      ]);
+      expect(
+        problems,
+        "then the second",
+        mountShort(size(size(seven, -1), -1)),
+        [
+          ["mob", 6104, [5], null],
+          ["made-2", 6106, [5], "mob"],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-208",
+    label:
+      "a squad with a mounted floor drops to it on taking its mounts, may be stepped up from there and not below, and goes back to its floor on foot when it gives them up below it (LB-257)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const size = (army: UnitTaken[], by: 1 | -1) =>
+        mountStep(army, "troupe", "61092", by, keys);
+      const fields = (unit: UnitTaken) =>
+        countFields(mountCatalogues, unit).map((field) => [
+          field.label,
+          field.min,
+          field.value,
+        ]);
+      const twelve = [1, 2].reduce(
+        (unit) => stepCount(mountCatalogues, unit, "61092", 1),
+        mountAdd(6109, "troupe"),
+      );
+      expect(problems, "on foot", fields(twelve), [["Player", 9, 11]]);
+      const riding = mountTake([twelve], "troupe", keys);
+      expect(problems, "riding", mountShort(riding), [
+        ["troupe", 6109, [1, 4], null],
+        ["made-1", 6110, 5, "troupe"],
+      ]);
+      expect(problems, "floor", fields(riding[0]), [["Player", 4, 4]]);
+      expect(
+        problems,
+        "not below",
+        mountShort(size(riding, -1)),
+        mountShort(riding),
+      );
+      const seven = size(size(riding, 1), 1);
+      expect(problems, "seven", mountShort(seven), [
+        ["troupe", 6109, [1, 6], null],
+        ["made-1", 6110, 7, "troupe"],
+      ]);
+      expect(
+        problems,
+        "given up at seven",
+        mountShort(dropMounts(mountCatalogues, mountList, seven, "troupe")),
+        [["troupe", 6109, [1, 9], null]],
+      );
+      const eleven = [1, 2, 3, 4].reduce((army) => size(army, 1), seven);
+      expect(
+        problems,
+        "given up at eleven",
+        mountShort(dropMounts(mountCatalogues, mountList, eleven, "troupe")),
+        [["troupe", 6109, [1, 10], null]],
+      );
+      const five = mountTake([mountAdd(6102, "squad")], "squad", keys);
+      expect(problems, "no floor row", fields(five[0]), [["Trooper", 4, 4]]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-209",
+    label:
+      "the editor's row for a mount option leaves out the words bought from Support and keeps the rest of the note (LB-256)",
+    source: MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const note = (entryId: number) => {
+        const unit = mountAdd(entryId, "unit");
+        return mountOffer(
+          mountCatalogues,
+          mountList,
+          unit,
+          [unit],
+          mountPrices([unit]),
+        )?.option.note;
+      };
+      expect(problems, "plain", note(6102), "May ride Bikes.");
+      expect(
+        problems,
+        "linked",
+        note(6109),
+        'May ride <a href="/x">Jetbikes</a>. A squad on Jetbikes needs only five models.',
+      );
+      expect(
+        problems,
+        "stored",
+        mountCatalogues.get(61)?.unitOptions.find((row) => row.id === 691)
+          ?.note,
+        "May ride Bikes bought from Support.",
       );
       return problems;
     },
@@ -11037,4 +11685,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...webCases,
   ...boughtCases,
   ...rideCases,
+  ...mountCases,
 ];

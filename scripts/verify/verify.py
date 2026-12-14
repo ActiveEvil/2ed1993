@@ -122,6 +122,9 @@ ride_option wants a whole-unit support option on every squad a ride open to
 squads can carry: the targets of its squads-side transport rows, or without
 them every entry in the list's SQUAD_BANDS, less any squad every profile of
 which wears armour that bars bikes when the ride is a bike (BF-14, BF-17).
+support_phrase holds LB-256: a support option's note has " bought from
+Support" once or not at all, in those words, since the builder's editor drops
+the phrase by matching it.
 requirement_attachment wants attachment rows covering every profile of a
 character whose entry note or unit option notes match JOINS (which takes
 "stands in for a unit's officer" but not "the army's"), magazine asides
@@ -1152,10 +1155,30 @@ def stand_in_checks(req):
                    f"in it has a note that stands in for another")
 
 
+SUPPORT_PHRASE = " bought from Support"
+
+
+def support_note_checks(req):
+    lists = defaultdict(set)
+    for e in req["lineup"]:
+        lists[e["u"]].add(e["l"])
+    for option in req["options"]:
+        if option.get("g") != "support":
+            continue
+        note = option.get("note") or ""
+        exact = note.count(SUPPORT_PHRASE)
+        if exact > 1 or note.lower().count("from support") != exact:
+            for l in sorted(lists[option["u"]]) or [None]:
+                yield (l, "support_phrase", "unit_option", f"{l}:{option['id']}",
+                       f"unit_options {option['id']}: the note holds "
+                       f"{SUPPORT_PHRASE.strip()!r} {exact} times, or in other words")
+
+
 def cross_list_checks(req):
     yield from unwritten_checks(req)
     yield from commander_checks(req)
     yield from ride_checks(req)
+    yield from support_note_checks(req)
     yield from attachment_checks(req)
     if "restrictions" in req:
         yield from option_checks(req)
