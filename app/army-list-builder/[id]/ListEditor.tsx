@@ -27,6 +27,7 @@ import {
   type BandGroup,
   type BlockLine,
   type CountLine,
+  type CountedRow,
   type GoneChoice,
   type MountGroup,
   MUST_TAKE_ONE_OF,
@@ -81,6 +82,7 @@ import {
   stepSet,
   stepStarting,
   stepCount,
+  stepCountedWeapon,
   stepDatafax,
   stepItem,
   stepOption,
@@ -943,6 +945,57 @@ const UnitBlock: React.FC<{
     );
   };
 
+  const countedPair = (
+    name: string,
+    count: number,
+    more: boolean,
+    rowId: number,
+    load: number | null,
+  ) => (
+    <span className="flex shrink-0 items-baseline gap-x-6">
+      {([-1, 1] as const).map((by) => (
+        <ChipButton
+          key={by}
+          glyph={by < 0 ? MINUS : "+"}
+          label={`One ${by < 0 ? "fewer" : "more"} ${name}`}
+          disabled={by < 0 ? count === 0 : !more}
+          hold
+          onClick={() =>
+            onArmy((held) =>
+              stepCountedWeapon(catalogues, held, unit.key, rowId, load, by),
+            )
+          }
+        />
+      ))}
+    </span>
+  );
+
+  const countedRow = (row: CountedRow, at: number) => [
+    <li key={`counted-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
+      <div className="min-w-0">{row.name}</div>
+      {figure(row.price)}
+      {row.free || row.loads.length > 0
+        ? null
+        : countedPair(row.name, row.count, row.more, row.rowId, null)}
+    </li>,
+    ...row.loads.map((load) => (
+      <li
+        key={`counted-${row.rowId}-load-${load.id}`}
+        className={clsx(LINE_CLASS, INDENTS[at + 1])}
+      >
+        <div className="min-w-0">{load.name}</div>
+        {figure(load.price)}
+        {countedPair(
+          `${row.name} (${load.name})`,
+          load.count,
+          load.more,
+          row.rowId,
+          load.id,
+        )}
+      </li>
+    )),
+  ];
+
   const mountRows = () =>
     mounts
       ? [
@@ -1005,6 +1058,21 @@ const UnitBlock: React.FC<{
               )}
             </li>
           )),
+          ...mounts.weapons.flatMap((group) => [
+            ...(group.head === null
+              ? []
+              : [
+                  <li
+                    key={`${group.key}-head`}
+                    className={clsx(PLAIN_CLASS, INDENTS[1])}
+                  >
+                    {group.head}
+                  </li>,
+                ]),
+            ...group.rows.flatMap((row) =>
+              countedRow(row, group.head === null ? 1 : 2),
+            ),
+          ]),
           ...mounts.groups.map((group) => (
             <SectionRows
               key={group.key}

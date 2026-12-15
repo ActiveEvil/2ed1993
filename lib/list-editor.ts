@@ -5143,6 +5143,30 @@ export type MountLine = {
   more: boolean;
 };
 
+export type CountedLoad = {
+  id: number;
+  name: string;
+  price: string | null;
+  count: number;
+  more: boolean;
+};
+
+export type CountedRow = {
+  rowId: number;
+  name: string;
+  price: string | null;
+  count: number;
+  free: boolean;
+  more: boolean;
+  loads: CountedLoad[];
+};
+
+export type CountedGroup = {
+  key: string;
+  head: string | null;
+  rows: CountedRow[];
+};
+
 export type MountOffer = {
   optionId: number;
   name: string;
@@ -5153,6 +5177,7 @@ export type MountOffer = {
   taken: boolean;
   mounts: MountLine[];
   groups: MountGroup[];
+  weapons: CountedGroup[];
 };
 
 type Squad = { held: Held; option: CatalogueOption; kinds: Entry[] };
@@ -5223,25 +5248,449 @@ const isApart = (mount: UnitTaken) => (mount.vehicleCards ?? []).length > 0;
 const countedMounts = (army: UnitTaken[], unit: UnitTaken) =>
   squadMounts(army, unit).filter((mount) => !isApart(mount));
 
-function regathered(army: UnitTaken[], unit: UnitTaken): UnitTaken[] {
+// LB-253, LB-254, LB-259
+function countedRows(catalogues: Catalogues, mount: UnitTaken) {
+  const held = heldOf(catalogues, mount);
+  const rows = held ? datafaxRows(held) : [];
+  return {
+    held,
+    rows,
+    stepped: rows.filter(
+      (row) =>
+        row.built_in_of === null && !isFixed(row) && freeOf(rows, row) !== row,
+    ),
+  };
+}
+
+const carriedBy = (pick: DatafaxPick, mount: UnitTaken) =>
+  pick.vehicles ?? mountsIn(mount);
+
+const takenOn = (mount: UnitTaken, ids: number[]) =>
+  sum(
+    mount.datafaxWeapons
+      .filter((pick) => ids.includes(pick.rowId))
+      .map((pick) => carriedBy(pick, mount)),
+  );
+
+const sharing = (stepped: DatafaxRow[], row: DatafaxRow) =>
+  (row.alternative === 0
+    ? [row]
+    : stepped.filter(
+        (other) =>
+          other.alternative === row.alternative &&
+          other.optional === row.optional,
+      )
+  ).map((each) => each.id);
+
+const sharedGroups = (stepped: DatafaxRow[]) =>
+  stepped.reduce<number[][]>(
+    (groups, row) =>
+      groups.some((ids) => ids.includes(row.id))
+        ? groups
+        : [...groups, sharing(stepped, row)],
+    [],
+  );
+
+function limitRows(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  entryId: number,
+  rowId?: number,
+) {
+  return (catalogues.get(unit.listId)?.requirements ?? []).filter(
+    (item) =>
+      item.kind === "mount" &&
+      item.mode === "squads" &&
+      item.target_datafax_weapon_id !== null &&
+      (rowId === undefined || item.target_datafax_weapon_id === rowId) &&
+      item.count !== null &&
+      item.target_entry_id === unit.entryId &&
+      item.entry_id === entryId,
+  );
+}
+
+// LB-83
+function overLimit(
+  army: UnitTaken[],
+  unit: UnitTaken,
+  item: { entry_id: number | null; count: number | null },
+  rowId: number,
+): number {
+  const carriers = squadMounts(army, unit).filter(
+    (mount) => mount.entryId === item.entry_id,
+  );
+  const allowed = Math.floor(sum(carriers.map(mountsIn)) / Number(item.count));
+  const picked = sum(
+    carriers.flatMap((mount) =>
+      mount.datafaxWeapons
+        .filter((pick) => pick.rowId === rowId)
+        .map((pick) => carriedBy(pick, mount)),
+    ),
+  );
+  return picked - allowed;
+}
+
+function roomOn(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+  mount: UnitTaken,
+  row: DatafaxRow,
+): number {
+  const { stepped } = countedRows(catalogues, mount);
+  return Math.min(
+    mountsIn(mount) - takenOn(mount, sharing(stepped, row)),
+    ...limitRows(catalogues, unit, mount.entryId, row.id).map(
+      (item) => -overLimit(army, unit, item, row.id),
+    ),
+  );
+}
+
+function cutFromEnd(
+  mount: UnitTaken,
+  ids: number[],
+  over: number,
+): DatafaxPick[] {
+  let left = over;
+  const picks = [...mount.datafaxWeapons];
+  for (let at = picks.length - 1; at >= 0 && left > 0; at -= 1) {
+    const pick = picks[at];
+    if (!ids.includes(pick.rowId)) {
+      continue;
+    }
+    const cut = Math.min(carriedBy(pick, mount), left);
+    left -= cut;
+    const kept = carriedBy(pick, mount) - cut;
+    if (kept === 0) {
+      picks.splice(at, 1);
+    } else {
+      picks[at] = { ...pick, vehicles: kept };
+    }
+  }
+  return picks;
+}
+
+function pinned(catalogues: Catalogues, mount: UnitTaken): UnitTaken {
+  const ids = countedRows(catalogues, mount).stepped.map((row) => row.id);
+  const loose = (pick: DatafaxPick) =>
+    ids.includes(pick.rowId) && pick.vehicles === undefined;
+  return mount.datafaxWeapons.some(loose)
+    ? {
+        ...mount,
+        datafaxWeapons: mount.datafaxWeapons.map((pick) =>
+          loose(pick) ? { ...pick, vehicles: mountsIn(mount) } : pick,
+        ),
+      }
+    : mount;
+}
+
+// LB-260
+function joined(
+  catalogues: Catalogues,
+  into: UnitTaken,
+  from: UnitTaken,
+): DatafaxPick[] {
+  const ids = countedRows(catalogues, from).stepped.map((row) => row.id);
+  return from.datafaxWeapons
+    .filter((pick) => ids.includes(pick.rowId))
+    .reduce((picks, pick) => {
+      const count = carriedBy(pick, from);
+      const at = picks.findIndex(
+        (each) =>
+          each.rowId === pick.rowId && each.ammunitionId === pick.ammunitionId,
+      );
+      return at < 0
+        ? [...picks, { ...pick, vehicles: count }]
+        : picks.map((each, index) =>
+            index === at
+              ? { ...each, vehicles: carriedBy(each, into) + count }
+              : each,
+          );
+    }, into.datafaxWeapons);
+}
+
+function regathered(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): UnitTaken[] {
   const kept = new Map<number, UnitTaken>();
-  const grown = new Map<string, UnitTaken>();
   const gone = new Set<string>();
   for (const mount of countedMounts(army, unit)) {
     const first = kept.get(mount.entryId);
     if (!first) {
-      kept.set(mount.entryId, mount);
+      kept.set(mount.entryId, pinned(catalogues, mount));
       continue;
     }
-    const held = grown.get(first.key) ?? first;
-    grown.set(first.key, withMounts(held, mountsIn(held) + mountsIn(mount)));
+    kept.set(
+      mount.entryId,
+      withMounts(
+        { ...first, datafaxWeapons: joined(catalogues, first, mount) },
+        mountsIn(first) + mountsIn(mount),
+      ),
+    );
     gone.add(mount.key);
   }
-  return gone.size === 0
-    ? army
-    : army.flatMap((each) =>
-        gone.has(each.key) ? [] : [grown.get(each.key) ?? each],
+  const byKey = new Map([...kept.values()].map((mount) => [mount.key, mount]));
+  const moved =
+    gone.size > 0 ||
+    army.some((each) => byKey.has(each.key) && byKey.get(each.key) !== each);
+  return moved
+    ? army.flatMap((each) =>
+        gone.has(each.key) ? [] : [byKey.get(each.key) ?? each],
+      )
+    : army;
+}
+
+function fitted(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): UnitTaken[] {
+  let held = army;
+  const swap = (mount: UnitTaken, picks: DatafaxPick[]) => {
+    held = held.map((each) =>
+      each.key === mount.key ? { ...each, datafaxWeapons: picks } : each,
+    );
+  };
+  for (const mount of countedMounts(held, unit)) {
+    const { stepped } = countedRows(catalogues, mount);
+    let current = mount;
+    for (const ids of sharedGroups(stepped)) {
+      const over = takenOn(current, ids) - mountsIn(current);
+      if (over > 0) {
+        current = {
+          ...current,
+          datafaxWeapons: cutFromEnd(current, ids, over),
+        };
+      }
+    }
+    if (current !== mount) {
+      swap(mount, current.datafaxWeapons);
+    }
+  }
+  const entries = [...new Set(squadMounts(held, unit).map((m) => m.entryId))];
+  for (const entryId of entries) {
+    for (const item of limitRows(catalogues, unit, entryId)) {
+      const rowId = Number(item.target_datafax_weapon_id);
+      let over = overLimit(held, unit, item, rowId);
+      const counted = countedMounts(held, unit).filter(
+        (mount) => mount.entryId === entryId,
       );
+      for (const mount of counted) {
+        if (over <= 0) {
+          break;
+        }
+        const before = takenOn(mount, [rowId]);
+        swap(mount, cutFromEnd(mount, [rowId], over));
+        over -= before;
+      }
+      const apart = squadMounts(held, unit)
+        .filter((mount) => mount.entryId === entryId && isApart(mount))
+        .reverse();
+      for (const mount of apart) {
+        if (over <= 0) {
+          break;
+        }
+        if (takenOn(mount, [rowId]) > 0) {
+          const dropped = dropDatafax(catalogues, mount, rowId);
+          held = held.map((each) => (each.key === mount.key ? dropped : each));
+          over -= 1;
+        }
+      }
+    }
+  }
+  return held;
+}
+
+export function stepCountedWeapon(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  squadKey: string,
+  rowId: number,
+  ammunitionId: number | null,
+  by: 1 | -1,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  const mount = unit && countedMounts(army, unit)[0];
+  if (!unit || !mount) {
+    return army;
+  }
+  const row = countedRows(catalogues, mount).stepped.find(
+    (each) => each.id === rowId,
+  );
+  const loads = row?.datafax_weapon_ammunition ?? [];
+  const load =
+    loads.length > 1
+      ? loads.find((each) => each.id === ammunitionId)
+      : loads[0];
+  if (!row || (loads.length > 1 && !load)) {
+    return army;
+  }
+  const same = (pick: DatafaxPick) =>
+    pick.rowId === rowId && pick.ammunitionId === load?.id;
+  const at = mount.datafaxWeapons.findIndex(same);
+  const count = at < 0 ? 0 : carriedBy(mount.datafaxWeapons[at], mount);
+  if (by > 0 ? roomOn(catalogues, army, unit, mount, row) <= 0 : count === 0) {
+    return army;
+  }
+  const picks =
+    at < 0
+      ? [
+          ...mount.datafaxWeapons,
+          { rowId, ...(load ? { ammunitionId: load.id } : {}), vehicles: 1 },
+        ]
+      : count + by === 0
+        ? mount.datafaxWeapons.filter((_, index) => index !== at)
+        : mount.datafaxWeapons.map((pick, index) =>
+            index === at ? { ...pick, vehicles: count + by } : pick,
+          );
+  return army.map((each) =>
+    each.key === mount.key ? { ...each, datafaxWeapons: picks } : each,
+  );
+}
+
+function countedOffer(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): CountedGroup[] {
+  const mount = countedMounts(army, unit)[0];
+  if (!mount) {
+    return [];
+  }
+  const { held, rows, stepped } = countedRows(catalogues, mount);
+  if (!held) {
+    return [];
+  }
+  const vehicle = held.vehicle?.unit.name ?? "";
+  const rowOf = (row: DatafaxRow): CountedRow => {
+    const free = freeOf(rows, row) === row;
+    const room = free ? 0 : roomOn(catalogues, army, unit, mount, row);
+    const picks = mount.datafaxWeapons.filter((pick) => pick.rowId === row.id);
+    return {
+      rowId: row.id,
+      name: datafaxText(held.catalogue, row),
+      price: row.points ? formatPoints(row.points) : null,
+      count: free
+        ? mountsIn(mount) - takenOn(mount, sharing(stepped, row))
+        : takenOn(mount, [row.id]),
+      free,
+      more: room > 0,
+      loads:
+        row.datafax_weapon_ammunition.length > 1
+          ? row.datafax_weapon_ammunition.map((load) => {
+              const more = (load.points ?? row.points ?? 0) - (row.points ?? 0);
+              return {
+                id: load.id,
+                name: load.weapon_profiles?.name ?? "",
+                price: more > 0 ? `+${formatPoints(more)}` : null,
+                count: sum(
+                  picks
+                    .filter((pick) => pick.ammunitionId === load.id)
+                    .map((pick) => carriedBy(pick, mount)),
+                ),
+                more: room > 0,
+              };
+            })
+          : [],
+    };
+  };
+  const groups: CountedGroup[] = [];
+  for (const row of rows) {
+    if (row.built_in_of !== null || isFixed(row)) {
+      continue;
+    }
+    if (row.alternative === 0) {
+      groups.push({ key: `counted-${row.id}`, head: null, rows: [rowOf(row)] });
+      continue;
+    }
+    const key = `counted-${row.optional ? "may" : "must"}-${row.alternative}`;
+    const group = groups.find((each) => each.key === key);
+    if (group) {
+      group.rows.push(rowOf(row));
+    } else {
+      groups.push({
+        key,
+        head: row.optional ? `${vehicle} ${DASH} one of` : MUST_TAKE_ONE_OF,
+        rows: [rowOf(row)],
+      });
+    }
+  }
+  return groups;
+}
+
+function countedLines(
+  catalogues: Catalogues,
+  mount: UnitTaken,
+  price: UnitPrice | undefined,
+): { fixed: string | null; taken: DatafaxLine[] } {
+  const { held, rows, stepped } = countedRows(catalogues, mount);
+  if (!held) {
+    return { fixed: null, taken: [] };
+  }
+  const { catalogue } = held;
+  const all = mountsIn(mount);
+  const fixed = rows
+    .filter((row) => row.built_in_of === null)
+    .flatMap((row) => {
+      if (isFixed(row)) {
+        return [datafaxText(catalogue, row)];
+      }
+      if (freeOf(rows, row) !== row) {
+        return [];
+      }
+      const left = all - takenOn(mount, sharing(stepped, row));
+      const text = datafaxText(catalogue, row);
+      return left <= 0 ? [] : [left < all ? `${text} ${TIMES}${left}` : text];
+    });
+  const taken = stepped.flatMap((row): DatafaxLine[] => {
+    const picks = mount.datafaxWeapons.filter((pick) => pick.rowId === row.id);
+    const count = takenOn(mount, [row.id]);
+    if (count === 0) {
+      return [];
+    }
+    const name = datafaxText(catalogue, row);
+    const loads =
+      row.datafax_weapon_ammunition.length > 1
+        ? row.datafax_weapon_ammunition.flatMap((load) => {
+            const loaded = sum(
+              picks
+                .filter((pick) => pick.ammunitionId === load.id)
+                .map((pick) => carriedBy(pick, mount)),
+            );
+            const loadName = load.weapon_profiles?.name ?? "";
+            return loaded === 0
+              ? []
+              : [count === 1 ? loadName : `${loaded} ${loadName}`];
+          })
+        : [];
+    const amount = sum(
+      (price?.lines ?? [])
+        .filter(
+          (line) =>
+            line.key === "datafax_weapon" &&
+            line.rows.some(
+              (ref) => ref.table === "datafax_weapons" && ref.id === row.id,
+            ),
+        )
+        .map((line) => line.amount),
+    );
+    return [
+      {
+        rowId: row.id,
+        name,
+        label: `${count > 1 ? `${name} ${TIMES}${count}` : name}${loads.length > 0 ? ` (${loads.join(", ")})` : ""}`,
+        price: amount === 0 ? NO_PRICE : formatPoints(amount),
+        swapped: 0,
+        stepped: false,
+        more: false,
+        holdFewer: false,
+        holdMore: false,
+      },
+    ];
+  });
+  return { fixed: fixed.length > 0 ? fixed.join(", ") : null, taken };
 }
 
 const placedAfter = (
@@ -5317,7 +5766,17 @@ export function reconcileMounts(
     }
     const squad = squadOf(catalogues, list, unit);
     return squad && isRiding(squad, unit)
-      ? inStep(catalogues, squad, unit, regathered(held, unit), keyOf)
+      ? fitted(
+          catalogues,
+          inStep(
+            catalogues,
+            squad,
+            unit,
+            regathered(catalogues, held, unit),
+            keyOf,
+          ),
+          unit,
+        )
       : held;
   }, army);
 }
@@ -5346,16 +5805,36 @@ export function setMountApart(
     return army;
   }
   const left = mountsIn(counted) - 1;
+  let staying = pinned(catalogues, counted);
+  let leaving = carded;
+  // LB-261
+  for (const ids of sharedGroups(countedRows(catalogues, counted).stepped)) {
+    if (takenOn(staying, ids) <= left) {
+      continue;
+    }
+    const last = staying.datafaxWeapons.findLast((pick) =>
+      ids.includes(pick.rowId),
+    );
+    if (!last) {
+      continue;
+    }
+    staying = { ...staying, datafaxWeapons: cutFromEnd(staying, ids, 1) };
+    const armed = stepDatafax(catalogues, leaving, last.rowId, 1);
+    leaving =
+      last.ammunitionId === undefined
+        ? armed
+        : loadDatafax(catalogues, armed, last.rowId, last.ammunitionId);
+  }
   return placedAfter(
     army.flatMap((each) =>
       each.key !== counted.key
         ? [each]
         : left === 0
           ? []
-          : [withMounts(each, left)],
+          : [withMounts(staying, left)],
     ),
     squadKey,
-    carded,
+    leaving,
   );
 }
 
@@ -5570,6 +6049,10 @@ export function mountOffer(
       taken && squad.kinds.length === 1
         ? mountGroups(catalogues, list, unit, army)
         : [],
+    weapons:
+      taken && squad.kinds.length === 1
+        ? countedOffer(catalogues, army, unit)
+        : [],
   };
 }
 
@@ -5672,6 +6155,32 @@ function mountBlockLines(
     ],
     ...lines.flatMap((line): [BlockLabel, BlockLine][] => {
       const mount = counted.find((each) => each.entryId === line.entryId);
+      if (mount && countedRows(catalogues, mount).rows.length > 0) {
+        const own = countedLines(catalogues, mount, prices.get(mount.key));
+        return [
+          ...(own.fixed === null
+            ? []
+            : [
+                [
+                  label,
+                  {
+                    kind: "plain",
+                    key: `${line.key}-datafax-fixed`,
+                    label: own.fixed,
+                  },
+                ] satisfies [BlockLabel, BlockLine],
+              ]),
+          ...own.taken.map((taken): [BlockLabel, BlockLine] => [
+            label,
+            {
+              kind: "datafax",
+              key: `${line.key}-datafax-${taken.rowId}`,
+              line: taken,
+              of: mount.key,
+            },
+          ]),
+        ];
+      }
       return (
         mount ? blockGroups(catalogues, list, mount, undefined, [mount]) : []
       ).flatMap((group) =>

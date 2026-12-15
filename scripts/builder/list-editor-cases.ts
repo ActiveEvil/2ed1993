@@ -66,6 +66,7 @@ import {
   startingLines,
   stepCard,
   stepCount,
+  stepCountedWeapon,
   stepDatafax,
   stepSet,
   stepStarting,
@@ -11714,6 +11715,582 @@ const cardMountCases: ListEditorCase[] = [
   },
 ];
 
+const LAUNCHER = 9602;
+const FRAG = 9611;
+const BLIND = 9612;
+const CANNON = 9604;
+
+const weaponMountCatalogues = new Map([
+  [
+    61,
+    {
+      ...cardMountCatalogues.get(61),
+      datafaxWeapons: [
+        fax(9601, 6103, 1, 0, {
+          quantity: 2,
+          linked_group: 1,
+          name_as_printed: "Boltgun",
+        }),
+        fax(LAUNCHER, 6103, 2, 1, {
+          optional: true,
+          points: 5,
+          name_as_printed: "Auto-Launcher",
+          datafax_weapon_ammunition: [
+            faxLoad(FRAG, "Frag", 0),
+            faxLoad(BLIND, "Blind", 1),
+          ],
+        }),
+        fax(9603, 6110, 3, 0, {
+          quantity: 2,
+          linked_group: 1,
+          alternative: 1,
+          name_as_printed: "Shuriken Catapult",
+        }),
+        fax(CANNON, 6110, 4, 1, {
+          alternative: 1,
+          points: 5,
+          name_as_printed: "Shuriken Shrieker Cannon",
+        }),
+        fax(9605, 6108, 5, 0, {
+          quantity: 2,
+          linked_group: 1,
+          name_as_printed: "Autocannon",
+        }),
+      ],
+      requirements: [
+        ...(cardMountCatalogues.get(61) as unknown as Catalogue).requirements,
+        {
+          ...mountNeed(8, 6110, 6109),
+          target_datafax_weapon_id: CANNON,
+          count: 3,
+        },
+      ],
+    } as unknown as Catalogue,
+  ],
+]);
+
+const weaponPrices = (army: UnitTaken[]) =>
+  new Map(
+    priceList(weaponMountCatalogues, army).units.map((price) => [
+      price.unitKey,
+      price,
+    ]),
+  );
+
+const weaponRiding = (entryId: number, keys: () => string) =>
+  takeMounts(
+    weaponMountCatalogues,
+    mountList,
+    [
+      unitToAdd(
+        weaponMountCatalogues,
+        mountList,
+        entryId,
+        undefined,
+        "squad",
+      ) as UnitTaken,
+    ],
+    "squad",
+    keys,
+  );
+
+const weaponChange = (
+  army: UnitTaken[],
+  key: string,
+  next: (unit: UnitTaken) => UnitTaken,
+  keys: () => string,
+) =>
+  reconcileMounts(
+    weaponMountCatalogues,
+    mountList,
+    army.map((unit) =>
+      unit.key === key
+        ? reconcileVehicleCards(weaponMountCatalogues, next(unit))
+        : unit,
+    ),
+    keys,
+  );
+
+const weaponSteps = (
+  army: UnitTaken[],
+  field: string,
+  times: number,
+  by: 1 | -1,
+  keys: () => string,
+) => {
+  let held = army;
+  for (let step = 0; step < times; step += 1) {
+    held = weaponChange(
+      held,
+      "squad",
+      (unit) => stepCount(weaponMountCatalogues, unit, field, by),
+      keys,
+    );
+  }
+  return held;
+};
+
+const weaponStep = (
+  army: UnitTaken[],
+  rowId: number,
+  load: number | null,
+  by: 1 | -1,
+  times = 1,
+) => {
+  let held = army;
+  for (let step = 0; step < times; step += 1) {
+    held = stepCountedWeapon(
+      weaponMountCatalogues,
+      held,
+      "squad",
+      rowId,
+      load,
+      by,
+    );
+  }
+  return held;
+};
+
+const weaponOffer = (army: UnitTaken[]) =>
+  mountOffer(
+    weaponMountCatalogues,
+    mountList,
+    army[0],
+    army,
+    weaponPrices(army),
+  )?.weapons.map((group) => [
+    group.head,
+    group.rows.map((row) => [
+      row.name,
+      row.price,
+      row.count,
+      row.free,
+      row.more,
+      row.loads.map((load) => [load.name, load.price, load.count, load.more]),
+    ]),
+  ]);
+
+const weaponBlock = (army: UnitTaken[]) => {
+  const prices = weaponPrices(army);
+  return blockGroups(
+    weaponMountCatalogues,
+    mountList,
+    army[0],
+    prices.get(army[0].key),
+    army,
+    prices,
+  ).map((group) => [
+    group.label,
+    group.lines.map((line) =>
+      line.kind === "plain"
+        ? [line.kind, line.label]
+        : line.kind === "datafax"
+          ? [line.kind, line.line.label, line.line.price, line.of ?? null]
+          : line.kind === "mountOption"
+            ? [line.kind, line.line.label, line.line.price]
+            : line.kind === "mountApart"
+              ? [line.kind, line.line.name, line.line.price]
+              : [line.kind],
+    ),
+  ]);
+};
+
+const weaponPicks = (army: UnitTaken[], key: string) =>
+  (army.find((unit) => unit.key === key)?.datafaxWeapons ?? []).map((pick) => [
+    pick.rowId,
+    pick.ammunitionId ?? null,
+    pick.vehicles ?? null,
+  ]);
+
+const weaponApart = (army: UnitTaken[], cardId: number, keys: () => string) =>
+  setMountApart(
+    weaponMountCatalogues,
+    mountList,
+    army,
+    "squad",
+    "made-1",
+    cardId,
+    keys,
+  );
+
+const WEAPON_MOUNT_SOURCE = "LB-253, LB-254, LB-259 to LB-261";
+
+const weaponMountCases: ListEditorCase[] = [
+  {
+    id: "LE-217",
+    label:
+      "a squad on Bikes is offered the launcher beneath the option, its loads stepped one launcher at a time; the block holds the launchers as one line with their loads, price and the mounts' own key (LB-254, LB-259)",
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const ten = weaponSteps(weaponRiding(6102, keys), "61022", 5, 1, keys);
+      expect(problems, "offer before", weaponOffer(ten), [
+        [
+          null,
+          [
+            [
+              "Auto-Launcher",
+              "5pts",
+              0,
+              false,
+              true,
+              [
+                ["Frag", null, 0, true],
+                ["Blind", null, 0, true],
+              ],
+            ],
+          ],
+        ],
+      ]);
+      const armed = weaponStep(
+        weaponStep(ten, LAUNCHER, FRAG, 1, 3),
+        LAUNCHER,
+        BLIND,
+        1,
+      );
+      expect(problems, "picks", weaponPicks(armed, "made-1"), [
+        [LAUNCHER, FRAG, 3],
+        [LAUNCHER, BLIND, 1],
+      ]);
+      expect(problems, "block", weaponBlock(armed), [
+        [
+          "Vehicle",
+          [
+            ["mountOption", "Bike ×10", "200pts"],
+            ["plain", "2 × Boltgun"],
+            [
+              "datafax",
+              "Auto-Launcher ×4 (3 Frag, 1 Blind)",
+              "20pts",
+              "made-1",
+            ],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "block price",
+        blockPrice(weaponPrices(armed), armed, armed[0])?.total,
+        320,
+      );
+      expect(
+        problems,
+        "breaches",
+        checkRequirements(weaponMountCatalogues, armed, { hostListId: 61 }),
+        [],
+      );
+      expect(
+        problems,
+        "fits",
+        fitsCatalogue(weaponMountCatalogues, armed),
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-218",
+    label:
+      'the launchers never exceed the mounts: at five of five "+" is off and a step up does nothing; a step down takes one off and stops at none (LB-254)',
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const five = weaponRiding(6102, keys);
+      const full = weaponStep(five, LAUNCHER, FRAG, 1, 5);
+      expect(problems, "full", weaponPicks(full, "made-1"), [
+        [LAUNCHER, FRAG, 5],
+      ]);
+      expect(
+        problems,
+        "a sixth",
+        weaponStep(full, LAUNCHER, BLIND, 1) === full,
+        true,
+      );
+      expect(
+        problems,
+        "rows off",
+        mountOffer(
+          weaponMountCatalogues,
+          mountList,
+          full[0],
+          full,
+          weaponPrices(full),
+        )?.weapons[0].rows[0].loads.map((load) => [
+          load.name,
+          load.price,
+          load.count,
+          load.more,
+        ]),
+        [
+          ["Frag", null, 5, false],
+          ["Blind", null, 0, false],
+        ],
+      );
+      const down = weaponStep(full, LAUNCHER, FRAG, -1);
+      expect(problems, "one off", weaponPicks(down, "made-1"), [
+        [LAUNCHER, FRAG, 4],
+      ]);
+      expect(
+        problems,
+        "none of Blind to take off",
+        weaponStep(down, LAUNCHER, BLIND, -1) === down,
+        true,
+      );
+      expect(
+        problems,
+        "a load that is not the launcher's",
+        weaponStep(five, LAUNCHER, 9999, 1) === five,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-219",
+    label:
+      'one launcher reads with its load alone, and the block\'s "×" gives up every launcher on the counted mounts (LB-259)',
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const one = weaponStep(weaponRiding(6102, keys), LAUNCHER, BLIND, 1);
+      expect(problems, "block", weaponBlock(one)[0][1].slice(1), [
+        ["plain", "2 × Boltgun"],
+        ["datafax", "Auto-Launcher (Blind)", "5pts", "made-1"],
+      ]);
+      const four = weaponStep(
+        weaponStep(one, LAUNCHER, FRAG, 1, 3),
+        LAUNCHER,
+        BLIND,
+        -1,
+      );
+      const gone = weaponChange(
+        four,
+        "made-1",
+        (unit) => dropDatafax(weaponMountCatalogues, unit, LAUNCHER),
+        keys,
+      );
+      expect(problems, "picks", weaponPicks(gone, "made-1"), []);
+      expect(problems, "block", weaponBlock(gone)[0][1].slice(1), [
+        ["plain", "2 × Boltgun"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-220",
+    label:
+      "a squad on Jetbikes takes the cannon in place of the Catapults one mount at a time, held to one in three by the list's limit; the block counts the Catapults kept once some are given up (LB-253, LB-83)",
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const five = weaponRiding(6109, keys);
+      expect(problems, "offer", weaponOffer(five), [
+        [
+          "Must take one of",
+          [
+            ["2 × Shuriken Catapult", null, 5, true, false, []],
+            ["Shuriken Shrieker Cannon", "5pts", 0, false, true, []],
+          ],
+        ],
+      ]);
+      expect(problems, "block bare", weaponBlock(five)[0][1].slice(1), [
+        ["plain", "2 × Shuriken Catapult"],
+      ]);
+      const one = weaponStep(five, CANNON, null, 1);
+      expect(
+        problems,
+        "a second past the limit",
+        weaponStep(one, CANNON, null, 1) === one,
+        true,
+      );
+      expect(problems, "block", weaponBlock(one)[0][1].slice(1), [
+        ["plain", "2 × Shuriken Catapult ×4"],
+        ["datafax", "Shuriken Shrieker Cannon", "5pts", "made-1"],
+      ]);
+      const six = weaponSteps(one, "61092", 1, 1, keys);
+      const two = weaponStep(six, CANNON, null, 1);
+      expect(
+        problems,
+        "picks at six",
+        weaponPicks(two, "made-1").filter((pick) => pick[0] === CANNON),
+        [[CANNON, null, 2]],
+      );
+      expect(problems, "block at six", weaponBlock(two)[0][1].slice(1), [
+        ["plain", "2 × Shuriken Catapult ×4"],
+        ["datafax", "Shuriken Shrieker Cannon ×2", "10pts", "made-1"],
+      ]);
+      expect(
+        problems,
+        "breaches",
+        checkRequirements(weaponMountCatalogues, two, { hostListId: 61 }),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-221",
+    label:
+      "a squad stepped down gives up what no longer fits: the cannon past the list's limit, and a launcher past the mounts, the last taken first (LB-253's default, LB-254)",
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const jet = weaponStep(
+        weaponSteps(weaponRiding(6109, keys), "61092", 1, 1, keys),
+        CANNON,
+        null,
+        1,
+        2,
+      );
+      const down = weaponSteps(jet, "61092", 1, -1, keys);
+      expect(
+        problems,
+        "cannon",
+        weaponPicks(down, "made-1").filter((pick) => pick[0] === CANNON),
+        [[CANNON, null, 1]],
+      );
+      const bikes = weaponStep(
+        weaponStep(
+          weaponSteps(weaponRiding(6102, keys), "61022", 1, 1, keys),
+          LAUNCHER,
+          FRAG,
+          1,
+          4,
+        ),
+        LAUNCHER,
+        BLIND,
+        1,
+        2,
+      );
+      const fewer = weaponSteps(bikes, "61022", 1, -1, keys);
+      expect(problems, "launchers", weaponPicks(fewer, fewer[1].key), [
+        [LAUNCHER, FRAG, 4],
+        [LAUNCHER, BLIND, 1],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-222",
+    label:
+      "a mount set apart takes with it a launcher the counted mounts can no longer hold, with the load taken last; with room left it goes without (LB-261)",
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const full = weaponStep(
+        weaponStep(weaponRiding(6102, keys), LAUNCHER, FRAG, 1, 4),
+        LAUNCHER,
+        BLIND,
+        1,
+      );
+      const apart = weaponApart(full, SEARCHLIGHT, keys);
+      expect(problems, "counted", weaponPicks(apart, "made-1"), [
+        [LAUNCHER, FRAG, 4],
+      ]);
+      expect(problems, "set apart", weaponPicks(apart, "made-2"), [
+        [LAUNCHER, BLIND, null],
+      ]);
+      expect(problems, "block", weaponBlock(apart), [
+        [
+          "Vehicle",
+          [
+            ["mountOption", "Bike ×4", "80pts"],
+            ["plain", "2 × Boltgun"],
+            ["datafax", "Auto-Launcher ×4 (4 Frag)", "20pts", "made-1"],
+            ["mountApart", "Bike", "20pts"],
+            ["plain", "2 × Boltgun"],
+            ["datafax", "Auto-Launcher (Blind)", "5pts", "made-2"],
+            ["vehicleCard"],
+          ],
+        ],
+      ]);
+      const some = weaponStep(
+        weaponRiding(6102, mountKeys()),
+        LAUNCHER,
+        FRAG,
+        1,
+        2,
+      );
+      const roomy = weaponApart(some, SEARCHLIGHT, mountKeys());
+      expect(problems, "roomy counted", weaponPicks(roomy, "made-1"), [
+        [LAUNCHER, FRAG, 2],
+      ]);
+      expect(problems, "roomy set apart", weaponPicks(roomy, "made-2"), []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-223",
+    label:
+      "a mount set apart that gives up its last card goes back with its launcher, which joins the counted mounts' own (LB-260)",
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const some = weaponStep(weaponRiding(6102, keys), LAUNCHER, FRAG, 1, 2);
+      const apart = weaponApart(some, SEARCHLIGHT, keys);
+      const armed = weaponChange(
+        apart,
+        "made-2",
+        (unit) =>
+          loadDatafax(
+            weaponMountCatalogues,
+            stepDatafax(weaponMountCatalogues, unit, LAUNCHER, 1),
+            LAUNCHER,
+            FRAG,
+          ),
+        keys,
+      );
+      expect(problems, "set apart armed", weaponPicks(armed, "made-2"), [
+        [LAUNCHER, FRAG, null],
+      ]);
+      const back = weaponChange(
+        armed,
+        "made-2",
+        (unit) => removeVehicleCard(weaponMountCatalogues, unit, SEARCHLIGHT),
+        keys,
+      );
+      expect(
+        problems,
+        "army",
+        back.map((unit) => unit.key),
+        ["squad", "made-1"],
+      );
+      expect(problems, "picks", weaponPicks(back, "made-1"), [
+        [LAUNCHER, FRAG, 3],
+      ]);
+      expect(problems, "block", weaponBlock(back)[0][1], [
+        ["mountOption", "Bike ×5", "100pts"],
+        ["plain", "2 × Boltgun"],
+        ["datafax", "Auto-Launcher ×3 (3 Frag)", "15pts", "made-1"],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-224",
+    label:
+      "a squad on Warbikes is offered no weapon, and its block keeps the fixed Autocannon (LB-259)",
+    source: WEAPON_MOUNT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = mountKeys();
+      const mob = weaponRiding(6107, keys);
+      expect(problems, "offer", weaponOffer(mob), []);
+      expect(problems, "block", weaponBlock(mob)[0][1].slice(1), [
+        ["plain", "2 × Autocannon"],
+      ]);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -12115,4 +12692,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...rideCases,
   ...mountCases,
   ...cardMountCases,
+  ...weaponMountCases,
 ];
