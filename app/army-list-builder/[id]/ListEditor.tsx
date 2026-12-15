@@ -72,6 +72,10 @@ import {
   stepMount,
   takeMounts,
   takeRide,
+  joinOffer,
+  joinUnit,
+  leaveUnit,
+  reconcileJoins,
   withoutUnit,
   reconcileDatafax,
   reconcileVehicleCards,
@@ -162,6 +166,26 @@ const HolderLinks: React.FC<{ holders: UnitHolder[] }> = ({
     </>
   );
 };
+
+const JoinedLine: React.FC<{
+  held: { led: UnitHolder[]; joined: UnitHolder[] };
+  label: string | null;
+}> = ({ held, label }): React.JSX.Element => (
+  <>
+    {held.led.length > 0 && (
+      <>
+        {label ? `${label}, led by ` : "Led by "}
+        <HolderLinks holders={held.led} />.
+      </>
+    )}
+    {held.led.length > 0 && held.joined.length > 0 && " "}
+    {held.joined.length > 0 && (
+      <>
+        Joined by <HolderLinks holders={held.joined} />.
+      </>
+    )}
+  </>
+);
 
 const Reason: React.FC<
   { id: string; dimmed?: boolean } & React.PropsWithChildren
@@ -500,12 +524,13 @@ const UnitBlock: React.FC<{
   const groups = blockGroups(catalogues, list, unit, price, army, prices);
   const rides = rideOffer(catalogues, list, unit, army);
   const mounts = mountOffer(catalogues, list, unit, army, prices);
+  const joins = joinOffer(catalogues, list, unit, army);
   const offers = Boolean(
-    panel || offer.length > 0 || vehicleOffer || rides || mounts,
+    panel || offer.length > 0 || vehicleOffer || rides || mounts || joins,
   );
   const panelGroups = [
     ...(panel?.groups ?? []),
-    ...((rides || mounts) &&
+    ...((rides || mounts || joins) &&
     !panel?.groups.some((group) => group.key === "special")
       ? [{ key: "special" as const, label: "Special", options: [] }]
       : []),
@@ -868,6 +893,70 @@ const UnitBlock: React.FC<{
     ];
   };
 
+  const joinRows = () =>
+    joins
+      ? [
+          ...(joins.none || joins.head
+            ? [
+                <li key="joins-head" className={PLAIN_CLASS}>
+                  {joins.none ?? joins.head}
+                </li>,
+              ]
+            : []),
+          ...joins.rows.map((row) => {
+            const reasonId = `reason-${unit.key}-join-${row.unitKey}`;
+            const off = !row.open;
+            const why = off && row.heldBy;
+            return (
+              <li
+                key={`join-${row.unitKey}`}
+                className={joins.head ? INDENTS[1] : undefined}
+              >
+                <div className={LINE_CLASS}>
+                  <div className={clsx("min-w-0", off && "opacity-60")}>
+                    {joins.head ? (
+                      <HolderLinks
+                        holders={[{ key: row.unitKey, name: row.name }]}
+                      />
+                    ) : (
+                      <>
+                        {row.mode === "leads" ? "Leads" : "Joins"}{" "}
+                        <HolderLinks holders={[row.holder]} />
+                      </>
+                    )}
+                  </div>
+                  <span className="grow" />
+                  <ChipButton
+                    glyph={row.taken ? TIMES : "+"}
+                    label={`${row.taken ? "Leave" : row.mode === "leads" ? "Lead" : "Join"} ${row.name}`}
+                    disabled={off}
+                    describedBy={describedBy([Boolean(why) && reasonId])}
+                    onClick={() =>
+                      onArmy((held) =>
+                        row.taken
+                          ? leaveUnit(held, unit.key)
+                          : joinUnit(
+                              catalogues,
+                              list,
+                              held,
+                              unit.key,
+                              row.unitKey,
+                            ),
+                      )
+                    }
+                  />
+                </div>
+                {why && (
+                  <Reason id={reasonId} dimmed>
+                    <JoinedLine held={why} label={null} />
+                  </Reason>
+                )}
+              </li>
+            );
+          }),
+        ]
+      : [];
+
   const mountGroupRows = (group: MountGroup, at: number) => {
     const mount = army.find((each) => each.key === group.mountKey);
     if (!mount) {
@@ -1120,6 +1209,21 @@ const UnitBlock: React.FC<{
     const target = each.of ?? unit.key;
     if (each.kind === "plain") {
       return <p className={PLAIN_CLASS}>{each.label}</p>;
+    }
+    if (each.kind === "joins") {
+      return (
+        <p className={PLAIN_CLASS}>
+          {each.line.verb} <HolderLinks holders={[each.line.target]} />
+          {each.line.label && ` as the ${each.line.label}`}.
+        </p>
+      );
+    }
+    if (each.kind === "joined") {
+      return (
+        <p className={PLAIN_CLASS}>
+          <JoinedLine held={each.line} label={each.line.label} />
+        </p>
+      );
     }
     if (each.kind === "starting") {
       const { line } = each;
@@ -1779,6 +1883,7 @@ const UnitBlock: React.FC<{
                 })}
                 {group.key === "special" && rideRows()}
                 {group.key === "special" && mountRows()}
+                {group.key === "special" && joinRows()}
               </ul>
             </div>
           ))}
@@ -2153,21 +2258,25 @@ export const ListEditor: React.FC<{
 
   const change: Change = (key, next) => {
     setUnits((held) =>
-      reconcileMounts(
+      reconcileJoins(
         catalogues,
         list,
-        held.map((unit) =>
-          unit.key === key
-            ? reconcileVehicleCards(
-                catalogues,
-                reconcileDatafax(
+        reconcileMounts(
+          catalogues,
+          list,
+          held.map((unit) =>
+            unit.key === key
+              ? reconcileVehicleCards(
                   catalogues,
-                  reconcileCards(catalogues, list, next(unit)),
-                ),
-              )
-            : unit,
+                  reconcileDatafax(
+                    catalogues,
+                    reconcileCards(catalogues, list, next(unit)),
+                  ),
+                )
+              : unit,
+          ),
+          () => crypto.randomUUID(),
         ),
-        () => crypto.randomUUID(),
       ),
     );
     changed();

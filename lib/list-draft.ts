@@ -103,6 +103,7 @@ export const fitsCatalogue = (
     if (
       !tied(units, unit.mountFor) ||
       !tied(units, unit.transportFor) ||
+      !tied(units, unit.attachedTo?.unitKey) ||
       !catalogue ||
       !catalogue.entries.some((entry) => entry.id === unit.entryId)
     ) {

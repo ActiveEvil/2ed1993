@@ -56,8 +56,12 @@ import {
 } from "@/lib/pricing";
 import {
   isCharacterEntry,
+  joinRows,
+  leaderCount,
   mountOption,
+  type RequirementContext,
   rideAllowed,
+  rowReaches,
   transportOption,
 } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
@@ -4833,6 +4837,8 @@ export type BlockLine = (
   | { kind: "ride"; key: string; line: RideLine }
   | { kind: "mountOption"; key: string; line: MountOptionLine }
   | { kind: "mountApart"; key: string; line: MountApartLine }
+  | { kind: "joins"; key: string; line: NonNullable<JoinLines["joins"]> }
+  | { kind: "joined"; key: string; line: NonNullable<JoinLines["joined"]> }
 ) & { of?: string; indent?: number };
 
 export type BlockGroup = { label: BlockLabel; lines: BlockLine[] };
@@ -5029,7 +5035,288 @@ export function dropRide(
 }
 
 export const withoutUnit = (army: UnitTaken[], key: string): UnitTaken[] =>
-  army.filter((unit) => unit.key !== key && tieOf(unit) !== key);
+  army
+    .filter((unit) => unit.key !== key && tieOf(unit) !== key)
+    .map((unit) => (unit.attachedTo?.unitKey === key ? detached(unit) : unit));
+
+const detached = (unit: UnitTaken): UnitTaken => {
+  const rest = { ...unit };
+  delete rest.attachedTo;
+  return rest;
+};
+
+export const LEADS_ONE_OF = "Leads one of";
+
+export const JOINS_ONE_OF = "Joins one of";
+
+type JoinMode = NonNullable<UnitTaken["attachedTo"]>["mode"];
+
+export type JoinRow = {
+  unitKey: string;
+  name: string;
+  holder: UnitHolder;
+  mode: JoinMode;
+  taken: boolean;
+  open: boolean;
+  heldBy: { led: UnitHolder[]; joined: UnitHolder[] } | null;
+};
+
+export type JoinOffer = {
+  head: string | null;
+  rows: JoinRow[];
+  none: string | null;
+};
+
+const joinContext = (list: SavedList): RequirementContext => ({
+  hostListId: list.armyListId,
+  variantId: list.variantId,
+});
+
+const attachedTo = (army: UnitTaken[], target: UnitTaken, except: string) =>
+  army.filter(
+    (unit) => unit.key !== except && unit.attachedTo?.unitKey === target.key,
+  );
+
+const holdersOf = (catalogues: Catalogues, units: UnitTaken[]) =>
+  units.map((unit) => ({ key: unit.key, name: holderName(catalogues, unit) }));
+
+// LB-262, LB-264
+export function joinOffer(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): JoinOffer | null {
+  const catalogue = catalogues.get(unit.listId);
+  if (!catalogue || tieOf(unit) !== undefined) {
+    return null;
+  }
+  const context = joinContext(list);
+  const rows = joinRows(catalogue, unit, context);
+  if (rows.length === 0) {
+    return null;
+  }
+  const leads = rows.some((row) => row.mode === "leads");
+  const offered = army.flatMap((other): JoinRow[] => {
+    if (
+      other.key === unit.key ||
+      other.listId !== unit.listId ||
+      tieOf(other) !== undefined
+    ) {
+      return [];
+    }
+    const reaching = rows.filter((row) =>
+      rowReaches(catalogue, row, other.entryId),
+    );
+    if (reaching.length === 0) {
+      return [];
+    }
+    const name = unitName(catalogues, other);
+    const holder = { key: other.key, name: holderName(catalogues, other) };
+    const others = attachedTo(army, other, unit.key);
+    const holders = {
+      led: holdersOf(
+        catalogues,
+        others.filter((each) => each.attachedTo?.mode === "leads"),
+      ),
+      joined: holdersOf(
+        catalogues,
+        others.filter((each) => each.attachedTo?.mode !== "leads"),
+      ),
+    };
+    if (unit.attachedTo?.unitKey === other.key) {
+      return [
+        {
+          unitKey: other.key,
+          name,
+          holder,
+          mode: unit.attachedTo.mode,
+          taken: true,
+          open: true,
+          heldBy: null,
+        },
+      ];
+    }
+    const free = unit.attachedTo === undefined;
+    const led = leaderCount(catalogue, other, army, context);
+    const has = (mode: JoinMode) => reaching.some((row) => row.mode === mode);
+    const row = (mode: JoinMode, open: boolean, cause: boolean): JoinRow => ({
+      unitKey: other.key,
+      name,
+      holder,
+      mode,
+      taken: false,
+      open: free && open,
+      heldBy: cause ? holders : null,
+    });
+    if (has("leads") && led === 0) {
+      return [row("leads", true, false)];
+    }
+    if (has("must")) {
+      // LB-69
+      const counts = reaching
+        .filter((each) => each.mode === "must" && each.count !== null)
+        .map((each) => Number(each.count));
+      const same = others.filter(
+        (each) =>
+          each.entryId === unit.entryId && each.attachedTo?.mode === "must",
+      ).length;
+      const full = counts.length > 0 && same >= Math.min(...counts);
+      return [row("must", !full, full)];
+    }
+    if (has("may")) {
+      return [row("may", true, false)];
+    }
+    return [row("leads", false, true)];
+  });
+  const targets = new Set(rows.map((row) => row.target_entry_id));
+  const single =
+    rows.every((row) => row.target_set_id === null) && targets.size === 1
+      ? [...targets][0]
+      : null;
+  const singleName =
+    single === null
+      ? null
+      : catalogue.units.find(
+          (each) =>
+            each.id ===
+            catalogue.entries.find((entry) => entry.id === single)?.unit_id,
+        )?.name;
+  return {
+    head: offered.length === 1 ? null : leads ? LEADS_ONE_OF : JOINS_ONE_OF,
+    rows: offered,
+    none:
+      offered.length > 0
+        ? null
+        : singleName
+          ? `No ${singleName} in the army.`
+          : `No unit to ${leads ? "lead" : "join"} in the army.`,
+  };
+}
+
+export function joinUnit(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  unitKey: string,
+  targetKey: string,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === unitKey);
+  const row = unit
+    ? joinOffer(catalogues, list, unit, army)?.rows.find(
+        (each) => each.unitKey === targetKey,
+      )
+    : undefined;
+  if (!unit || !row || row.taken || !row.open) {
+    return army;
+  }
+  return army.map((each) =>
+    each.key === unitKey
+      ? { ...each, attachedTo: { unitKey: targetKey, mode: row.mode } }
+      : each,
+  );
+}
+
+export const leaveUnit = (army: UnitTaken[], unitKey: string): UnitTaken[] =>
+  army.map((unit) => (unit.key === unitKey ? detached(unit) : unit));
+
+export function reconcileJoins(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+): UnitTaken[] {
+  const context = joinContext(list);
+  const fits = (unit: UnitTaken) => {
+    const tie = unit.attachedTo;
+    const catalogue = catalogues.get(unit.listId);
+    const target = tie && army.find((each) => each.key === tie.unitKey);
+    return (
+      !tie ||
+      (catalogue !== undefined &&
+        target !== undefined &&
+        target.listId === unit.listId &&
+        joinRows(catalogue, unit, context).some(
+          (row) =>
+            row.mode === tie.mode && rowReaches(catalogue, row, target.entryId),
+        ))
+    );
+  };
+  return army.every(fits)
+    ? army
+    : army.map((unit) => (fits(unit) ? unit : detached(unit)));
+}
+
+export type JoinLines = {
+  joins: {
+    verb: "Leading" | "Attached to";
+    target: UnitHolder;
+    label: string | null;
+  } | null;
+  joined: {
+    label: string | null;
+    led: UnitHolder[];
+    joined: UnitHolder[];
+  } | null;
+};
+
+const joinLabel = (
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  target: UnitTaken,
+) => {
+  const catalogue = catalogues.get(unit.listId);
+  return (
+    (catalogue &&
+      joinRows(catalogue, unit, joinContext(list)).find(
+        (row) =>
+          row.mode === "leads" &&
+          row.label !== null &&
+          rowReaches(catalogue, row, target.entryId),
+      )?.label) ??
+    null
+  );
+};
+
+// LB-262, LB-263
+export function joinLines(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): JoinLines {
+  const tie = unit.attachedTo;
+  const target = tie && army.find((each) => each.key === tie.unitKey);
+  const here = attachedTo(army, unit, unit.key);
+  const leaders = here.filter((each) => each.attachedTo?.mode === "leads");
+  return {
+    joins:
+      tie && target
+        ? {
+            verb: tie.mode === "leads" ? "Leading" : "Attached to",
+            target: { key: target.key, name: holderName(catalogues, target) },
+            label:
+              tie.mode === "leads"
+                ? joinLabel(catalogues, list, unit, target)
+                : null,
+          }
+        : null,
+    joined:
+      here.length > 0
+        ? {
+            label:
+              leaders
+                .map((leader) => joinLabel(catalogues, list, leader, unit))
+                .find((label) => label !== null) ?? null,
+            led: holdersOf(catalogues, leaders),
+            joined: holdersOf(
+              catalogues,
+              here.filter((each) => each.attachedTo?.mode !== "leads"),
+            ),
+          }
+        : null,
+  };
+}
 
 export function blockPrice(
   prices: ReadonlyMap<string, UnitPrice>,
@@ -6233,6 +6520,34 @@ function mountBlockLines(
   ];
 }
 
+// LB-262 · Later
+const joinBlockLines = (
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): [BlockLabel, BlockLine][] => {
+  const { joins, joined } = joinLines(catalogues, list, unit, army);
+  return [
+    ...(joins
+      ? [
+          ["Special", { kind: "joins", key: "joins", line: joins }] satisfies [
+            BlockLabel,
+            BlockLine,
+          ],
+        ]
+      : []),
+    ...(joined
+      ? [
+          [
+            "Special",
+            { kind: "joined", key: "joined", line: joined },
+          ] satisfies [BlockLabel, BlockLine],
+        ]
+      : []),
+  ];
+};
+
 export function blockGroups(
   catalogues: Catalogues,
   list: SavedList,
@@ -6311,6 +6626,7 @@ export function blockGroups(
     ]),
     ...rideLines(catalogues, list, unit, army, prices),
     ...mountBlockLines(catalogues, list, unit, price, army, prices),
+    ...joinBlockLines(catalogues, list, unit, army),
   ];
   return BLOCK_LABELS.map((label) => ({
     label,

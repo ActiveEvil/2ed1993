@@ -28,6 +28,11 @@ import {
   stepMount,
   takeMounts,
   takeRide,
+  joinLines,
+  joinOffer,
+  joinUnit,
+  leaveUnit,
+  reconcileJoins,
   withoutUnit,
   cardAllowance,
   cardLines,
@@ -12291,6 +12296,467 @@ const weaponMountCases: ListEditorCase[] = [
   },
 ];
 
+const JOIN_SOURCE = "LB-262 to LB-264";
+
+const joinReq = (
+  id: number,
+  mode: "leads" | "must" | "may",
+  entry_id: number,
+  target_entry_id: number | null,
+  target_set_id: number | null,
+  count: number | null = null,
+  label: string | null = null,
+) => ({
+  id,
+  kind: "attachment",
+  mode,
+  entry_id,
+  target_entry_id,
+  target_set_id,
+  count,
+  label,
+  subject_profile_id: null,
+  variant_id: null,
+  under_variant: false,
+});
+
+const joinCatalogues = new Map([
+  [
+    62,
+    offerCatalogue(62, 621, {
+      bands: [
+        { id: 621, category: "Command", position: 1 },
+        { id: 622, category: "Battle Line", position: 2 },
+      ],
+      allowanceSetEntries: [
+        { set_id: 1, army_list_entry_id: 6206 },
+        { set_id: 1, army_list_entry_id: 6207 },
+      ],
+      entries: [
+        entry(6201, 621, 1, PER_ENTRY, 110),
+        entry(6202, 622, 1, PER_ENTRY, 100),
+        entry(6203, 621, 2, PER_ENTRY, 50),
+        entry(6204, 621, 3, PER_ENTRY, 32),
+        entry(6205, 621, 4, PER_ENTRY, 30),
+        entry(6206, 622, 2, PER_ENTRY, 60),
+        entry(6207, 622, 3, PER_ENTRY, 70),
+        entry(6208, 621, 5, PER_ENTRY, 20),
+      ],
+      units: [
+        unitRow(6201, "Colonel Shaefer", profiles([[6201, "Shaefer", 1, 1]]), {
+          named_character: true,
+        }),
+        unitRow(
+          6202,
+          "Imperial Guard Squad",
+          profiles([[6202, "Guardsman", 10, 10]]),
+        ),
+        unitRow(6203, "Command HQ", profiles([[6203, "Officer", 5, 5]])),
+        unitRow(6204, "Primaris Psyker", profiles([[6204, "Psyker", 1, 1]])),
+        unitRow(6205, "Nork Deddog", profiles([[6205, "Nork", 1, 1]]), {
+          named_character: true,
+        }),
+        unitRow(6206, "Boyz Mob", profiles([[6206, "Boy", 10, 10]])),
+        unitRow(6207, "Goff Mob", profiles([[6207, "Goff", 10, 10]])),
+        unitRow(6208, "Nob", profiles([[6208, "Nob", 1, 1]])),
+      ],
+      requirements: [
+        joinReq(1, "leads", 6201, 6202, null, null, "Penal Squad"),
+        joinReq(2, "must", 6205, 6203, null),
+        joinReq(3, "must", 6204, 6203, null, 1),
+        joinReq(4, "leads", 6208, null, 1),
+        joinReq(5, "must", 6208, 6207, null),
+      ],
+    }),
+  ],
+]);
+
+const joinList = listOf({ armyListId: 62 });
+
+const joinAdd = (entryId: number, key: string) =>
+  unitToAdd(joinCatalogues, joinList, entryId, undefined, key) as UnitTaken;
+
+const joinView = (army: UnitTaken[], key: string) => {
+  const unit = army.find((each) => each.key === key) as UnitTaken;
+  const offer = joinOffer(joinCatalogues, joinList, unit, army);
+  return (
+    offer && [
+      offer.head,
+      offer.rows.map((row) => [
+        row.unitKey,
+        row.name,
+        row.mode,
+        row.taken,
+        row.open,
+        row.heldBy &&
+          [row.heldBy.led, row.heldBy.joined].map((holders) =>
+            holders.map((holder) => holder.name),
+          ),
+      ]),
+      offer.none,
+    ]
+  );
+};
+
+const joinLinesOf = (army: UnitTaken[], key: string) =>
+  joinLines(
+    joinCatalogues,
+    joinList,
+    army.find((each) => each.key === key) as UnitTaken,
+    army,
+  );
+
+const join = (army: UnitTaken[], key: string, target: string) =>
+  joinUnit(joinCatalogues, joinList, army, key, target);
+
+const joinCases: ListEditorCase[] = [
+  {
+    id: "LE-225",
+    label:
+      "Shaefer is offered either Imperial Guard Squad and leads one at a time (LB-262, LB-264)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = [joinAdd(6201, "c"), joinAdd(6202, "s1"), joinAdd(6202, "s2")];
+      expect(problems, "offer", joinView(army, "c"), [
+        "Leads one of",
+        [
+          ["s1", "Imperial Guard Squad", "leads", false, true, null],
+          ["s2", "Imperial Guard Squad", "leads", false, true, null],
+        ],
+        null,
+      ]);
+      army = join(army, "c", "s1");
+      expect(problems, "tie", army[0].attachedTo, {
+        unitKey: "s1",
+        mode: "leads",
+      });
+      expect(problems, "after", joinView(army, "c"), [
+        "Leads one of",
+        [
+          ["s1", "Imperial Guard Squad", "leads", true, true, null],
+          ["s2", "Imperial Guard Squad", "leads", false, false, null],
+        ],
+        null,
+      ]);
+      expect(problems, "second refused", join(army, "c", "s2"), army);
+      return problems;
+    },
+  },
+  {
+    id: "LE-226",
+    label:
+      "the Penal Squad's name stands on both lines and the other squad has none (LB-263)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = join(
+        [joinAdd(6201, "c"), joinAdd(6202, "s1"), joinAdd(6202, "s2")],
+        "c",
+        "s1",
+      );
+      expect(problems, "Shaefer", joinLinesOf(army, "c"), {
+        joins: {
+          verb: "Leading",
+          target: { key: "s1", name: "the Imperial Guard Squad" },
+          label: "Penal Squad",
+        },
+        joined: null,
+      });
+      expect(problems, "his squad", joinLinesOf(army, "s1"), {
+        joins: null,
+        joined: {
+          label: "Penal Squad",
+          led: [{ key: "c", name: "Colonel Shaefer" }],
+          joined: [],
+        },
+      });
+      expect(problems, "the other", joinLinesOf(army, "s2"), {
+        joins: null,
+        joined: null,
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-227",
+    label:
+      "a second Nob joins a Goff Mob that a Nob leads, as a member (LB-68, LB-264)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = [
+        joinAdd(6208, "n1"),
+        joinAdd(6208, "n2"),
+        joinAdd(6206, "boyz"),
+        joinAdd(6207, "goff"),
+      ];
+      army = join(army, "n1", "goff");
+      expect(problems, "first", army[0].attachedTo, {
+        unitKey: "goff",
+        mode: "leads",
+      });
+      expect(problems, "second's offer", joinView(army, "n2"), [
+        "Leads one of",
+        [
+          ["boyz", "Boyz Mob", "leads", false, true, null],
+          ["goff", "Goff Mob", "must", false, true, null],
+        ],
+        null,
+      ]);
+      army = join(army, "n2", "goff");
+      expect(problems, "second", army[1].attachedTo, {
+        unitKey: "goff",
+        mode: "must",
+      });
+      expect(problems, "second's line", joinLinesOf(army, "n2").joins, {
+        verb: "Attached to",
+        target: { key: "goff", name: "the Goff Mob" },
+        label: null,
+      });
+      expect(problems, "mob", joinLinesOf(army, "goff").joined, {
+        label: null,
+        led: [{ key: "n1", name: "the Nob" }],
+        joined: [{ key: "n2", name: "the Nob" }],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-228",
+    label:
+      "a mob another Nob leads is off, with the leader named beneath (BF-32, LB-264)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = join(
+        [joinAdd(6208, "n1"), joinAdd(6208, "n2"), joinAdd(6206, "boyz")],
+        "n1",
+        "boyz",
+      );
+      expect(problems, "offer", joinView(army, "n2"), [
+        null,
+        [["boyz", "Boyz Mob", "leads", false, false, [["the Nob"], []]]],
+        null,
+      ]);
+      expect(problems, "refused", join(army, "n2", "boyz"), army);
+      return problems;
+    },
+  },
+  {
+    id: "LE-229",
+    label:
+      "one Primaris Psyker to a Command HQ; Nork Deddog joins beside it (LB-69, LB-264)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = [
+        joinAdd(6203, "hq"),
+        joinAdd(6204, "p1"),
+        joinAdd(6204, "p2"),
+        joinAdd(6205, "nork"),
+      ];
+      army = join(army, "p1", "hq");
+      expect(problems, "second psyker", joinView(army, "p2"), [
+        null,
+        [
+          [
+            "hq",
+            "Command HQ",
+            "must",
+            false,
+            false,
+            [[], ["the Primaris Psyker"]],
+          ],
+        ],
+        null,
+      ]);
+      army = join(army, "nork", "hq");
+      expect(problems, "Nork", army[3].attachedTo, {
+        unitKey: "hq",
+        mode: "must",
+      });
+      expect(problems, "HQ", joinLinesOf(army, "hq").joined, {
+        label: null,
+        led: [],
+        joined: [
+          { key: "p1", name: "the Primaris Psyker" },
+          { key: "nork", name: "Nork Deddog" },
+        ],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-230",
+    label:
+      "with nothing to join, one line names the entry or says there is no unit (LB-264)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "Shaefer", joinView([joinAdd(6201, "c")], "c"), [
+        "Leads one of",
+        [],
+        "No Imperial Guard Squad in the army.",
+      ]);
+      expect(problems, "Nob", joinView([joinAdd(6208, "n")], "n"), [
+        "Leads one of",
+        [],
+        "No unit to lead in the army.",
+      ]);
+      expect(problems, "psyker", joinView([joinAdd(6204, "p")], "p"), [
+        "Joins one of",
+        [],
+        "No Command HQ in the army.",
+      ]);
+      expect(problems, "squad", joinView([joinAdd(6202, "s")], "s"), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-234",
+    label:
+      "the tie's lines stand last under Special in both blocks (LB-262 · Later)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = join(
+        join(
+          [joinAdd(6203, "hq"), joinAdd(6205, "nork"), joinAdd(6204, "p")],
+          "nork",
+          "hq",
+        ),
+        "p",
+        "hq",
+      );
+      const special = (key: string) => {
+        const unit = army.find((each) => each.key === key) as UnitTaken;
+        const prices = new Map(
+          priceList(joinCatalogues, army).units.map((price) => [
+            price.unitKey,
+            price,
+          ]),
+        );
+        return blockGroups(
+          joinCatalogues,
+          joinList,
+          unit,
+          prices.get(key),
+          army,
+          prices,
+        )
+          .filter((group) => group.label === "Special")
+          .map((group) => group.lines.map((line) => line.kind));
+      };
+      expect(problems, "Nork", special("nork"), [["joins"]]);
+      expect(problems, "HQ", special("hq"), [["joined"]]);
+      expect(problems, "HQ's line", joinLinesOf(army, "hq").joined, {
+        label: null,
+        led: [],
+        joined: [
+          { key: "nork", name: "Nork Deddog" },
+          { key: "p", name: "the Primaris Psyker" },
+        ],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-233",
+    label:
+      "with one unit to join there is no head, and the row names the unit as the block line does (LB-264 · Later)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = [joinAdd(6201, "c"), joinAdd(6202, "s1")];
+      const offer = () =>
+        joinOffer(joinCatalogues, joinList, army[0], army) as NonNullable<
+          ReturnType<typeof joinOffer>
+        >;
+      expect(problems, "head", offer().head, null);
+      expect(
+        problems,
+        "row",
+        offer().rows.map((row) => [row.holder, row.mode, row.open]),
+        [[{ key: "s1", name: "the Imperial Guard Squad" }, "leads", true]],
+      );
+      army = [...army, joinAdd(6202, "s2")];
+      expect(problems, "two squads", offer().head, "Leads one of");
+      return problems;
+    },
+  },
+  {
+    id: "LE-231",
+    label:
+      "removing the squad or pressing × drops the tie and both lines (LB-264)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = join(
+        [joinAdd(6201, "c"), joinAdd(6202, "s1"), joinAdd(6206, "boyz")],
+        "c",
+        "s1",
+      );
+      const removed = withoutUnit(army, "s1");
+      expect(problems, "removed", removed[0].attachedTo, undefined);
+      expect(problems, "kept", removed.length, 2);
+      const left = leaveUnit(army, "c");
+      expect(problems, "left", left[0].attachedTo, undefined);
+      expect(problems, "lines", joinLinesOf(left, "s1"), {
+        joins: null,
+        joined: null,
+      });
+      expect(
+        problems,
+        "other units untouched",
+        withoutUnit(army, "boyz")[0].attachedTo,
+        { unitKey: "s1", mode: "leads" },
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-232",
+    label:
+      "a tie no row admits is dropped, and a draft naming a missing unit does not fit (LB-67)",
+    source: JOIN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const good = join(
+        [joinAdd(6201, "c"), joinAdd(6202, "s1"), joinAdd(6203, "hq")],
+        "c",
+        "s1",
+      );
+      expect(
+        problems,
+        "kept",
+        reconcileJoins(joinCatalogues, joinList, good),
+        good,
+      );
+      const bad = good.map((unit) =>
+        unit.key === "c"
+          ? { ...unit, attachedTo: { unitKey: "hq", mode: "leads" as const } }
+          : unit,
+      );
+      expect(
+        problems,
+        "dropped",
+        reconcileJoins(joinCatalogues, joinList, bad)[0].attachedTo,
+        undefined,
+      );
+      const lost = [
+        {
+          ...good[0],
+          attachedTo: { unitKey: "gone", mode: "leads" as const },
+        },
+      ];
+      expect(problems, "fits", fitsCatalogue(joinCatalogues, lost), false);
+      expect(problems, "fits good", fitsCatalogue(joinCatalogues, good), true);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -12693,4 +13159,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...mountCases,
   ...cardMountCases,
   ...weaponMountCases,
+  ...joinCases,
 ];

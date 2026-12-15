@@ -935,6 +935,23 @@ export const rideAllowed = (
     ? mountNotAllowed(catalogues, ride, rider, false, undefined)
     : transportNotAllowed(catalogues, ride, rider)) === undefined;
 
+export const joinRows = applyingRows;
+
+export const rowReaches = reaches;
+
+export const leaderCount = (
+  catalogue: Catalogue,
+  target: UnitTaken,
+  units: UnitTaken[],
+  context: RequirementContext,
+): number =>
+  units.filter(
+    (unit) =>
+      unit.attachedTo?.unitKey === target.key &&
+      unit.attachedTo.mode === "leads",
+  ).length +
+  sum(upgradeLeaders(catalogue, target, context).map((leader) => leader.count));
+
 const compareBreaches = (a: RequirementBreach, b: RequirementBreach) =>
   a.listId - b.listId ||
   KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
