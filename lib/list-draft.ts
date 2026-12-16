@@ -67,11 +67,18 @@ export const clearDrafts = (storage: DraftStorage | null): void => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isGivenName = (value: unknown) =>
+  typeof value === "string" &&
+  value !== "" &&
+  value.length <= 60 &&
+  value === value.trim();
+
 const isUnit = (value: unknown): value is UnitTaken =>
   isRecord(value) &&
   typeof value.key === "string" &&
   typeof value.listId === "number" &&
   typeof value.entryId === "number" &&
+  (value.givenName === undefined || isGivenName(value.givenName)) &&
   isRecord(value.models) &&
   Object.values(value.models).every((count) => typeof count === "number") &&
   [value.options, value.items, value.datafaxWeapons].every(

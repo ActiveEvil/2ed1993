@@ -57,6 +57,7 @@ export type UnitTaken = {
   key: string;
   listId: number;
   entryId: number;
+  givenName?: string;
   grade?: number;
   models: Record<number, number>;
   vehicles?: number;

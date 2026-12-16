@@ -2,6 +2,7 @@
 
 import { ChipButton, MINUS } from "@/components/ChipButton";
 import {
+  FIELD_CLASS,
   FIELD_LABEL_CLASS,
   NOTE_CLASS,
   Note,
@@ -101,7 +102,10 @@ import {
   takeBackWeapon,
   takeOption,
   toMakeLine,
-  unitName,
+  defaultName,
+  GIVEN_NAME_MAX,
+  shownName,
+  withGivenName,
   unitToAdd,
   vehicleCardLines,
   vehicleCardOffer,
@@ -519,7 +523,25 @@ const UnitBlock: React.FC<{
     setOpen(next);
   };
 
-  const name = unitName(catalogues, unit);
+  const [naming, setNaming] = useState<string | null>(null);
+  const renamed = useRef(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const renameRef = useRef<HTMLButtonElement>(null);
+
+  const named = naming === null;
+
+  useEffect(() => {
+    if (!renamed.current) return;
+    renamed.current = false;
+    (named ? renameRef.current : nameRef.current)?.focus();
+  }, [named]);
+
+  const rename = (next: string | null) => {
+    renamed.current = true;
+    setNaming(next);
+  };
+
+  const name = shownName(catalogues, army, unit);
   const counts = countLines(catalogues, unit);
   const models = modelsLine(catalogues, unit);
   const packs = battlePackLines(catalogues, unit);
@@ -1518,6 +1540,9 @@ const UnitBlock: React.FC<{
 
   return (
     <>
+      {unit.givenName !== undefined && (
+        <p className={EYEBROW_CLASS}>{defaultName(catalogues, army, unit)}</p>
+      )}
       <div className={UNIT_HEAD_CLASS}>
         <h3 className="min-w-0 shrink font-subtitle text-xl md:text-2xl">
           {name}
@@ -1572,6 +1597,29 @@ const UnitBlock: React.FC<{
           <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
         </div>
       ))}
+      {naming !== null && (
+        <div className="flex flex-col gap-2 py-2">
+          <label htmlFor={`name-${unit.key}`} className={FIELD_LABEL_CLASS}>
+            Name
+          </label>
+          <input
+            ref={nameRef}
+            id={`name-${unit.key}`}
+            type="text"
+            maxLength={GIVEN_NAME_MAX}
+            value={naming}
+            onChange={(event) => {
+              const typed = event.target.value;
+              setNaming(typed);
+              onChange(unit.key, (held) => withGivenName(held, typed));
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") rename(null);
+            }}
+            className={FIELD_CLASS}
+          />
+        </div>
+      )}
       <div className={FOOT_CLASS}>
         {offers &&
           (open ? (
@@ -1593,6 +1641,25 @@ const UnitBlock: React.FC<{
               Options
             </button>
           ))}
+        {naming === null ? (
+          <button
+            ref={renameRef}
+            type="button"
+            aria-label={`Rename ${name}`}
+            onClick={() => rename(unit.givenName ?? "")}
+            className={TEXT_BUTTON_CLASS}
+          >
+            Rename
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => rename(null)}
+            className={TEXT_BUTTON_CLASS}
+          >
+            Done
+          </button>
+        )}
         <span className="grow" />
         <button
           type="button"

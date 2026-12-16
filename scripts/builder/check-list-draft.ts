@@ -422,6 +422,42 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-10",
+    label:
+      "a draft's given name survives; a name the save would refuse drops it (LB-277, LB-279)",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory();
+      const named = unit({ givenName: "Gaunt's Ghosts" });
+      writeDraft(storage, "list", { base: SAVED_AT, units: [named], gone: [] });
+      expect(
+        problems,
+        "units",
+        readDraft(storage, "list", SAVED_AT, catalogues, [])?.units,
+        [named],
+      );
+      for (const [what, givenName] of [
+        ["empty", ""],
+        ["a space at the end", "Red Maw "],
+        ["61 characters", "x".repeat(61)],
+        ["not a string", 7],
+      ] as const) {
+        const held = memory({
+          [KEY]: stored({ gone: [] }, [
+            unit({ givenName } as unknown as Partial<UnitTaken>),
+          ]),
+        });
+        expect(
+          problems,
+          what,
+          readDraft(held, "list", SAVED_AT, catalogues, []),
+          null,
+        );
+      }
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;

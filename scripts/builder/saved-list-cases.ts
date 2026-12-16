@@ -258,6 +258,7 @@ const unitColumns = (
   split: false,
   attached_to: null,
   attach_mode: null,
+  given_name: null,
   affiliation_id: null,
   ally_id: null,
   squadron: null,
@@ -1181,5 +1182,19 @@ export const savedListCases: SavedListCase[] = [
       "a card's weapon rows and another's locations each read back to their own field",
     source: "LB-245 · Later; pricing case q-i",
     run: () => roundTrip("rows", [...pricingUnits("q-i"), webbed], listOf(5)),
+  },
+  {
+    id: "sl-27",
+    label:
+      "a unit's given name is saved and read back, and a unit without one saves none",
+    source: "LB-277; pricing case q-i",
+    run: () => {
+      const [first, ...rest] = pricingUnits("q-i");
+      return roundTrip(
+        "named",
+        [{ ...first, givenName: "Red Maw" }, ...rest],
+        listOf(5),
+      );
+    },
   },
 ];

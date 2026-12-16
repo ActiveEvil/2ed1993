@@ -343,12 +343,66 @@ export const unitName = (catalogues: Catalogues, unit: UnitTaken): string =>
     ?.units.find((row) => row.id === entryOf(catalogues, unit)?.unit_id)
     ?.name ?? "";
 
-export function holderName(catalogues: Catalogues, unit: UnitTaken): string {
+const hasBlock = (unit: UnitTaken) =>
+  unit.mountFor === undefined && unit.transportFor === undefined;
+
+// LB-277
+export function unitNumber(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): number | null {
+  if (!hasBlock(unit)) {
+    return null;
+  }
+  const name = unitName(catalogues, unit);
+  const same = army.filter(
+    (each) => hasBlock(each) && unitName(catalogues, each) === name,
+  );
+  const place = same.findIndex((each) => each.key === unit.key);
+  return same.length > 1 && place >= 0 ? place + 1 : null;
+}
+
+export function defaultName(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): string {
+  const name = unitName(catalogues, unit);
+  const number = unitNumber(catalogues, army, unit);
+  return number === null ? name : `${name} ${number}`;
+}
+
+export const shownName = (
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): string => unit.givenName ?? defaultName(catalogues, army, unit);
+
+export const GIVEN_NAME_MAX = 60;
+
+// LB-279
+export function withGivenName(unit: UnitTaken, typed: string): UnitTaken {
+  const givenName = typed.trim().slice(0, GIVEN_NAME_MAX).trimEnd();
+  const rest = { ...unit };
+  delete rest.givenName;
+  return givenName === "" ? rest : { ...rest, givenName };
+}
+
+export function holderName(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): string {
   const row = catalogues
     .get(unit.listId)
     ?.units.find((each) => each.id === entryOf(catalogues, unit)?.unit_id);
-  const name = row?.name ?? "";
-  return row?.named_character ? name : `the ${name}`;
+  const name = shownName(catalogues, army, unit);
+  return row?.named_character ||
+    unit.givenName !== undefined ||
+    unitNumber(catalogues, army, unit) !== null
+    ? name
+    : `the ${name}`;
 }
 
 export const isGoneUnit = (row: GoneRow): row is GoneUnit =>
@@ -3867,7 +3921,7 @@ export function cardsHeld(
     if (!held) {
       continue;
     }
-    const holder = { key: unit.key, name: holderName(catalogues, unit) };
+    const holder = { key: unit.key, name: holderName(catalogues, army, unit) };
     const add = (cardId: number, by: number) => {
       const card = held.catalogue.wargearCards.find(
         (each) => each.id === cardId,
@@ -3916,7 +3970,7 @@ function heldCards(
     return [];
   }
   const counts = cardsHeld(catalogues, army);
-  const name = holderName(catalogues, unit);
+  const name = holderName(catalogues, army, unit);
   const subject = name.charAt(0).toUpperCase() + name.slice(1);
   return cardGrants(held).flatMap((option) => {
     const card = held.catalogue.wargearCards.find(
@@ -5255,8 +5309,15 @@ const attachedTo = (army: UnitTaken[], target: UnitTaken, except: string) =>
     (unit) => unit.key !== except && unit.attachedTo?.unitKey === target.key,
   );
 
-const holdersOf = (catalogues: Catalogues, units: UnitTaken[]) =>
-  units.map((unit) => ({ key: unit.key, name: holderName(catalogues, unit) }));
+const holdersOf = (
+  catalogues: Catalogues,
+  army: UnitTaken[],
+  units: UnitTaken[],
+) =>
+  units.map((unit) => ({
+    key: unit.key,
+    name: holderName(catalogues, army, unit),
+  }));
 
 // LB-262, LB-264
 export function joinOffer(
@@ -5289,16 +5350,21 @@ export function joinOffer(
     if (reaching.length === 0) {
       return [];
     }
-    const name = unitName(catalogues, other);
-    const holder = { key: other.key, name: holderName(catalogues, other) };
+    const name = shownName(catalogues, army, other);
+    const holder = {
+      key: other.key,
+      name: holderName(catalogues, army, other),
+    };
     const others = attachedTo(army, other, unit.key);
     const holders = {
       led: holdersOf(
         catalogues,
+        army,
         others.filter((each) => each.attachedTo?.mode === "leads"),
       ),
       joined: holdersOf(
         catalogues,
+        army,
         others.filter((each) => each.attachedTo?.mode !== "leads"),
       ),
     };
@@ -5472,7 +5538,10 @@ export function joinLines(
       tie && target
         ? {
             verb: tie.mode === "leads" ? "Leading" : "Attached to",
-            target: { key: target.key, name: holderName(catalogues, target) },
+            target: {
+              key: target.key,
+              name: holderName(catalogues, army, target),
+            },
             label:
               tie.mode === "leads"
                 ? joinLabel(catalogues, list, unit, target)
@@ -5486,9 +5555,10 @@ export function joinLines(
               leaders
                 .map((leader) => joinLabel(catalogues, list, leader, unit))
                 .find((label) => label !== null) ?? null,
-            led: holdersOf(catalogues, leaders),
+            led: holdersOf(catalogues, army, leaders),
             joined: holdersOf(
               catalogues,
+              army,
               here.filter((each) => each.attachedTo?.mode !== "leads"),
             ),
           }

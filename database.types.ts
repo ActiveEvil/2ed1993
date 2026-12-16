@@ -2286,9 +2286,11 @@ export type Database = {
           ally_id: number | null
           army_list_entry_id: number
           army_list_id: number
+          attach_half: string | null
           attach_mode: string | null
           attached_to: string | null
           created_at: string
+          given_name: string | null
           grade_profile_id: number | null
           id: string
           list_id: string
@@ -2307,9 +2309,11 @@ export type Database = {
           ally_id?: number | null
           army_list_entry_id: number
           army_list_id: number
+          attach_half?: string | null
           attach_mode?: string | null
           attached_to?: string | null
           created_at?: string
+          given_name?: string | null
           grade_profile_id?: number | null
           id?: string
           list_id: string
@@ -2327,9 +2331,11 @@ export type Database = {
           ally_id?: number | null
           army_list_entry_id?: number
           army_list_id?: number
+          attach_half?: string | null
           attach_mode?: string | null
           attached_to?: string | null
           created_at?: string
+          given_name?: string | null
           grade_profile_id?: number | null
           id?: string
           list_id?: string

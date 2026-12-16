@@ -31,6 +31,11 @@ import {
   joinLines,
   joinOffer,
   joinUnit,
+  defaultName,
+  holderName,
+  shownName,
+  unitNumber,
+  withGivenName,
   leaveUnit,
   reconcileJoins,
   withoutUnit,
@@ -7155,7 +7160,7 @@ const countCases: ListEditorCase[] = [
         false,
         false,
         null,
-        ["the Tactical Squad", "the Tactical Squad"],
+        ["Tactical Squad 1", "Tactical Squad 2"],
       ]);
       expect(
         problems,
@@ -7337,13 +7342,13 @@ const countCases: ListEditorCase[] = [
             14,
             "Psychic Hood",
             "Njal Stormcaller",
-            [["priest-1", "the Rune Priest"]],
+            [["priest-1", "Rune Priest 1"]],
           ],
           [
             38,
             "Night Wing the Psyber Raven",
             "Njal Stormcaller",
-            [["priest-2", "the Rune Priest"]],
+            [["priest-2", "Rune Priest 2"]],
           ],
         ],
       );
@@ -12878,8 +12883,8 @@ const joinCases: ListEditorCase[] = [
       expect(problems, "offer", joinView(army, "c"), [
         "Leads one of",
         [
-          ["s1", "Imperial Guard Squad", "leads", false, true, null],
-          ["s2", "Imperial Guard Squad", "leads", false, true, null],
+          ["s1", "Imperial Guard Squad 1", "leads", false, true, null],
+          ["s2", "Imperial Guard Squad 2", "leads", false, true, null],
         ],
         null,
       ]);
@@ -12891,8 +12896,8 @@ const joinCases: ListEditorCase[] = [
       expect(problems, "after", joinView(army, "c"), [
         "Leads one of",
         [
-          ["s1", "Imperial Guard Squad", "leads", true, true, null],
-          ["s2", "Imperial Guard Squad", "leads", false, false, null],
+          ["s1", "Imperial Guard Squad 1", "leads", true, true, null],
+          ["s2", "Imperial Guard Squad 2", "leads", false, false, null],
         ],
         null,
       ]);
@@ -12915,7 +12920,7 @@ const joinCases: ListEditorCase[] = [
       expect(problems, "Shaefer", joinLinesOf(army, "c"), {
         joins: {
           verb: "Leading",
-          target: { key: "s1", name: "the Imperial Guard Squad" },
+          target: { key: "s1", name: "Imperial Guard Squad 1" },
           label: "Penal Squad",
         },
         joined: null,
@@ -12973,8 +12978,8 @@ const joinCases: ListEditorCase[] = [
       });
       expect(problems, "mob", joinLinesOf(army, "goff").joined, {
         label: null,
-        led: [{ key: "n1", name: "the Nob" }],
-        joined: [{ key: "n2", name: "the Nob" }],
+        led: [{ key: "n1", name: "Nob 1" }],
+        joined: [{ key: "n2", name: "Nob 2" }],
       });
       return problems;
     },
@@ -12993,7 +12998,7 @@ const joinCases: ListEditorCase[] = [
       );
       expect(problems, "offer", joinView(army, "n2"), [
         null,
-        [["boyz", "Boyz Mob", "leads", false, false, [["the Nob"], []]]],
+        [["boyz", "Boyz Mob", "leads", false, false, [["Nob 1"], []]]],
         null,
       ]);
       expect(problems, "refused", join(army, "n2", "boyz"), army);
@@ -13023,7 +13028,7 @@ const joinCases: ListEditorCase[] = [
             "must",
             false,
             false,
-            [[], ["the Primaris Psyker"]],
+            [[], ["Primaris Psyker 1"]],
           ],
         ],
         null,
@@ -13037,7 +13042,7 @@ const joinCases: ListEditorCase[] = [
         label: null,
         led: [],
         joined: [
-          { key: "p1", name: "the Primaris Psyker" },
+          { key: "p1", name: "Primaris Psyker 1" },
           { key: "nork", name: "Nork Deddog" },
         ],
       });
@@ -13209,6 +13214,183 @@ const joinCases: ListEditorCase[] = [
       ];
       expect(problems, "fits", fitsCatalogue(joinCatalogues, lost), false);
       expect(problems, "fits good", fitsCatalogue(joinCatalogues, good), true);
+      return problems;
+    },
+  },
+];
+
+const NAME_SOURCE = "LB-277, LB-280";
+
+const givenNameCases: ListEditorCase[] = [
+  {
+    id: "LE-245",
+    label:
+      "a given name stands in place of the default, without the; the unit keeps its number and no other number moves (LB-277, LB-280)",
+    source: "LB-277, LB-279, LB-280",
+    run: () => {
+      const problems: string[] = [];
+      const plain = [
+        joinAdd(6201, "c"),
+        joinAdd(6202, "s1"),
+        joinAdd(6202, "s2"),
+        joinAdd(6203, "hq"),
+      ];
+      const army = join(
+        plain.map((unit) =>
+          unit.key === "s1"
+            ? withGivenName(unit, "Gaunt's Ghosts")
+            : unit.key === "hq"
+              ? withGivenName(unit, "the old guard")
+              : unit,
+        ),
+        "c",
+        "s1",
+      );
+      expect(
+        problems,
+        "names",
+        army.map((unit) => [
+          defaultName(joinCatalogues, army, unit),
+          shownName(joinCatalogues, army, unit),
+          holderName(joinCatalogues, army, unit),
+        ]),
+        [
+          ["Colonel Shaefer", "Colonel Shaefer", "Colonel Shaefer"],
+          ["Imperial Guard Squad 1", "Gaunt's Ghosts", "Gaunt's Ghosts"],
+          [
+            "Imperial Guard Squad 2",
+            "Imperial Guard Squad 2",
+            "Imperial Guard Squad 2",
+          ],
+          ["Command HQ", "the old guard", "the old guard"],
+        ],
+      );
+      expect(problems, "Shaefer", joinLinesOf(army, "c").joins?.target, {
+        key: "s1",
+        name: "Gaunt's Ghosts",
+      });
+      expect(
+        problems,
+        "the squad's line",
+        joinLinesOf(army, "s1").joined?.led,
+        [{ key: "c", name: "Colonel Shaefer" }],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-246",
+    label:
+      "a name loses the spaces at its ends and stops at 60 characters; an emptied name gives the default again (LB-279, the defaults)",
+    source: "LB-277, LB-279, LB-280",
+    run: () => {
+      const problems: string[] = [];
+      const squad = joinAdd(6202, "s1");
+      expect(
+        problems,
+        "trimmed",
+        withGivenName(squad, "  Red Maw ").givenName,
+        "Red Maw",
+      );
+      expect(
+        problems,
+        "sixty",
+        withGivenName(squad, `${"x".repeat(59)} yz`).givenName,
+        "x".repeat(59),
+      );
+      const named = withGivenName(squad, "Red Maw");
+      expect(problems, "emptied", withGivenName(named, "   "), squad);
+      expect(
+        problems,
+        "default again",
+        shownName(joinCatalogues, [withGivenName(named, "")], squad),
+        "Imperial Guard Squad",
+      );
+      return problems;
+    },
+  },
+];
+
+const nameCases: ListEditorCase[] = [
+  {
+    id: "LE-243",
+    label:
+      "same-named units are numbered in the army's order, without the; a name that appears once is unchanged (LB-277)",
+    source: NAME_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = [
+        joinAdd(6202, "s1"),
+        joinAdd(6201, "c"),
+        joinAdd(6203, "hq"),
+        joinAdd(6202, "s2"),
+        joinAdd(6202, "s3"),
+      ];
+      const names = (units: UnitTaken[]) =>
+        units.map((unit) => [
+          unitNumber(joinCatalogues, units, unit),
+          defaultName(joinCatalogues, units, unit),
+          holderName(joinCatalogues, units, unit),
+        ]);
+      expect(problems, "five", names(army), [
+        [1, "Imperial Guard Squad 1", "Imperial Guard Squad 1"],
+        [null, "Colonel Shaefer", "Colonel Shaefer"],
+        [null, "Command HQ", "the Command HQ"],
+        [2, "Imperial Guard Squad 2", "Imperial Guard Squad 2"],
+        [3, "Imperial Guard Squad 3", "Imperial Guard Squad 3"],
+      ]);
+      const tied = join(army, "c", "s2");
+      const fewer = withoutUnit(tied, "s1");
+      expect(problems, "renumbered", names(fewer), [
+        [null, "Colonel Shaefer", "Colonel Shaefer"],
+        [null, "Command HQ", "the Command HQ"],
+        [1, "Imperial Guard Squad 1", "Imperial Guard Squad 1"],
+        [2, "Imperial Guard Squad 2", "Imperial Guard Squad 2"],
+      ]);
+      expect(
+        problems,
+        "the tie follows the key",
+        joinLinesOf(fewer, "c").joins?.target,
+        { key: "s2", name: "Imperial Guard Squad 1" },
+      );
+      expect(problems, "one left", names(withoutUnit(fewer, "s2")).at(-1), [
+        null,
+        "Imperial Guard Squad",
+        "the Imperial Guard Squad",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-244",
+    label:
+      "a ride has no block and takes no number, and does not count towards one (LB-277, the default)",
+    source: NAME_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = [
+        rideAdd(6001, "a"),
+        rideAdd(6001, "b"),
+        rideAdd(6005, "rhino"),
+      ];
+      army = rideTake(army, "a", 6005, "rhino-a");
+      army = rideTake(army, "b", 6003, "bike-b");
+      expect(
+        problems,
+        "names",
+        army.map((unit) => [
+          unit.key,
+          unitNumber(rideCatalogues, army, unit),
+          defaultName(rideCatalogues, army, unit),
+        ]),
+        [
+          ["a", 1, "Captain 1"],
+          ["rhino-a", null, "Rhino"],
+          ["b", 2, "Captain 2"],
+          ["bike-b", null, "Bike"],
+          ["rhino", null, "Rhino"],
+        ],
+      );
       return problems;
     },
   },
@@ -13617,5 +13799,7 @@ export const listEditorCases: ListEditorCase[] = [
   ...cardMountCases,
   ...weaponMountCases,
   ...joinCases,
+  ...nameCases,
+  ...givenNameCases,
   ...splitCases,
 ];
