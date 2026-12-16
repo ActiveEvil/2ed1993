@@ -26,7 +26,7 @@ const ACCESS = [
   "Location is announced, not only coloured: aria-current=&quot;page&quot; on the nav item and the last breadcrumb, aria-current=&quot;true&quot; on an active Jump item and on a section ancestor in the nav.",
   "The filter count and the lightbox counter are aria-live=&quot;polite&quot;, so the result of typing or stepping is announced.",
   "Every nav carries a label, icon-only controls carry sr-only text, and the Logo fins are aria-hidden.",
-  "Smooth scrolling only under prefers-reduced-motion: no-preference.",
+  "Anchors jump straight to their target, with no smooth scrolling.",
 ];
 
 const List: React.FC<{ items: string[] }> = ({ items }) => (

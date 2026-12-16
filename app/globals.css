@@ -562,12 +562,6 @@
   --frame: #000;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
 :root {
   /* Falls back to 3em so pages with no jump bar keep their original offset. */
   --jump-offset: calc(var(--jump-bar-height, 3em) + 1rem);

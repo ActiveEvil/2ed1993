@@ -208,6 +208,17 @@ export type OfferedOption = {
   character: { profiles: SentenceProfile[]; unitId: number } | null;
   inPlaceOf: string | null;
   keeps: string | null;
+  splits: boolean;
+  halves: OfferedHalf[] | null;
+};
+
+export type Half = "a" | "b";
+
+export type OfferedHalf = {
+  half: Half;
+  label: string;
+  cost: string | null;
+  taken: boolean;
 };
 
 export type OfferedLoad = {
@@ -647,6 +658,43 @@ function onFoot(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
       );
 }
 
+export const FIRST_BATTLE_PACK = "First battle pack";
+export const SECOND_BATTLE_PACK = "Second battle pack";
+
+const BATTLE_PACKS: Record<Half, string> = {
+  a: FIRST_BATTLE_PACK,
+  b: SECOND_BATTLE_PACK,
+};
+
+// LB-270
+export function battlePackLines(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): string[] | null {
+  if (!unit.split) {
+    return null;
+  }
+  const profiles = profilesOf(catalogues, unit);
+  let room = sum(profiles.map((profile) => unit.models[profile.id] ?? 0)) / 2;
+  const first: string[] = [];
+  const second: string[] = [];
+  for (const profile of profiles) {
+    const count = unit.models[profile.id] ?? 0;
+    const into = Math.min(room, count);
+    room -= into;
+    if (into > 0) {
+      first.push(`${profile.name} ${TIMES}${into}`);
+    }
+    if (count - into > 0) {
+      second.push(`${profile.name} ${TIMES}${count - into}`);
+    }
+  }
+  return [
+    `${FIRST_BATTLE_PACK} ${DASH} ${first.join(", ")}`,
+    `${SECOND_BATTLE_PACK} ${DASH} ${second.join(", ")}`,
+  ];
+}
+
 export function modelsLine(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -788,18 +836,27 @@ const alternatives = (a: CatalogueOption, b: CatalogueOption) =>
   a.option_group === b.option_group &&
   a.optional === b.optional;
 
+// LB-265
+const splitsPack = (held: Held, option: CatalogueOption) =>
+  !option.per_half &&
+  option.option_group === "special" &&
+  option.whole_unit &&
+  held.options.some((each) => each.per_half) &&
+  priceRow(held.catalogue, held.entry.id, option.id) === undefined &&
+  !grantsSomething(option);
+
 function isOffered(held: Held, option: CatalogueOption): boolean {
-  if (
-    opensSection(option) ||
-    option.option_group === "support" ||
-    option.per_half
-  ) {
+  if (opensSection(option) || option.option_group === "support") {
     return false;
   }
   const row = (member: CatalogueOption) =>
     priceRow(held.catalogue, held.entry.id, member.id);
   if (option.optional) {
-    return row(option) !== undefined || grantsSomething(option);
+    return (
+      row(option) !== undefined ||
+      grantsSomething(option) ||
+      splitsPack(held, option)
+    );
   }
   return (
     option.alternative > 0 &&
@@ -2481,6 +2538,8 @@ export function optionPanel(
           character: { profiles: own, unitId: character.unitId },
           inPlaceOf: inPlaceOf(catalogue, opening.option),
           keeps: null,
+          splits: false,
+          halves: null,
         };
       });
   };
@@ -2514,6 +2573,25 @@ export function optionPanel(
               points_percent: percent,
               points_bases: basisName(basisId),
             });
+      const splits = splitsPack(held, source);
+      const takenAs = unit.options.find(
+        (each) => each.unitOptionId === option.id,
+      );
+      const halves: OfferedHalf[] | null =
+        source.per_half && unit.split
+          ? (["a", "b"] as const).map((half) => ({
+              half,
+              label: BATTLE_PACKS[half],
+              cost:
+                row &&
+                row.points !== null &&
+                row.points_percent === null &&
+                row.points_basis_id === BASIS_PER_ENTRY
+                  ? formatPoints(row.points / 2)
+                  : null,
+              taken: halvesOf(takenAs).includes(half),
+            }))
+          : null;
       const byName =
         members.length > 1 && members.every((member) => !member.optional);
       const choice =
@@ -2536,8 +2614,8 @@ export function optionPanel(
               : target && UPGRADE_BASES.has(target.points_basis_id)
                 ? cost(target.points, null, target.points_basis_id)
                 : null,
-          taken: unit.options.some((each) => each.unitOptionId === option.id),
-          open: opening ? false : canStepUp(held, unit, source),
+          taken: splits ? Boolean(unit.split) : takenAs !== undefined,
+          open: splits ? true : opening ? false : canStepUp(held, unit, source),
           choice: byName
             ? members[0] === option
               ? ("first" as const)
@@ -2557,6 +2635,8 @@ export function optionPanel(
           character: null,
           inPlaceOf: opening ? inPlaceOf(catalogue, source) : null,
           keeps: keptBeside(held, unit, source),
+          splits,
+          halves,
         },
       ];
     }),
@@ -2760,6 +2840,100 @@ export function stepOption(
     : reconcileItems(catalogues, next, upgrading ? fullRows(held, unit) : []);
 }
 
+const halvesOf = (taken: OptionTaken | undefined): Half[] =>
+  !taken
+    ? []
+    : taken.half === "a" || taken.half === "b"
+      ? [taken.half]
+      : ["a", "b"];
+
+const heldHalf = (
+  unit: UnitTaken,
+  option: CatalogueOption,
+  taken: OptionTaken,
+) =>
+  option.per_half && unit.split && (taken.half === "a" || taken.half === "b")
+    ? taken.half
+    : null;
+
+// LB-265, LB-268
+export function splitPack(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  on: boolean,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  if (!held || Boolean(unit.split) === on) {
+    return unit;
+  }
+  const perHalf = (taken: OptionTaken) =>
+    optionIn(held, taken.unitOptionId)?.per_half === true;
+  if (on) {
+    return {
+      ...unit,
+      split: true,
+      options: unit.options.map((taken) =>
+        perHalf(taken) ? { ...taken, half: "both" } : taken,
+      ),
+    };
+  }
+  const joined: UnitTaken = {
+    ...unit,
+    options: unit.options.flatMap((taken) => {
+      if (!perHalf(taken)) {
+        return [taken];
+      }
+      if (taken.half === "a" || taken.half === "b") {
+        return [];
+      }
+      const whole = { ...taken };
+      delete whole.half;
+      return [whole];
+    }),
+  };
+  delete joined.split;
+  return joined;
+}
+
+// LB-266
+export function stepHalf(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  optionId: number,
+  half: Half,
+  on: boolean,
+): UnitTaken {
+  const option = optionIn(heldOf(catalogues, unit), optionId);
+  if (!option?.per_half || !unit.split) {
+    return unit;
+  }
+  const taken = unit.options.find((each) => each.unitOptionId === optionId);
+  const halves = new Set(halvesOf(taken));
+  if (halves.has(half) === on) {
+    return unit;
+  }
+  if (on) {
+    halves.add(half);
+  } else {
+    halves.delete(half);
+  }
+  if (halves.size === 0) {
+    return removeOption(unit, optionId);
+  }
+  const next: OptionTaken["half"] = halves.size === 2 ? "both" : [...halves][0];
+  return taken
+    ? {
+        ...unit,
+        options: unit.options.map((each) =>
+          each.unitOptionId === optionId ? { ...each, half: next } : each,
+        ),
+      }
+    : {
+        ...unit,
+        options: [...unit.options, { unitOptionId: optionId, half: next }],
+      };
+}
+
 export const takeOption = (
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -2796,6 +2970,8 @@ export function takenLines(
           : 1
         : countOf(taken, kind);
     const name = optionName(held.catalogue, option);
+    const half = heldHalf(unit, option, taken);
+    const shown = half ? count / 2 : count;
     const lines = (price?.lines ?? []).filter(
       (line) =>
         OPTION_LINE_KEYS.has(line.key) &&
@@ -2808,7 +2984,9 @@ export function takenLines(
         optionId: option.id,
         name,
         label: withPlace(
-          count > 1 ? `${name} ×${count}` : name,
+          `${shown > 1 ? `${name} ×${shown}` : name}${
+            half ? `, ${BATTLE_PACKS[half].toLowerCase()}` : ""
+          }`,
           inPlaceOf(held.catalogue, option),
         ),
         price:
@@ -5465,6 +5643,7 @@ export type MountOffer = {
   mounts: MountLine[];
   groups: MountGroup[];
   weapons: CountedGroup[];
+  halves: OfferedHalf[] | null;
 };
 
 type Squad = { held: Held; option: CatalogueOption; kinds: Entry[] };
@@ -5498,7 +5677,7 @@ function squadOf(
     return null;
   }
   const option = mountOption(catalogues, unit);
-  if (!option || !option.optional || option.per_half) {
+  if (!option || !option.optional) {
     return null;
   }
   const kinds = held.catalogue.entries
@@ -5525,6 +5704,17 @@ function squadOf(
 
 const isRiding = (squad: Squad, unit: UnitTaken) =>
   unit.options.some((taken) => taken.unitOptionId === squad.option.id);
+
+const ridingHalf = (squad: Squad, unit: UnitTaken): Half | null => {
+  const taken = unit.options.find(
+    (each) => each.unitOptionId === squad.option.id,
+  );
+  return taken ? heldHalf(unit, squad.option, taken) : null;
+};
+
+// LB-84: one battle pack rides on five
+const mountTarget = (squad: Squad, unit: UnitTaken) =>
+  sum(Object.values(unit.models)) / (ridingHalf(squad, unit) ? 2 : 1);
 
 const squadMounts = (army: UnitTaken[], unit: UnitTaken) =>
   army.filter((each) => each.mountFor === unit.key);
@@ -5999,7 +6189,7 @@ function inStep(
   keyOf: () => string,
 ): UnitTaken[] {
   const mounts = squadMounts(army, unit);
-  let spare = sum(mounts.map(mountsIn)) - sum(Object.values(unit.models));
+  let spare = sum(mounts.map(mountsIn)) - mountTarget(squad, unit);
   if (mounts.length === 0 || spare === 0) {
     return army;
   }
@@ -6152,9 +6342,77 @@ export function takeMounts(
     ? placedAfter(
         army.map((each) => (each.key === squadKey ? riding : each)),
         squadKey,
-        withMounts(made, sum(Object.values(riding.models))),
+        withMounts(made, mountTarget(squad, riding)),
       )
     : army;
+}
+
+// LB-266, LB-84
+export function stepMountHalf(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  squadKey: string,
+  half: Half,
+  on: boolean,
+  keyOf: () => string,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  const squad = unit && squadOf(catalogues, list, unit);
+  if (!unit || !squad || !unit.split || !squad.option.per_half) {
+    return army;
+  }
+  const stepped = stepHalf(catalogues, unit, squad.option.id, half, on);
+  if (stepped === unit) {
+    return army;
+  }
+  if (!isRiding(squad, stepped)) {
+    return dropMounts(catalogues, list, army, squadKey);
+  }
+  const next = army.map((each) => (each.key === squadKey ? stepped : each));
+  if (!isRiding(squad, unit)) {
+    const made = rideUnit(
+      catalogues,
+      stepped,
+      squad.kinds[0].id,
+      "mount",
+      keyOf(),
+    );
+    return made
+      ? placedAfter(
+          next,
+          squadKey,
+          withMounts(made, mountTarget(squad, stepped)),
+        )
+      : army;
+  }
+  return fitted(
+    catalogues,
+    inStep(catalogues, squad, stepped, next, keyOf),
+    stepped,
+  );
+}
+
+// LB-268
+export function splitSquad(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  squadKey: string,
+  on: boolean,
+): UnitTaken[] {
+  const unit = army.find((each) => each.key === squadKey);
+  if (!unit) {
+    return army;
+  }
+  const squad = squadOf(catalogues, list, unit);
+  const held =
+    !on && squad && ridingHalf(squad, unit) !== null
+      ? dropMounts(catalogues, list, army, squadKey)
+      : army;
+  return held.map((each) =>
+    each.key === squadKey ? splitPack(catalogues, each, on) : each,
+  );
 }
 
 // LB-248
@@ -6340,6 +6598,19 @@ export function mountOffer(
       taken && squad.kinds.length === 1
         ? countedOffer(catalogues, army, unit)
         : [],
+    halves:
+      option.per_half && unit.split
+        ? (["a", "b"] as const).map((half) => ({
+            half,
+            label: BATTLE_PACKS[half],
+            cost: each?.complete
+              ? formatPoints((each.total * sum(Object.values(unit.models))) / 2)
+              : null,
+            taken: halvesOf(
+              unit.options.find((each) => each.unitOptionId === option.id),
+            ).includes(half),
+          }))
+        : null,
   };
 }
 
@@ -6420,6 +6691,7 @@ function mountBlockLines(
     );
   const amount = share * sum(counted.map(mountsIn)) + ridden(counted);
   const lines = mountLines(catalogues, squad, unit, army, prices);
+  const half = ridingHalf(squad, unit);
   const first = mounts[0] && heldOf(catalogues, mounts[0]);
   const label: BlockLabel = first && vehicleOf(first) ? "Vehicle" : "Special";
   return [
@@ -6430,12 +6702,13 @@ function mountBlockLines(
         key: `mount-option-${squad.option.id}`,
         line: {
           name: optionName(squad.held.catalogue, squad.option),
-          label:
+          label: `${
             lines.length > 0
               ? lines.map((line) => line.label).join(", ")
               : mounts[0]
                 ? unitName(catalogues, mounts[0])
-                : "",
+                : ""
+          }${half ? `, ${BATTLE_PACKS[half].toLowerCase()}` : ""}`,
           price: amount === 0 ? null : formatPoints(amount),
         },
       },

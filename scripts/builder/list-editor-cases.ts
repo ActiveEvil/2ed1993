@@ -53,6 +53,11 @@ import {
   listTotal,
   loadDatafax,
   modelsLine,
+  battlePackLines,
+  splitPack,
+  splitSquad,
+  stepHalf,
+  stepMountHalf,
   offeredLines,
   optionMost,
   removeSet,
@@ -12320,6 +12325,458 @@ const joinReq = (
   under_variant: false,
 });
 
+const SPLIT_SOURCE = "LB-265 to LB-268, LB-270; Codex Space Wolves p58";
+
+const splitCatalogues = new Map([
+  [
+    63,
+    offerCatalogue(63, 631, {
+      bands: [
+        { id: 631, category: "Squads", position: 1 },
+        { id: 632, category: "Support", position: 2 },
+      ],
+      entries: [
+        entry(6301, 631, 1, PER_ENTRY, 260),
+        rideEntry(6302, 632, 1, SEE_DATAFAX, null, {
+          mount_scope: "characters_and_squads",
+          requires_rider: true,
+        }),
+      ],
+      units: [
+        unitRow(
+          6301,
+          "Blood Claw Pack",
+          profiles([
+            [63011, "Sergeant", 1, 1],
+            [63012, "Blood Claw", 9, 9],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        rideVehicle(6302, "Bike", 20),
+      ],
+      requirements: [mountNeed(1, 6302, 6301)],
+      datafaxWeapons: [
+        fax(6341, 6302, 1, 0, {
+          quantity: 2,
+          linked_group: 1,
+          name_as_printed: "Boltgun",
+        }),
+        fax(6342, 6302, 2, 1, {
+          optional: true,
+          points: 5,
+          name_as_printed: "Auto-Launcher",
+          datafax_weapon_ammunition: [
+            faxLoad(6351, "Frag", 0),
+            faxLoad(6352, "Blind", 1),
+          ],
+        }),
+      ],
+      weapons: [
+        { id: 6311, name: "Melta Bomb" },
+        { id: 6312, name: "Krak Grenade" },
+      ],
+      wargearCards: [{ id: 6321, name: "Jump Pack", points: null }],
+      unitOptions: [
+        offeredOption(6331, 6301, {
+          wargear_card_id: 6321,
+          whole_unit: true,
+          quantity: 1,
+          per_half: true,
+        }),
+        offeredOption(6332, 6301, {
+          weapon_id: 6311,
+          whole_unit: true,
+          quantity: 1,
+          per_half: true,
+        }),
+        offeredOption(6333, 6301, {
+          weapon_id: 6312,
+          whole_unit: true,
+          quantity: 1,
+          per_half: true,
+        }),
+        offeredOption(6334, 6301, {
+          note: "May split before the battle into two battle packs of five.",
+          option_group: "special",
+          whole_unit: true,
+          quantity: 1,
+        }),
+        offeredOption(6335, 6301, {
+          name: "Bikes",
+          note: "May ride Bikes bought from Support.",
+          option_group: "support",
+          whole_unit: true,
+          quantity: 1,
+          per_half: true,
+        }),
+      ],
+      entryOptions: [
+        optionPrice(1, 6301, 6331, 50, PER_ENTRY),
+        optionPrice(2, 6301, 6332, 50, PER_ENTRY),
+        optionPrice(3, 6301, 6333, 30, PER_ENTRY),
+      ],
+    }),
+  ],
+]);
+
+const splitList = listOf({ armyListId: 63 });
+
+const pack = () =>
+  unitToAdd(splitCatalogues, splitList, 6301, undefined, "p") as UnitTaken;
+
+const splitPrice = (unit: UnitTaken) =>
+  priceList(splitCatalogues, [unit]).units[0];
+
+const splitPanel = (unit: UnitTaken) =>
+  optionPanel(splitCatalogues, unit)?.groups.map((group) => [
+    group.label,
+    group.options.map((offered) => [
+      offered.name,
+      offered.cost,
+      offered.taken,
+      offered.splits,
+      offered.halves &&
+        offered.halves.map((half) => [half.label, half.cost, half.taken]),
+    ]),
+  ]);
+
+const splitLines = (unit: UnitTaken) =>
+  takenLines(splitCatalogues, unit, splitPrice(unit)).map((line) => [
+    line.label,
+    line.price,
+  ]);
+
+const half = (unit: UnitTaken, optionId: number, which: "a" | "b", on = true) =>
+  stepHalf(splitCatalogues, unit, optionId, which, on);
+
+const splitKeys = () => {
+  let made = 0;
+  return () => `bike-${++made}`;
+};
+
+const bikesOf = (army: UnitTaken[]) =>
+  army.filter((unit) => unit.mountFor === "p").map((unit) => unit.vehicles);
+
+const splitMounts = (army: UnitTaken[]) => {
+  const unit = army.find((each) => each.key === "p") as UnitTaken;
+  const prices = new Map(
+    priceList(splitCatalogues, army).units.map((price) => [
+      price.unitKey,
+      price,
+    ]),
+  );
+  const offer = mountOffer(splitCatalogues, splitList, unit, army, prices);
+  const line = blockGroups(
+    splitCatalogues,
+    splitList,
+    unit,
+    prices.get("p"),
+    army,
+    prices,
+  )
+    .flatMap((group) => group.lines)
+    .find((each) => each.kind === "mountOption");
+  return [
+    offer?.name,
+    offer?.taken,
+    offer?.halves?.map((half) => [half.label, half.cost, half.taken]) ?? null,
+    line && line.kind === "mountOption"
+      ? [line.line.label, line.line.price]
+      : null,
+    bikesOf(army),
+  ];
+};
+
+const halfMount = (
+  army: UnitTaken[],
+  which: "a" | "b",
+  on: boolean,
+  keys: () => string,
+) => stepMountHalf(splitCatalogues, splitList, army, "p", which, on, keys);
+
+const splitArmy = (army: UnitTaken[], on: boolean) =>
+  splitSquad(splitCatalogues, splitList, army, "p", on);
+
+const splitCases: ListEditorCase[] = [
+  {
+    id: "LE-235",
+    label:
+      "a whole pack offers its per-half wargear at the pack price and the split as a row under Special (LB-265, LB-266)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "panel", splitPanel(pack()), [
+        [
+          "Wargear",
+          [
+            ["Jump Pack", "50pts", false, false, null],
+            ["Melta Bomb", "50pts", false, false, null],
+            ["Krak Grenade", "30pts", false, false, null],
+          ],
+        ],
+        ["Special", [["", null, false, true, null]]],
+      ]);
+      expect(
+        problems,
+        "models",
+        modelsLine(splitCatalogues, pack()),
+        "Sergeant ×1, Blood Claw ×9",
+      );
+      expect(
+        problems,
+        "no packs",
+        battlePackLines(splitCatalogues, pack()),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-236",
+    label:
+      "once split, each per-half option is a head with a row for each battle pack at half price, and the models line becomes two (LB-266, LB-270)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const split = splitPack(splitCatalogues, pack(), true);
+      expect(problems, "split", split.split, true);
+      const rows = (cost: string) => [
+        ["First battle pack", cost, false],
+        ["Second battle pack", cost, false],
+      ];
+      expect(problems, "panel", splitPanel(split), [
+        [
+          "Wargear",
+          [
+            ["Jump Pack", "50pts", false, false, rows("25pts")],
+            ["Melta Bomb", "50pts", false, false, rows("25pts")],
+            ["Krak Grenade", "30pts", false, false, rows("15pts")],
+          ],
+        ],
+        ["Special", [["", null, true, true, null]]],
+      ]);
+      expect(problems, "packs", battlePackLines(splitCatalogues, split), [
+        "First battle pack – Sergeant ×1, Blood Claw ×4",
+        "Second battle pack – Blood Claw ×5",
+      ]);
+      expect(problems, "price", splitPrice(split).total, 260);
+      return problems;
+    },
+  },
+  {
+    id: "LE-237",
+    label:
+      "an option for one battle pack is counted for five, named for its battle pack and priced at half; one for both reads as unsplit (LB-266, LB-267)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let unit = splitPack(splitCatalogues, pack(), true);
+      unit = half(unit, 6331, "a");
+      unit = half(unit, 6333, "b");
+      unit = half(half(unit, 6332, "a"), 6332, "b");
+      expect(
+        problems,
+        "held",
+        unit.options.map((taken) => [taken.unitOptionId, taken.half]),
+        [
+          [6331, "a"],
+          [6333, "b"],
+          [6332, "both"],
+        ],
+      );
+      expect(problems, "lines", splitLines(unit), [
+        ["Jump Pack ×5, first battle pack", "25pts"],
+        ["Melta Bomb ×10", "50pts"],
+        ["Krak Grenade ×5, second battle pack", "15pts"],
+      ]);
+      expect(problems, "total", splitPrice(unit).total, 350);
+      const fewer = half(unit, 6332, "a", false);
+      expect(
+        problems,
+        "one left",
+        fewer.options.find((taken) => taken.unitOptionId === 6332)?.half,
+        "b",
+      );
+      expect(
+        problems,
+        "none left",
+        half(fewer, 6332, "b", false).options.some(
+          (taken) => taken.unitOptionId === 6332,
+        ),
+        false,
+      );
+      expect(problems, "repeat", half(unit, 6331, "a"), unit);
+      return problems;
+    },
+  },
+  {
+    id: "LE-238",
+    label:
+      "splitting carries whole-pack options to both battle packs, and rejoining carries them back and drops a single battle pack's (LB-268)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const whole = takeOption(splitCatalogues, pack(), 6332);
+      const split = splitPack(splitCatalogues, whole, true);
+      expect(problems, "carried", split.options, [
+        { unitOptionId: 6332, half: "both" },
+      ]);
+      expect(problems, "line", splitLines(split), [
+        ["Melta Bomb ×10", "50pts"],
+      ]);
+      const jumping = half(split, 6331, "a");
+      expect(problems, "before", splitPrice(jumping).total, 335);
+      const joined = splitPack(splitCatalogues, jumping, false);
+      expect(problems, "rejoined", joined, whole);
+      expect(problems, "after", splitPrice(joined).total, 310);
+      expect(problems, "whole pack", half(whole, 6331, "a"), whole);
+      return problems;
+    },
+  },
+  {
+    id: "LE-239",
+    label:
+      "a whole pack rides ten Bikes from one row; once split, Bikes is a head with a row for each battle pack (LB-266, the Bikes default)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = splitKeys();
+      expect(problems, "offer", splitMounts([pack()]), [
+        "Bikes",
+        false,
+        null,
+        null,
+        [],
+      ]);
+      const riding = takeMounts(
+        splitCatalogues,
+        splitList,
+        [pack()],
+        "p",
+        keys,
+      );
+      expect(problems, "whole pack", splitMounts(riding), [
+        "Bikes",
+        true,
+        null,
+        ["Bike ×10", "200pts"],
+        [10],
+      ]);
+      expect(problems, "split", splitMounts(splitArmy([pack()], true)), [
+        "Bikes",
+        false,
+        [
+          ["First battle pack", "100pts", false],
+          ["Second battle pack", "100pts", false],
+        ],
+        null,
+        [],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-240",
+    label:
+      "a battle pack on Bikes takes five tied to the pack and its line names the battle pack; both take ten (LB-266, LB-267, LB-84)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = splitKeys();
+      let army = splitArmy([pack()], true);
+      army = halfMount(army, "b", true, keys);
+      expect(problems, "second", splitMounts(army), [
+        "Bikes",
+        true,
+        [
+          ["First battle pack", "100pts", false],
+          ["Second battle pack", "100pts", true],
+        ],
+        ["Bike ×5, second battle pack", "100pts"],
+        [5],
+      ]);
+      expect(problems, "held", army[0].options, [
+        { unitOptionId: 6335, half: "b" },
+      ]);
+      army = halfMount(army, "a", true, keys);
+      expect(problems, "both", splitMounts(army)[3], ["Bike ×10", "200pts"]);
+      expect(problems, "both bikes", bikesOf(army), [10]);
+      army = halfMount(army, "b", false, keys);
+      expect(problems, "first", splitMounts(army)[3], [
+        "Bike ×5, first battle pack",
+        "100pts",
+      ]);
+      army = halfMount(army, "a", false, keys);
+      expect(problems, "none", [army.length, army[0].options], [1, []]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-242",
+    label:
+      "dropping one battle pack's Bikes trims the Bikes' weapon picks to the five left (LB-266, LB-253)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = splitKeys();
+      let army = halfMount(splitArmy([pack()], true), "a", true, keys);
+      army = halfMount(army, "b", true, keys);
+      for (let step = 0; step < 8; step += 1) {
+        army = stepCountedWeapon(splitCatalogues, army, "p", 6342, 6351, 1);
+      }
+      const picks = (held: UnitTaken[]) =>
+        held
+          .filter((unit) => unit.mountFor === "p")
+          .flatMap((unit) =>
+            unit.datafaxWeapons
+              .filter((pick) => pick.rowId === 6342)
+              .map((pick) => [pick.ammunitionId, pick.vehicles]),
+          );
+      expect(
+        problems,
+        "ten",
+        [bikesOf(army), picks(army)],
+        [[10], [[6351, 8]]],
+      );
+      army = halfMount(army, "a", false, keys);
+      expect(
+        problems,
+        "five",
+        [bikesOf(army), picks(army)],
+        [[5], [[6351, 5]]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-241",
+    label:
+      "splitting keeps a whole pack's Bikes for both battle packs; rejoining drops one battle pack's Bikes and keeps both's (LB-268)",
+    source: SPLIT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = splitKeys();
+      const riding = takeMounts(
+        splitCatalogues,
+        splitList,
+        [pack()],
+        "p",
+        keys,
+      );
+      const split = splitArmy(riding, true);
+      expect(problems, "carried", split[0].options, [
+        { unitOptionId: 6335, half: "both" },
+      ]);
+      expect(problems, "kept", bikesOf(split), [10]);
+      expect(problems, "rejoined both", splitArmy(split, false), riding);
+      const one = halfMount(splitArmy([pack()], true), "a", true, keys);
+      const joined = splitArmy(one, false);
+      expect(problems, "rejoined one", [joined.length, joined[0]], [1, pack()]);
+      return problems;
+    },
+  },
+];
+
 const joinCatalogues = new Map([
   [
     62,
@@ -13160,4 +13617,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...cardMountCases,
   ...weaponMountCases,
   ...joinCases,
+  ...splitCases,
 ];

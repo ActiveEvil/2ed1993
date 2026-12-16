@@ -13,6 +13,7 @@ import { MagazineMark } from "@/components/Heading";
 import { HighlighterLink } from "@/components/Highlighter";
 import { ItemWords } from "@/components/ItemWords";
 import { DASH, OptionSentence, TIMES } from "@/components/OptionSentence";
+import { replaceLocation } from "@/components/RouterHistory";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
 import type { Catalogue } from "@/lib/catalogue";
@@ -55,6 +56,10 @@ import {
   listChoicesToMake,
   loadDatafax,
   modelsLine,
+  battlePackLines,
+  splitSquad,
+  stepHalf,
+  stepMountHalf,
   optionPanel,
   panelPairs,
   removeSet,
@@ -517,6 +522,7 @@ const UnitBlock: React.FC<{
   const name = unitName(catalogues, unit);
   const counts = countLines(catalogues, unit);
   const models = modelsLine(catalogues, unit);
+  const packs = battlePackLines(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const panel = optionPanel(catalogues, unit);
   const offer = cardOffer(catalogues, list, unit, army);
@@ -1085,36 +1091,73 @@ const UnitBlock: React.FC<{
     )),
   ];
 
+  const mountHalves = (halves: NonNullable<typeof mounts>["halves"]) =>
+    mounts && halves
+      ? [
+          <li key="mount-option" className={PLAIN_CLASS}>
+            {mounts.name}
+          </li>,
+          ...halves.map((half) => (
+            <li
+              key={`mount-option-${half.half}`}
+              className={clsx(LINE_CLASS, INDENTS[1])}
+            >
+              <div className="min-w-0">{half.label}</div>
+              {figure(half.cost)}
+              <ChipButton
+                glyph={half.taken ? TIMES : "+"}
+                label={`${half.taken ? "Remove" : "Add"} ${mounts.name}, ${half.label.toLowerCase()}`}
+                onClick={() =>
+                  onArmy((held) =>
+                    stepMountHalf(
+                      catalogues,
+                      list,
+                      held,
+                      unit.key,
+                      half.half,
+                      !half.taken,
+                      () => crypto.randomUUID(),
+                    ),
+                  )
+                }
+              />
+            </li>
+          )),
+        ]
+      : null;
+
   const mountRows = () =>
     mounts
       ? [
-          <li key="mount-option" className={LINE_CLASS}>
-            <div className="min-w-0">
-              <OptionSentence
-                option={mounts.option}
-                previous={null}
-                members={[mounts.option]}
-                profiles={mounts.profiles}
-                unitId={mounts.unitId}
-                links={false}
-                stop={false}
+          ...(mountHalves(mounts.halves) ?? [
+            <li key="mount-option" className={LINE_CLASS}>
+              <div className="min-w-0">
+                <OptionSentence
+                  option={mounts.option}
+                  previous={null}
+                  members={[mounts.option]}
+                  profiles={mounts.profiles}
+                  unitId={mounts.unitId}
+                  links={false}
+                  stop={false}
+                />
+              </div>
+              {figure(mounts.cost)}
+              <ChipButton
+                glyph={mounts.taken ? TIMES : "+"}
+                label={`${mounts.taken ? "Remove" : "Add"} ${mounts.name}`}
+                onClick={() =>
+                  onArmy((held) =>
+                    mounts.taken
+                      ? dropMounts(catalogues, list, held, unit.key)
+                      : takeMounts(catalogues, list, held, unit.key, () =>
+                          crypto.randomUUID(),
+                        ),
+                  )
+                }
               />
-            </div>
-            {figure(mounts.cost)}
-            <ChipButton
-              glyph={mounts.taken ? TIMES : "+"}
-              label={`${mounts.taken ? "Remove" : "Add"} ${mounts.name}`}
-              onClick={() =>
-                onArmy((held) =>
-                  mounts.taken
-                    ? dropMounts(catalogues, list, held, unit.key)
-                    : takeMounts(catalogues, list, held, unit.key, () =>
-                        crypto.randomUUID(),
-                      ),
-                )
-              }
-            />
-          </li>,
+            </li>,
+          ]),
           ...mounts.mounts.map((line) => (
             <li key={line.key} className={clsx(LINE_CLASS, INDENTS[1])}>
               <div className="min-w-0">{line.label}</div>
@@ -1485,7 +1528,13 @@ const UnitBlock: React.FC<{
         )}
         <span className={FIGURE_CLASS}>{priceLabel(price)}</span>
       </div>
-      {models && <p className={PLAIN_CLASS}>{models}</p>}
+      {packs
+        ? packs.map((line) => (
+            <p key={line} className={PLAIN_CLASS}>
+              {line}
+            </p>
+          ))
+        : models && <p className={PLAIN_CLASS}>{models}</p>}
       {counts.map(countLine)}
       {updated && (
         <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
@@ -1781,6 +1830,40 @@ const UnitBlock: React.FC<{
                       )}
                     </li>
                   );
+                  if (offered.halves) {
+                    return [
+                      <li
+                        key={`${offered.key}-head`}
+                        className={clsx(PLAIN_CLASS, INDENTS[level])}
+                      >
+                        {offered.name}
+                      </li>,
+                      ...offered.halves.map((half) => (
+                        <li
+                          key={`${offered.key}-${half.half}`}
+                          className={clsx(LINE_CLASS, INDENTS[level + 1])}
+                        >
+                          <div className="min-w-0">{half.label}</div>
+                          {figure(half.cost)}
+                          <ChipButton
+                            glyph={half.taken ? TIMES : "+"}
+                            label={`${half.taken ? "Remove" : "Add"} ${offered.name}, ${half.label.toLowerCase()}`}
+                            onClick={() =>
+                              onChange(unit.key, (held) =>
+                                stepHalf(
+                                  catalogues,
+                                  held,
+                                  offered.id,
+                                  half.half,
+                                  !half.taken,
+                                ),
+                              )
+                            }
+                          />
+                        </li>
+                      )),
+                    ];
+                  }
                   if (offered.sections.length > 0) {
                     return [
                       ...lead,
@@ -1864,14 +1947,28 @@ const UnitBlock: React.FC<{
                       ) : (
                         <ChipButton
                           glyph={offered.taken ? TIMES : "+"}
-                          label={`${offered.taken ? "Remove" : "Add"} ${offered.name}`}
+                          label={
+                            offered.splits
+                              ? `${offered.taken ? "Rejoin" : "Split"} ${name}`
+                              : `${offered.taken ? "Remove" : "Add"} ${offered.name}`
+                          }
                           disabled={!offered.taken && !offered.open}
                           onClick={() =>
-                            onChange(unit.key, (held) =>
-                              offered.taken
-                                ? dropOption(catalogues, held, offered.id)
-                                : takeOption(catalogues, held, offered.id),
-                            )
+                            offered.splits
+                              ? onArmy((held) =>
+                                  splitSquad(
+                                    catalogues,
+                                    list,
+                                    held,
+                                    unit.key,
+                                    !offered.taken,
+                                  ),
+                                )
+                              : onChange(unit.key, (held) =>
+                                  offered.taken
+                                    ? dropOption(catalogues, held, offered.id)
+                                    : takeOption(catalogues, held, offered.id),
+                                )
                           }
                         />
                       )}
@@ -2242,6 +2339,18 @@ export const ListEditor: React.FC<{
     setUnsaved(true);
   };
 
+  // LB-276
+  const landing = useRef<string | null>(null);
+  useEffect(() => {
+    const key = landing.current;
+    landing.current = null;
+    const block = key && document.getElementById(`unit-${key}`);
+    if (block) {
+      replaceLocation(`#unit-${key}`);
+      block.focus({ preventScroll: true });
+    }
+  }, [units]);
+
   const add = (entryId: number, grade?: number) => {
     const unit = unitToAdd(
       catalogues,
@@ -2252,6 +2361,7 @@ export const ListEditor: React.FC<{
       army,
     );
     if (!unit) return;
+    landing.current = unit.key;
     setUnits((held) => [...held, unit]);
     changed();
   };
