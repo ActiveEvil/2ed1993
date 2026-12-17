@@ -38,6 +38,7 @@ import {
   withGivenName,
   leaveUnit,
   reconcileJoins,
+  reconcileRides,
   withoutUnit,
   cardAllowance,
   cardLines,
@@ -13815,6 +13816,479 @@ const packCases: ListEditorCase[] = [
   },
 ];
 
+const LEADER_SOURCE = "LB-273 with its Later, LB-274, BF-48";
+
+const ridesWith = (id: number, entry_id: number, target_entry_id: number) => ({
+  id,
+  kind: "unit_composition",
+  mode: "mounted_with",
+  entry_id,
+  target_entry_id,
+  target_set_id: null,
+  count: null,
+});
+
+const leaderCatalogues = new Map([
+  [
+    65,
+    offerCatalogue(65, 651, {
+      bands: [
+        { id: 651, category: "Characters", position: 1 },
+        { id: 652, category: "Squads", position: 2 },
+        { id: 653, category: "Support", position: 3 },
+      ],
+      allowanceSetEntries: [
+        { set_id: 1, army_list_entry_id: 6501 },
+        { set_id: 1, army_list_entry_id: 6502 },
+      ],
+      vehicleCardEligibility: [],
+      allies: [],
+      entries: [
+        rideEntry(6501, 652, 1, PER_ENTRY, 260),
+        rideEntry(6502, 652, 2, PER_ENTRY, 300),
+        rideEntry(6503, 651, 1, PER_ENTRY, 31),
+        rideEntry(6504, 651, 2, PER_ENTRY, 90),
+        rideEntry(6505, 653, 1, SEE_DATAFAX, null, {
+          mount_scope: "characters_and_squads",
+          requires_rider: true,
+        }),
+        rideEntry(6506, 653, 2, SEE_DATAFAX, null, {
+          transport_scope: "characters",
+        }),
+      ],
+      units: [
+        unitRow(
+          6501,
+          "Blood Claw Pack",
+          profiles([
+            [65011, "Sergeant", 1, 1],
+            [65012, "Blood Claw", 9, 9],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          6502,
+          "Grey Hunter Pack",
+          profiles([[6502, "Grey Hunter", 10, 10]]),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          6503,
+          "Wolf Guard Champion",
+          profiles([[6503, "Wolf Guard Champion", 1, 1]]),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          6504,
+          "Durfast of Mordrak",
+          profiles([[6504, "Durfast", 1, 1]]),
+          {
+            unit_type_id: 1,
+            named_character: true,
+          },
+        ),
+        rideVehicle(6505, "Bike", 20),
+        rideVehicle(6506, "Rhino", 50),
+      ],
+      unitOptions: [
+        offeredOption(6534, 6501, {
+          note: "May split before the battle into two battle packs of five.",
+          option_group: "special",
+          whole_unit: true,
+          quantity: 1,
+        }),
+        offeredOption(6535, 6501, {
+          name: "Bikes",
+          note: "May ride Bikes bought from Support.",
+          option_group: "support",
+          whole_unit: true,
+          quantity: 1,
+          per_half: true,
+        }),
+      ],
+      requirements: [
+        joinReq(1, "leads", 6503, null, 1),
+        joinReq(2, "leads", 6504, null, 1),
+        mountNeed(3, 6505, 6501),
+        ridesWith(6, 6503, 6501),
+        ridesWith(7, 6504, 6501),
+        {
+          id: 4,
+          kind: "band_reassignment",
+          mode: "rider",
+          entry_id: null,
+          unit_category_id: 653,
+          target_category_id: 651,
+        },
+        {
+          id: 5,
+          kind: "band_reassignment",
+          mode: "carried",
+          entry_id: null,
+          unit_category_id: 653,
+          target_category_id: 651,
+        },
+      ],
+    }),
+  ],
+]);
+
+const leaderList = listOf({ armyListId: 65 });
+
+const leaderAdd = (entryId: number, key: string) =>
+  unitToAdd(leaderCatalogues, leaderList, entryId, undefined, key) as UnitTaken;
+
+const leaderKeys = () => {
+  let made = 0;
+  return () => `bikes-${++made}`;
+};
+
+const footView = (army: UnitTaken[], key: string) => {
+  const unit = army.find((each) => each.key === key) as UnitTaken;
+  const offer = rideOffer(leaderCatalogues, leaderList, unit, army);
+  return (
+    offer && [
+      offer.rides.map((ride) => [ride.name, ride.rideKey, ride.open]),
+      offer.onFoot && [
+        offer.onFoot.holder.name,
+        offer.onFoot.battlePack,
+        offer.onFoot.never,
+      ],
+    ]
+  );
+};
+
+const leadUnit = (
+  army: UnitTaken[],
+  key: string,
+  target: string,
+  which: "a" | "b" | null = null,
+) => joinUnit(leaderCatalogues, leaderList, army, key, target, which);
+
+const leaderRide = (army: UnitTaken[], key: string, entryId: number) =>
+  takeRide(
+    leaderCatalogues,
+    leaderList,
+    army,
+    key,
+    entryId,
+    `${key}-${entryId}`,
+  );
+
+const packBikes = (army: UnitTaken[], keys: () => string) =>
+  takeMounts(leaderCatalogues, leaderList, army, "p", keys);
+
+const packHalf = (
+  army: UnitTaken[],
+  which: "a" | "b",
+  on: boolean,
+  keys: () => string,
+) => stepMountHalf(leaderCatalogues, leaderList, army, "p", which, on, keys);
+
+const tiedRides = (army: UnitTaken[]) =>
+  army
+    .filter((unit) => (unit.mountFor ?? unit.transportFor) !== undefined)
+    .map((unit) => [
+      unit.key,
+      unit.mountFor ?? unit.transportFor,
+      unit.vehicles,
+    ]);
+
+const onFootBreaches = (army: UnitTaken[]) =>
+  checkRequirements(leaderCatalogues, army, { hostListId: 65 })
+    .filter((breach) => breach.kind === "leader_on_foot")
+    .map((breach) => [breach.rows, breach.unitKeys]);
+
+const leaderCases: ListEditorCase[] = [
+  {
+    id: "LE-253",
+    label:
+      "a leader's mount row is off with the unit named as its heading names it, and the transport stays open (LB-273, LB-273 · Later)",
+    source: LEADER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const alone = [leaderAdd(6503, "c"), leaderAdd(6501, "p")];
+      expect(problems, "leading nothing", footView(alone, "c"), [
+        [
+          ["Bike", null, true],
+          ["Rhino", null, true],
+        ],
+        null,
+      ]);
+      let army = leadUnit(alone, "c", "p");
+      expect(problems, "on foot", footView(army, "c"), [
+        [
+          ["Bike", null, false],
+          ["Rhino", null, true],
+        ],
+        ["Blood Claw Pack", null, false],
+      ]);
+      expect(problems, "Bike refused", leaderRide(army, "c", 6505), army);
+      expect(problems, "Rhino taken", tiedRides(leaderRide(army, "c", 6506)), [
+        ["c-6506", "c", 1],
+      ]);
+      army = [...army, leaderAdd(6501, "q")];
+      expect(problems, "numbered", footView(army, "c")?.[1], [
+        "Blood Claw Pack 1",
+        null,
+        false,
+      ]);
+      army = army.map((unit) =>
+        unit.key === "p" ? withGivenName(unit, "Red Maw") : unit,
+      );
+      expect(problems, "given a name", footView(army, "c")?.[1], [
+        "Red Maw",
+        null,
+        false,
+      ]);
+      const hunters = leadUnit(
+        [leaderAdd(6503, "c"), leaderAdd(6502, "h")],
+        "c",
+        "h",
+      );
+      expect(problems, "a pack that cannot ride", footView(hunters, "c"), [
+        [
+          ["Bike", null, false],
+          ["Rhino", null, true],
+        ],
+        ["Grey Hunter Pack", null, true],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-254",
+    label:
+      "the rows open when the pack takes its Bikes and no ride is added; the leader's Bike goes when the pack gives its own up (LB-273, LB-274)",
+    source: LEADER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = leaderKeys();
+      let army = leadUnit(
+        [leaderAdd(6503, "c"), leaderAdd(6501, "p")],
+        "c",
+        "p",
+      );
+      army = packBikes(army, keys);
+      expect(problems, "no ride added", tiedRides(army), [
+        ["bikes-1", "p", 10],
+      ]);
+      expect(problems, "open", footView(army, "c"), [
+        [
+          ["Bike", null, true],
+          ["Rhino", null, true],
+        ],
+        null,
+      ]);
+      army = leaderRide(leaderRide(army, "c", 6505), "c", 6506);
+      expect(problems, "riding", tiedRides(army), [
+        ["c-6505", "c", 1],
+        ["c-6506", "c", 1],
+        ["bikes-1", "p", 10],
+      ]);
+      army = dropMounts(leaderCatalogues, leaderList, army, "p");
+      expect(problems, "given up", tiedRides(army), [["c-6506", "c", 1]]);
+      expect(problems, "tie kept", army[0].attachedTo, {
+        unitKey: "p",
+        mode: "leads",
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-255",
+    label:
+      "a character who holds a Bike and then leads a unit on foot gives the Bike up and keeps the Rhino; one who leads nothing keeps both (LB-273)",
+    source: LEADER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const riding = leaderRide(
+        leaderRide(
+          [leaderAdd(6504, "d"), leaderAdd(6502, "h"), leaderAdd(6501, "p")],
+          "d",
+          6505,
+        ),
+        "d",
+        6506,
+      );
+      expect(problems, "before", tiedRides(riding), [
+        ["d-6505", "d", 1],
+        ["d-6506", "d", 1],
+      ]);
+      expect(
+        problems,
+        "kept as it is",
+        reconcileRides(leaderCatalogues, leaderList, riding),
+        riding,
+      );
+      const joined = leadUnit(riding, "d", "h");
+      expect(problems, "joined", tiedRides(joined), [["d-6506", "d", 1]]);
+      const mounted = packBikes(riding, leaderKeys());
+      expect(
+        problems,
+        "a riding pack",
+        tiedRides(leadUnit(mounted, "d", "p")),
+        [
+          ["d-6505", "d", 1],
+          ["d-6506", "d", 1],
+          ["bikes-1", "p", 10],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-256",
+    label:
+      "on a split pack a leader follows the battle pack he leads, and the line names that battle pack (LB-273, LB-269)",
+    source: LEADER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = leaderKeys();
+      const split = splitSquad(
+        leaderCatalogues,
+        leaderList,
+        [leaderAdd(6503, "c"), leaderAdd(6504, "d"), leaderAdd(6501, "p")],
+        "p",
+        true,
+      );
+      let army = packHalf(
+        leadUnit(leadUnit(split, "c", "p", "a"), "d", "p", "b"),
+        "b",
+        true,
+        keys,
+      );
+      expect(problems, "bikes", tiedRides(army), [["bikes-1", "p", 5]]);
+      expect(problems, "first battle pack", footView(army, "c"), [
+        [
+          ["Bike", null, false],
+          ["Rhino", null, true],
+        ],
+        ["Blood Claw Pack", "first battle pack", false],
+      ]);
+      expect(problems, "second battle pack", footView(army, "d"), [
+        [
+          ["Bike", null, true],
+          ["Rhino", null, true],
+        ],
+        null,
+      ]);
+      army = leaderRide(army, "d", 6505);
+      const both = leaderRide(packHalf(army, "a", true, keys), "c", 6505);
+      expect(problems, "both ride", tiedRides(both), [
+        ["c-6505", "c", 1],
+        ["d-6505", "d", 1],
+        ["bikes-1", "p", 10],
+      ]);
+      expect(
+        problems,
+        "the first gives its Bikes up",
+        tiedRides(packHalf(both, "a", false, keys)),
+        [
+          ["d-6505", "d", 1],
+          ["bikes-1", "p", 5],
+        ],
+      );
+      const last = packHalf(army, "b", false, keys);
+      expect(problems, "the last gives its Bikes up", tiedRides(last), []);
+      expect(problems, "on foot again", footView(last, "d")?.[1], [
+        "Blood Claw Pack",
+        "second battle pack",
+        false,
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-257",
+    label:
+      "rejoining a pack with one battle pack on Bikes takes the leader's Bike with them; splitting a riding pack keeps it (LB-273, LB-268, LB-272)",
+    source: LEADER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = leaderKeys();
+      const whole = leaderRide(
+        packBikes(
+          leadUnit([leaderAdd(6503, "c"), leaderAdd(6501, "p")], "c", "p"),
+          keys,
+        ),
+        "c",
+        6505,
+      );
+      const split = splitSquad(leaderCatalogues, leaderList, whole, "p", true);
+      expect(problems, "split", tiedRides(split), [
+        ["c-6505", "c", 1],
+        ["bikes-1", "p", 10],
+      ]);
+      expect(problems, "carried to the first", split[0].attachedTo, {
+        unitKey: "p",
+        mode: "leads",
+        half: "a",
+      });
+      const half = packHalf(split, "b", false, keys);
+      expect(problems, "one battle pack rides", tiedRides(half), [
+        ["c-6505", "c", 1],
+        ["bikes-1", "p", 5],
+      ]);
+      const joined = splitSquad(leaderCatalogues, leaderList, half, "p", false);
+      expect(problems, "rejoined", tiedRides(joined), []);
+      expect(problems, "still leading", joined[0].attachedTo, {
+        unitKey: "p",
+        mode: "leads",
+      });
+      expect(problems, "on foot", footView(joined, "c")?.[1], [
+        "Blood Claw Pack",
+        null,
+        false,
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-258",
+    label:
+      "a leader under a mounted_with row who is on foot while his unit or battle pack rides is reported on both units (LB-274)",
+    source: LEADER_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const keys = leaderKeys();
+      const row = (id: number) => [{ table: "army_list_requirements", id }];
+      const foot = leadUnit(
+        [leaderAdd(6503, "c"), leaderAdd(6504, "d"), leaderAdd(6501, "p")],
+        "c",
+        "p",
+      );
+      expect(problems, "all on foot", onFootBreaches(foot), []);
+      const riding = packBikes(foot, keys);
+      expect(problems, "the pack rides", onFootBreaches(riding), [
+        [row(6), ["c", "p"]],
+      ]);
+      expect(
+        problems,
+        "the leader rides",
+        onFootBreaches(leaderRide(riding, "c", 6505)),
+        [],
+      );
+      const split = packHalf(
+        leadUnit(
+          splitSquad(leaderCatalogues, leaderList, riding, "p", true),
+          "d",
+          "p",
+          "b",
+        ),
+        "a",
+        false,
+        keys,
+      );
+      expect(problems, "bikes", tiedRides(split), [["bikes-1", "p", 5]]);
+      expect(problems, "the second battle pack rides", onFootBreaches(split), [
+        [row(7), ["d", "p"]],
+      ]);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -14222,4 +14696,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...packCases,
   ...givenNameCases,
   ...splitCases,
+  ...leaderCases,
 ];

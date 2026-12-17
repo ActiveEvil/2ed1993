@@ -471,6 +471,76 @@ export const requirementCases: RequirementCase[] = [
     source: "LB-271, BF-32; row 154",
   },
   {
+    id: "lof-1",
+    label: "List 12, Champion on foot leading a Blood Claw Pack on Bikes",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        options: [{ unitOptionId: 282 }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 10, mountFor: "claws" }),
+      unit("wg", 12, 223, to("claws", "leads")),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "wg" },
+    expected: [
+      {
+        kind: "leader_on_foot",
+        listId: 12,
+        rows: [ref(157)],
+        unitKeys: ["wg", "claws"],
+      },
+    ],
+    source: "LB-274, LB-23, BF-48; row 157; option 282",
+  },
+  {
+    id: "lof-2",
+    label: "List 12, Champion on a Bike leading a Blood Claw Pack on Bikes",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        options: [{ unitOptionId: 282 }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 10, mountFor: "claws" }),
+      unit("wg", 12, 223, to("claws", "leads")),
+      unit("bike", 12, 234, { mountFor: "wg" }),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "wg" },
+    expected: [],
+    source: "LB-274, BF-48; rows 152, 157; option 282",
+  },
+  {
+    id: "lof-3",
+    label:
+      "List 12, split Blood Claw Pack with its second battle pack on Bikes and both Champions on foot",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, {
+        models: { 237: 1, 238: 9 },
+        split: true,
+        options: [{ unitOptionId: 282, half: "b" }],
+      }),
+      unit("bikes", 12, 234, { vehicles: 5, mountFor: "claws" }),
+      unit("wg-1", 12, 223, {
+        attachedTo: { unitKey: "claws", mode: "leads", half: "a" },
+      }),
+      unit("wg-2", 12, 223, {
+        attachedTo: { unitKey: "claws", mode: "leads", half: "b" },
+      }),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "wg-1" },
+    expected: [
+      {
+        kind: "leader_on_foot",
+        listId: 12,
+        rows: [ref(157)],
+        unitKeys: ["wg-2", "claws"],
+      },
+    ],
+    source: "LB-274, LB-269, LB-271; row 157; option 282",
+  },
+  {
     id: "ru-1",
     label: "List 12, Rhino carrying a Grey Hunter Pack, no Iron Priest",
     listIds: [12],

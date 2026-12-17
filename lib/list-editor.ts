@@ -5089,7 +5089,17 @@ export type OfferedRide = {
   disabled?: OfferedLine["disabled"];
 };
 
-export type RideOffer = { head: string | null; rides: OfferedRide[] };
+export type OnFoot = {
+  holder: UnitHolder;
+  battlePack: string | null;
+  never: boolean;
+};
+
+export type RideOffer = {
+  head: string | null;
+  rides: OfferedRide[];
+  onFoot: OnFoot | null;
+};
 
 export type RideLine = {
   rideKey: string;
@@ -5161,6 +5171,7 @@ export function rideOffer(
     return null;
   }
   const taken = ridesOf(army, unit.key);
+  const foot = character ? ledOnFoot(catalogues, list, unit, army) : null;
   const rides = catalogue.entries
     .filter(
       (entry) =>
@@ -5189,7 +5200,10 @@ export function rideOffer(
           source: row?.source ?? null,
           price: priceLabel(priceList(catalogues, [probe]).units[0]),
           rideKey: taken.find((ride) => ride.entryId === entry.id)?.key ?? null,
-          open: !disabled && !taken.some((ride) => rideKind(ride) === kind),
+          open:
+            !disabled &&
+            !taken.some((ride) => rideKind(ride) === kind) &&
+            !(kind === "mount" && foot),
           ...(disabled ? { disabled } : {}),
         },
       ];
@@ -5202,6 +5216,7 @@ export function rideOffer(
             ? inEditor(travel.note)
             : null,
         rides,
+        onFoot: rides.some((ride) => ride.kind === "mount") ? foot : null,
       };
 }
 
@@ -5497,17 +5512,21 @@ export function joinUnit(
   if (!unit || !row || row.taken || !row.open) {
     return army;
   }
-  return army.map((each) =>
-    each.key === unitKey
-      ? {
-          ...each,
-          attachedTo: {
-            unitKey: targetKey,
-            mode: row.mode,
-            ...(half ? { half } : {}),
-          },
-        }
-      : each,
+  return reconcileRides(
+    catalogues,
+    list,
+    army.map((each) =>
+      each.key === unitKey
+        ? {
+            ...each,
+            attachedTo: {
+              unitKey: targetKey,
+              mode: row.mode,
+              ...(half ? { half } : {}),
+            },
+          }
+        : each,
+    ),
   );
 }
 
@@ -5886,6 +5905,58 @@ const ridingHalf = (squad: Squad, unit: UnitTaken): Half | null => {
   );
   return taken ? heldHalf(unit, squad.option, taken) : null;
 };
+
+// LB-273
+function ledOnFoot(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+): OnFoot | null {
+  const tie = unit.attachedTo;
+  const target = tie && army.find((each) => each.key === tie.unitKey);
+  if (!tie || !target || tie.mode !== "leads") {
+    return null;
+  }
+  const squad = squadOf(catalogues, list, target);
+  if (squad && isRiding(squad, target)) {
+    const half = ridingHalf(squad, target);
+    if (half === null || half === leadsHalf(unit)) {
+      return null;
+    }
+  }
+  return {
+    holder: { key: target.key, name: shownName(catalogues, army, target) },
+    battlePack: target.split
+      ? BATTLE_PACKS[leadsHalf(unit)].toLowerCase()
+      : null,
+    never: squad === null,
+  };
+}
+
+// LB-273: a leader's mount goes when the unit led is on foot
+export function reconcileRides(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+): UnitTaken[] {
+  const onFoot = new Set(
+    army
+      .filter(
+        (unit) =>
+          isCharacterEntry(catalogues, unit) &&
+          ledOnFoot(catalogues, list, unit, army) !== null,
+      )
+      .map((unit) => unit.key),
+  );
+  return army.some(
+    (unit) => unit.mountFor !== undefined && onFoot.has(unit.mountFor),
+  )
+    ? army.filter(
+        (unit) => unit.mountFor === undefined || !onFoot.has(unit.mountFor),
+      )
+    : army;
+}
 
 // LB-84: one battle pack rides on five
 const mountTarget = (squad: Squad, unit: UnitTaken) =>
@@ -6561,10 +6632,14 @@ export function stepMountHalf(
         )
       : army;
   }
-  return fitted(
+  return reconcileRides(
     catalogues,
-    inStep(catalogues, squad, stepped, next, keyOf),
-    stepped,
+    list,
+    fitted(
+      catalogues,
+      inStep(catalogues, squad, stepped, next, keyOf),
+      stepped,
+    ),
   );
 }
 
@@ -6652,13 +6727,17 @@ export function dropMounts(
   const unit = army.find((each) => each.key === squadKey);
   const squad = unit && squadOf(catalogues, list, unit);
   return squad
-    ? army
-        .filter((each) => each.mountFor !== squadKey)
-        .map((each) =>
-          each.key === squadKey
-            ? onFoot(catalogues, removeOption(each, squad.option.id))
-            : each,
-        )
+    ? reconcileRides(
+        catalogues,
+        list,
+        army
+          .filter((each) => each.mountFor !== squadKey)
+          .map((each) =>
+            each.key === squadKey
+              ? onFoot(catalogues, removeOption(each, squad.option.id))
+              : each,
+          ),
+      )
     : army;
 }
 

@@ -22,6 +22,7 @@ export type RequirementBreach = {
     | "mount_count"
     | "mount_missing"
     | "mount_weapon_over"
+    | "leader_on_foot"
     | "transport_for_unknown"
     | "transport_other_list"
     | "transport_not_allowed"
@@ -68,6 +69,7 @@ const KIND_ORDER: RequirementBreach["kind"][] = [
   "mount_count",
   "mount_missing",
   "mount_weapon_over",
+  "leader_on_foot",
   "transport_for_unknown",
   "transport_other_list",
   "transport_not_allowed",
@@ -770,6 +772,53 @@ const checkMount = (
   return breaches;
 };
 
+// LB-274
+const checkLeaderMounts = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  units: UnitTaken[],
+  byKey: ReadonlyMap<string, UnitTaken>,
+): RequirementBreach[] =>
+  units.flatMap((unit): RequirementBreach[] => {
+    const tie = unit.attachedTo;
+    const target = tie?.mode === "leads" ? byKey.get(tie.unitKey) : undefined;
+    const catalogue = catalogues.get(unit.listId);
+    if (!target || !catalogue || target.listId !== unit.listId) {
+      return [];
+    }
+    const rows = catalogue.requirements.filter(
+      (row) =>
+        row.kind === "unit_composition" &&
+        row.mode === "mounted_with" &&
+        row.entry_id === unit.entryId &&
+        reaches(catalogue, row, target.entryId),
+    );
+    const option = mountOption(catalogues, target);
+    const pick = target.options.find(
+      (taken) => taken.unitOptionId === option?.id,
+    );
+    if (rows.length === 0 || !option || !pick) {
+      return [];
+    }
+    const halved =
+      option.per_half &&
+      target.split &&
+      (pick.half === "a" || pick.half === "b");
+    if (
+      (halved && pick.half !== leadsHalf(unit)) ||
+      units.some((each) => each.mountFor === unit.key)
+    ) {
+      return [];
+    }
+    return [
+      {
+        kind: "leader_on_foot",
+        listId: unit.listId,
+        rows: refs(rows),
+        unitKeys: [unit.key, target.key],
+      },
+    ];
+  });
+
 export const transportOption = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
@@ -1055,6 +1104,7 @@ export function checkRequirements(
   }
   breaches.push(...checkCommander(catalogues, units, context));
   breaches.push(...checkMount(catalogues, units, byKey, context));
+  breaches.push(...checkLeaderMounts(catalogues, units, byKey));
   breaches.push(...checkTransport(catalogues, units, byKey, context));
 
   return breaches.sort(compareBreaches);

@@ -73,6 +73,7 @@ import {
   dropRide,
   mountOffer,
   reconcileMounts,
+  reconcileRides,
   rideOffer,
   setMountApart,
   stepMount,
@@ -861,6 +862,10 @@ const UnitBlock: React.FC<{
 
   const rideRows = () => {
     const at = rides?.head ? 1 : 0;
+    const foot = rides?.onFoot ?? null;
+    const footId = `reason-${unit.key}-ride-foot`;
+    const lastMount =
+      rides?.rides.findLastIndex((ride) => ride.kind === "mount") ?? -1;
     return [
       ...(rides?.head
         ? [
@@ -869,7 +874,7 @@ const UnitBlock: React.FC<{
             </li>,
           ]
         : []),
-      ...(rides?.rides ?? []).map((ride) => {
+      ...(rides?.rides ?? []).map((ride, index) => {
         const taken = army.find((each) => each.key === ride.rideKey);
         const reasonId = `reason-${unit.key}-ride-${ride.entryId}`;
         const off = !taken && !ride.open;
@@ -891,6 +896,7 @@ const UnitBlock: React.FC<{
                   disabled={off}
                   describedBy={describedBy([
                     Boolean(ride.disabled) && `${reasonId}-why`,
+                    Boolean(foot) && off && ride.kind === "mount" && footId,
                   ])}
                   onClick={() =>
                     onArmy((held) =>
@@ -911,6 +917,26 @@ const UnitBlock: React.FC<{
               {ride.disabled && (
                 <Reason id={`${reasonId}-why`}>
                   {ride.disabled.option} is off.
+                </Reason>
+              )}
+              {foot && index === lastMount && (
+                <Reason id={footId} dimmed>
+                  {foot.never ? (
+                    <>
+                      No mount while leading{" "}
+                      <HolderLinks holders={[foot.holder]} />.
+                    </>
+                  ) : (
+                    <>
+                      On foot with{" "}
+                      {foot.battlePack ? (
+                        `the ${foot.battlePack}`
+                      ) : (
+                        <HolderLinks holders={[foot.holder]} />
+                      )}
+                      .
+                    </>
+                  )}
                 </Reason>
               )}
             </li>
@@ -2457,24 +2483,28 @@ export const ListEditor: React.FC<{
 
   const change: Change = (key, next) => {
     setUnits((held) =>
-      reconcileJoins(
+      reconcileRides(
         catalogues,
         list,
-        reconcileMounts(
+        reconcileJoins(
           catalogues,
           list,
-          held.map((unit) =>
-            unit.key === key
-              ? reconcileVehicleCards(
-                  catalogues,
-                  reconcileDatafax(
+          reconcileMounts(
+            catalogues,
+            list,
+            held.map((unit) =>
+              unit.key === key
+                ? reconcileVehicleCards(
                     catalogues,
-                    reconcileCards(catalogues, list, next(unit)),
-                  ),
-                )
-              : unit,
+                    reconcileDatafax(
+                      catalogues,
+                      reconcileCards(catalogues, list, next(unit)),
+                    ),
+                  )
+                : unit,
+            ),
+            () => crypto.randomUUID(),
           ),
-          () => crypto.randomUUID(),
         ),
       ),
     );
