@@ -73,12 +73,18 @@ const isGivenName = (value: unknown) =>
   value.length <= 60 &&
   value === value.trim();
 
+const isTie = (value: unknown) =>
+  isRecord(value) &&
+  typeof value.unitKey === "string" &&
+  (value.half === undefined || value.half === "a" || value.half === "b");
+
 const isUnit = (value: unknown): value is UnitTaken =>
   isRecord(value) &&
   typeof value.key === "string" &&
   typeof value.listId === "number" &&
   typeof value.entryId === "number" &&
   (value.givenName === undefined || isGivenName(value.givenName)) &&
+  (value.attachedTo === undefined || isTie(value.attachedTo)) &&
   isRecord(value.models) &&
   Object.values(value.models).every((count) => typeof count === "number") &&
   [value.options, value.items, value.datafaxWeapons].every(

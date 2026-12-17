@@ -931,18 +931,37 @@ const UnitBlock: React.FC<{
                 </li>,
               ]
             : []),
-          ...joins.rows.map((row) => {
-            const reasonId = `reason-${unit.key}-join-${row.unitKey}`;
+          ...joins.rows.flatMap((row) => {
+            const part = row.half ? `-${row.half}` : "";
+            const reasonId = `reason-${unit.key}-join-${row.unitKey}${part}`;
             const off = !row.open;
             const why = off && row.heldBy;
-            return (
+            const pack = row.half === "a" && (
+              <li key={`join-${row.unitKey}`} className={INDENTS[1]}>
+                <div className={LINE_CLASS}>
+                  <HolderLinks
+                    holders={[{ key: row.unitKey, name: row.name }]}
+                  />
+                </div>
+              </li>
+            );
+            return [
+              pack,
               <li
-                key={`join-${row.unitKey}`}
-                className={joins.head ? INDENTS[1] : undefined}
+                key={`join-${row.unitKey}${part}`}
+                className={
+                  row.battlePack
+                    ? INDENTS[2]
+                    : joins.head
+                      ? INDENTS[1]
+                      : undefined
+                }
               >
                 <div className={LINE_CLASS}>
                   <div className={clsx("min-w-0", off && "opacity-60")}>
-                    {joins.head ? (
+                    {row.battlePack ? (
+                      row.battlePack
+                    ) : joins.head ? (
                       <HolderLinks
                         holders={[{ key: row.unitKey, name: row.name }]}
                       />
@@ -956,7 +975,7 @@ const UnitBlock: React.FC<{
                   <span className="grow" />
                   <ChipButton
                     glyph={row.taken ? TIMES : "+"}
-                    label={`${row.taken ? "Leave" : row.mode === "leads" ? "Lead" : "Join"} ${row.name}`}
+                    label={`${row.taken ? "Leave" : row.mode === "leads" ? "Lead" : "Join"} ${row.name}${row.battlePack ? `, ${row.battlePack.toLowerCase()}` : ""}`}
                     disabled={off}
                     describedBy={describedBy([Boolean(why) && reasonId])}
                     onClick={() =>
@@ -969,6 +988,7 @@ const UnitBlock: React.FC<{
                               held,
                               unit.key,
                               row.unitKey,
+                              row.half,
                             ),
                       )
                     }
@@ -979,8 +999,8 @@ const UnitBlock: React.FC<{
                     <JoinedLine held={why} label={null} />
                   </Reason>
                 )}
-              </li>
-            );
+              </li>,
+            ];
           }),
         ]
       : [];
@@ -1278,7 +1298,9 @@ const UnitBlock: React.FC<{
     if (each.kind === "joins") {
       return (
         <p className={PLAIN_CLASS}>
-          {each.line.verb} <HolderLinks holders={[each.line.target]} />
+          {each.line.verb}{" "}
+          {each.line.battlePack && `the ${each.line.battlePack} of `}
+          <HolderLinks holders={[each.line.target]} />
           {each.line.label && ` as the ${each.line.label}`}.
         </p>
       );

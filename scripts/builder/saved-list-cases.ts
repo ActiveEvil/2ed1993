@@ -258,6 +258,7 @@ const unitColumns = (
   split: false,
   attached_to: null,
   attach_mode: null,
+  attach_half: null,
   given_name: null,
   affiliation_id: null,
   ally_id: null,
@@ -1195,6 +1196,40 @@ export const savedListCases: SavedListCase[] = [
         [{ ...first, givenName: "Red Maw" }, ...rest],
         listOf(5),
       );
+    },
+  },
+  {
+    id: "sl-28",
+    label:
+      "a leader's battle pack is saved and read back, and a tie without one saves none",
+    source: "LB-269; pricing case q-i",
+    run: () => {
+      const [first, ...rest] = pricingUnits("q-i");
+      const second = { ...first, key: "pack" };
+      const split = { ...second, split: true };
+      return [
+        ...roundTrip(
+          "second battle pack",
+          [
+            {
+              ...first,
+              attachedTo: { unitKey: second.key, mode: "leads", half: "b" },
+            },
+            split,
+            ...rest,
+          ],
+          listOf(5),
+        ),
+        ...roundTrip(
+          "whole",
+          [
+            { ...first, attachedTo: { unitKey: second.key, mode: "leads" } },
+            second,
+            ...rest,
+          ],
+          listOf(5),
+        ),
+      ];
     },
   },
 ];

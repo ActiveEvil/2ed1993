@@ -58,6 +58,7 @@ import {
   isCharacterEntry,
   joinRows,
   leaderCount,
+  leadsHalf,
   mountOption,
   type RequirementContext,
   rideAllowed,
@@ -714,6 +715,8 @@ function onFoot(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
 
 export const FIRST_BATTLE_PACK = "First battle pack";
 export const SECOND_BATTLE_PACK = "Second battle pack";
+
+const HALVES: Half[] = ["a", "b"];
 
 const BATTLE_PACKS: Record<Half, string> = {
   a: FIRST_BATTLE_PACK,
@@ -5291,6 +5294,8 @@ export type JoinRow = {
   taken: boolean;
   open: boolean;
   heldBy: { led: UnitHolder[]; joined: UnitHolder[] } | null;
+  half: Half | null;
+  battlePack: string | null;
 };
 
 export type JoinOffer = {
@@ -5309,6 +5314,7 @@ const attachedTo = (army: UnitTaken[], target: UnitTaken, except: string) =>
     (unit) => unit.key !== except && unit.attachedTo?.unitKey === target.key,
   );
 
+// LB-277 · Later
 const holdersOf = (
   catalogues: Catalogues,
   army: UnitTaken[],
@@ -5316,7 +5322,7 @@ const holdersOf = (
 ) =>
   units.map((unit) => ({
     key: unit.key,
-    name: holderName(catalogues, army, unit),
+    name: shownName(catalogues, army, unit),
   }));
 
 // LB-262, LB-264
@@ -5353,7 +5359,7 @@ export function joinOffer(
     const name = shownName(catalogues, army, other);
     const holder = {
       key: other.key,
-      name: holderName(catalogues, army, other),
+      name: shownName(catalogues, army, other),
     };
     const others = attachedTo(army, other, unit.key);
     const holders = {
@@ -5368,6 +5374,40 @@ export function joinOffer(
         others.filter((each) => each.attachedTo?.mode !== "leads"),
       ),
     };
+    const free = unit.attachedTo === undefined;
+    const has = (mode: JoinMode) => reaching.some((row) => row.mode === mode);
+    // LB-269, LB-271
+    if (other.split && has("leads")) {
+      const mine =
+        unit.attachedTo?.unitKey === other.key ? leadsHalf(unit) : null;
+      return HALVES.map((half): JoinRow => {
+        const leaders = others.filter(
+          (each) =>
+            each.attachedTo?.mode === "leads" && leadsHalf(each) === half,
+        );
+        const led = leaderCount(
+          catalogue,
+          other,
+          army.filter((each) => each.key !== unit.key),
+          context,
+          half,
+        );
+        return {
+          unitKey: other.key,
+          name,
+          holder,
+          mode: "leads",
+          taken: mine === half,
+          open: mine === half || (free && led === 0),
+          heldBy:
+            mine !== half && led > 0
+              ? { led: holdersOf(catalogues, army, leaders), joined: [] }
+              : null,
+          half,
+          battlePack: BATTLE_PACKS[half],
+        };
+      });
+    }
     if (unit.attachedTo?.unitKey === other.key) {
       return [
         {
@@ -5378,12 +5418,12 @@ export function joinOffer(
           taken: true,
           open: true,
           heldBy: null,
+          half: null,
+          battlePack: null,
         },
       ];
     }
-    const free = unit.attachedTo === undefined;
     const led = leaderCount(catalogue, other, army, context);
-    const has = (mode: JoinMode) => reaching.some((row) => row.mode === mode);
     const row = (mode: JoinMode, open: boolean, cause: boolean): JoinRow => ({
       unitKey: other.key,
       name,
@@ -5392,6 +5432,8 @@ export function joinOffer(
       taken: false,
       open: free && open,
       heldBy: cause ? holders : null,
+      half: null,
+      battlePack: null,
     });
     if (has("leads") && led === 0) {
       return [row("leads", true, false)];
@@ -5444,11 +5486,12 @@ export function joinUnit(
   army: UnitTaken[],
   unitKey: string,
   targetKey: string,
+  half: Half | null = null,
 ): UnitTaken[] {
   const unit = army.find((each) => each.key === unitKey);
   const row = unit
     ? joinOffer(catalogues, list, unit, army)?.rows.find(
-        (each) => each.unitKey === targetKey,
+        (each) => each.unitKey === targetKey && each.half === half,
       )
     : undefined;
   if (!unit || !row || row.taken || !row.open) {
@@ -5456,7 +5499,14 @@ export function joinUnit(
   }
   return army.map((each) =>
     each.key === unitKey
-      ? { ...each, attachedTo: { unitKey: targetKey, mode: row.mode } }
+      ? {
+          ...each,
+          attachedTo: {
+            unitKey: targetKey,
+            mode: row.mode,
+            ...(half ? { half } : {}),
+          },
+        }
       : each,
   );
 }
@@ -5485,9 +5535,35 @@ export function reconcileJoins(
         ))
     );
   };
-  return army.every(fits)
+  const fitted = army.every(fits)
     ? army
     : army.map((unit) => (fits(unit) ? unit : detached(unit)));
+  // LB-269, LB-272
+  const settled = (unit: UnitTaken): UnitTaken => {
+    const tie = unit.attachedTo;
+    const target = tie && fitted.find((each) => each.key === tie.unitKey);
+    if (!tie || !target || tie.mode !== "leads") {
+      return unit;
+    }
+    if (target.split) {
+      return tie.half ? unit : { ...unit, attachedTo: { ...tie, half: "a" } };
+    }
+    if (tie.half === undefined) {
+      return unit;
+    }
+    const first = fitted.some(
+      (each) =>
+        each.key !== unit.key &&
+        each.attachedTo?.unitKey === target.key &&
+        each.attachedTo.mode === "leads" &&
+        each.attachedTo.half !== "b",
+    );
+    return tie.half === "b" && first
+      ? detached(unit)
+      : { ...unit, attachedTo: { unitKey: tie.unitKey, mode: tie.mode } };
+  };
+  const next = fitted.map(settled);
+  return next.every((unit, index) => unit === fitted[index]) ? fitted : next;
 }
 
 export type JoinLines = {
@@ -5495,12 +5571,14 @@ export type JoinLines = {
     verb: "Leading" | "Attached to";
     target: UnitHolder;
     label: string | null;
+    battlePack?: string;
   } | null;
   joined: {
     label: string | null;
     led: UnitHolder[];
     joined: UnitHolder[];
   } | null;
+  packs?: { half: Half; label: string; led: UnitHolder[]; joined: [] }[];
 };
 
 const joinLabel = (
@@ -5533,6 +5611,30 @@ export function joinLines(
   const target = tie && army.find((each) => each.key === tie.unitKey);
   const here = attachedTo(army, unit, unit.key);
   const leaders = here.filter((each) => each.attachedTo?.mode === "leads");
+  // LB-269 · Later (2), LB-271
+  if (unit.split) {
+    const rest = here.filter((each) => each.attachedTo?.mode !== "leads");
+    return {
+      joins: null,
+      joined:
+        rest.length > 0
+          ? { label: null, led: [], joined: holdersOf(catalogues, army, rest) }
+          : null,
+      packs: HALVES.flatMap((half) => {
+        const led = leaders.filter((each) => leadsHalf(each) === half);
+        return led.length > 0
+          ? [
+              {
+                half,
+                label: BATTLE_PACKS[half],
+                led: holdersOf(catalogues, army, led),
+                joined: [] as [],
+              },
+            ]
+          : [];
+      }),
+    };
+  }
   return {
     joins:
       tie && target
@@ -5540,12 +5642,15 @@ export function joinLines(
             verb: tie.mode === "leads" ? "Leading" : "Attached to",
             target: {
               key: target.key,
-              name: holderName(catalogues, army, target),
+              name: shownName(catalogues, army, target),
             },
             label:
               tie.mode === "leads"
                 ? joinLabel(catalogues, list, unit, target)
                 : null,
+            ...(tie.mode === "leads" && target.split
+              ? { battlePack: BATTLE_PACKS[leadsHalf(unit)].toLowerCase() }
+              : {}),
           }
         : null,
     joined:
@@ -6480,8 +6585,12 @@ export function splitSquad(
     !on && squad && ridingHalf(squad, unit) !== null
       ? dropMounts(catalogues, list, army, squadKey)
       : army;
-  return held.map((each) =>
-    each.key === squadKey ? splitPack(catalogues, each, on) : each,
+  return reconcileJoins(
+    catalogues,
+    list,
+    held.map((each) =>
+      each.key === squadKey ? splitPack(catalogues, each, on) : each,
+    ),
   );
 }
 
@@ -6870,8 +6979,15 @@ const joinBlockLines = (
   unit: UnitTaken,
   army: UnitTaken[],
 ): [BlockLabel, BlockLine][] => {
-  const { joins, joined } = joinLines(catalogues, list, unit, army);
+  const { joins, joined, packs } = joinLines(catalogues, list, unit, army);
   return [
+    ...(packs ?? []).map(
+      (pack) =>
+        [
+          "Special",
+          { kind: "joined", key: `joined-${pack.half}`, line: pack },
+        ] satisfies [BlockLabel, BlockLine],
+    ),
     ...(joins
       ? [
           ["Special", { kind: "joins", key: "joins", line: joins }] satisfies [

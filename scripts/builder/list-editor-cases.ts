@@ -12973,7 +12973,7 @@ const joinCases: ListEditorCase[] = [
       });
       expect(problems, "second's line", joinLinesOf(army, "n2").joins, {
         verb: "Attached to",
-        target: { key: "goff", name: "the Goff Mob" },
+        target: { key: "goff", name: "Goff Mob" },
         label: null,
       });
       expect(problems, "mob", joinLinesOf(army, "goff").joined, {
@@ -13117,7 +13117,7 @@ const joinCases: ListEditorCase[] = [
         led: [],
         joined: [
           { key: "nork", name: "Nork Deddog" },
-          { key: "p", name: "the Primaris Psyker" },
+          { key: "p", name: "Primaris Psyker" },
         ],
       });
       return problems;
@@ -13140,7 +13140,7 @@ const joinCases: ListEditorCase[] = [
         problems,
         "row",
         offer().rows.map((row) => [row.holder, row.mode, row.open]),
-        [[{ key: "s1", name: "the Imperial Guard Squad" }, "leads", true]],
+        [[{ key: "s1", name: "Imperial Guard Squad" }, "leads", true]],
       );
       army = [...army, joinAdd(6202, "s2")];
       expect(problems, "two squads", offer().head, "Leads one of");
@@ -13391,6 +13391,425 @@ const nameCases: ListEditorCase[] = [
           ["rhino", null, "Rhino"],
         ],
       );
+      return problems;
+    },
+  },
+];
+
+const PACK_SOURCE =
+  "LB-269 with its Laters, LB-271, LB-272; Codex Space Wolves pp20, 57";
+
+const packCatalogues = new Map([
+  [
+    64,
+    offerCatalogue(64, 641, {
+      bands: [
+        { id: 641, category: "Characters", position: 1 },
+        { id: 642, category: "Squads", position: 2 },
+      ],
+      allowanceSetEntries: [
+        { set_id: 1, army_list_entry_id: 6401 },
+        { set_id: 1, army_list_entry_id: 6402 },
+      ],
+      entries: [
+        entry(6401, 642, 1, PER_ENTRY, 260),
+        entry(6402, 642, 2, PER_ENTRY, 300),
+        entry(6403, 641, 1, PER_ENTRY, 31),
+        entry(6404, 641, 2, PER_ENTRY, 90),
+      ],
+      units: [
+        unitRow(
+          6401,
+          "Blood Claw Pack",
+          profiles([
+            [64011, "Sergeant", 1, 1],
+            [64012, "Blood Claw", 9, 9],
+          ]),
+          { unit_type_id: 2 },
+        ),
+        unitRow(
+          6402,
+          "Grey Hunter Pack",
+          profiles([[6402, "Grey Hunter", 10, 10]]),
+        ),
+        unitRow(
+          6403,
+          "Wolf Guard Champion",
+          profiles([[6403, "Wolf Guard Champion", 1, 1]]),
+        ),
+        unitRow(
+          6404,
+          "Durfast of Mordrak",
+          profiles([[6404, "Durfast", 1, 1]]),
+          { named_character: true },
+        ),
+      ],
+      weapons: [{ id: 6411, name: "Krak Grenade" }],
+      unitOptions: [
+        offeredOption(6431, 6401, {
+          weapon_id: 6411,
+          whole_unit: true,
+          quantity: 1,
+          per_half: true,
+        }),
+        offeredOption(6434, 6401, {
+          note: "May split before the battle into two battle packs of five.",
+          option_group: "special",
+          whole_unit: true,
+          quantity: 1,
+        }),
+      ],
+      entryOptions: [optionPrice(1, 6401, 6431, 30, PER_ENTRY)],
+      requirements: [
+        joinReq(1, "leads", 6403, null, 1),
+        joinReq(2, "leads", 6404, null, 1),
+      ],
+    }),
+  ],
+]);
+
+const packList = listOf({ armyListId: 64 });
+
+const packAdd = (entryId: number, key: string) =>
+  unitToAdd(packCatalogues, packList, entryId, undefined, key) as UnitTaken;
+
+const packSplit = (army: UnitTaken[], on: boolean) =>
+  splitSquad(packCatalogues, packList, army, "p", on);
+
+const packView = (army: UnitTaken[], key: string) => {
+  const unit = army.find((each) => each.key === key) as UnitTaken;
+  const offer = joinOffer(packCatalogues, packList, unit, army);
+  return (
+    offer && [
+      offer.head,
+      offer.rows.map((row) => [
+        row.name,
+        row.battlePack,
+        row.half,
+        row.taken,
+        row.open,
+        row.heldBy && row.heldBy.led.map((holder) => holder.name),
+      ]),
+    ]
+  );
+};
+
+const packLinesOf = (army: UnitTaken[], key: string) =>
+  joinLines(
+    packCatalogues,
+    packList,
+    army.find((each) => each.key === key) as UnitTaken,
+    army,
+  );
+
+const lead = (army: UnitTaken[], key: string, which: "a" | "b" | null = null) =>
+  joinUnit(packCatalogues, packList, army, key, "p", which);
+
+const tiesOf = (army: UnitTaken[]) =>
+  army.map((unit) => [unit.key, unit.attachedTo ?? null]);
+
+const packCases: ListEditorCase[] = [
+  {
+    id: "LE-247",
+    label:
+      "a split pack is offered as its two battle packs under the head, even where it is the army's only pack (LB-269 · Later)",
+    source: PACK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = packSplit([packAdd(6403, "c"), packAdd(6401, "p")], true);
+      expect(problems, "alone", packView(army, "c"), [
+        "Leads one of",
+        [
+          ["Blood Claw Pack", "First battle pack", "a", false, true, null],
+          ["Blood Claw Pack", "Second battle pack", "b", false, true, null],
+        ],
+      ]);
+      expect(problems, "no half refused", lead(army, "c"), army);
+      army = [...army, packAdd(6402, "h")];
+      expect(problems, "beside a whole pack", packView(army, "c"), [
+        "Leads one of",
+        [
+          ["Blood Claw Pack", "First battle pack", "a", false, true, null],
+          ["Blood Claw Pack", "Second battle pack", "b", false, true, null],
+          ["Grey Hunter Pack", null, null, false, true, null],
+        ],
+      ]);
+      army = lead(army, "c", "b");
+      expect(problems, "tie", army[0].attachedTo, {
+        unitKey: "p",
+        mode: "leads",
+        half: "b",
+      });
+      expect(problems, "taken", packView(army, "c"), [
+        "Leads one of",
+        [
+          ["Blood Claw Pack", "First battle pack", "a", false, false, null],
+          ["Blood Claw Pack", "Second battle pack", "b", true, true, null],
+          ["Grey Hunter Pack", null, null, false, false, null],
+        ],
+      ]);
+      expect(problems, "left", tiesOf(leaveUnit(army, "c"))[0], ["c", null]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-248",
+    label:
+      "a Champion's line names his battle pack and whose it is, and the pack's line names him under that battle pack (LB-269 · Later (2))",
+    source: PACK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = lead(
+        packSplit([packAdd(6403, "c"), packAdd(6401, "p")], true),
+        "c",
+        "b",
+      );
+      expect(problems, "Champion", packLinesOf(army, "c"), {
+        joins: {
+          verb: "Leading",
+          target: { key: "p", name: "Blood Claw Pack" },
+          label: null,
+          battlePack: "second battle pack",
+        },
+        joined: null,
+      });
+      expect(problems, "pack", packLinesOf(army, "p"), {
+        joins: null,
+        joined: null,
+        packs: [
+          {
+            half: "b",
+            label: "Second battle pack",
+            led: [{ key: "c", name: "Wolf Guard Champion" }],
+            joined: [],
+          },
+        ],
+      });
+      const prices = priceList(packCatalogues, army);
+      expect(
+        problems,
+        "block",
+        blockGroups(
+          packCatalogues,
+          packList,
+          army[1],
+          prices.units[1],
+          army,
+          new Map(prices.units.map((price) => [price.unitKey, price])),
+        )
+          .filter((group) => group.label === "Special")
+          .flatMap((group) => group.lines.map((line) => [line.kind, line.key])),
+        [["joined", "joined-b"]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-249",
+    label:
+      "each battle pack takes a leader of its own; one another character leads is off, with his name beneath (LB-271)",
+    source: PACK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = packSplit(
+        [
+          packAdd(6403, "c1"),
+          packAdd(6403, "c2"),
+          packAdd(6404, "d"),
+          packAdd(6401, "p"),
+        ],
+        true,
+      );
+      army = lead(army, "c1", "a");
+      expect(problems, "second Champion", packView(army, "c2"), [
+        "Leads one of",
+        [
+          [
+            "Blood Claw Pack",
+            "First battle pack",
+            "a",
+            false,
+            false,
+            ["Wolf Guard Champion 1"],
+          ],
+          ["Blood Claw Pack", "Second battle pack", "b", false, true, null],
+        ],
+      ]);
+      expect(problems, "led one refused", lead(army, "c2", "a"), army);
+      army = lead(army, "c2", "b");
+      expect(problems, "ties", tiesOf(army), [
+        ["c1", { unitKey: "p", mode: "leads", half: "a" }],
+        ["c2", { unitKey: "p", mode: "leads", half: "b" }],
+        ["d", null],
+        ["p", null],
+      ]);
+      expect(problems, "a third", packView(army, "d"), [
+        "Leads one of",
+        [
+          [
+            "Blood Claw Pack",
+            "First battle pack",
+            "a",
+            false,
+            false,
+            ["Wolf Guard Champion 1"],
+          ],
+          [
+            "Blood Claw Pack",
+            "Second battle pack",
+            "b",
+            false,
+            false,
+            ["Wolf Guard Champion 2"],
+          ],
+        ],
+      ]);
+      expect(problems, "pack", packLinesOf(army, "p").packs, [
+        {
+          half: "a",
+          label: "First battle pack",
+          led: [{ key: "c1", name: "Wolf Guard Champion 1" }],
+          joined: [],
+        },
+        {
+          half: "b",
+          label: "Second battle pack",
+          led: [{ key: "c2", name: "Wolf Guard Champion 2" }],
+          joined: [],
+        },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-250",
+    label:
+      "a Champion leading a pack when it splits carries to the first battle pack, and a later step does not move him back (LB-269, the default)",
+    source: PACK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = lead([packAdd(6403, "c"), packAdd(6401, "p")], "c");
+      expect(problems, "whole", tiesOf(army)[0], [
+        "c",
+        { unitKey: "p", mode: "leads" },
+      ]);
+      expect(problems, "whole line", packLinesOf(army, "c").joins, {
+        verb: "Leading",
+        target: { key: "p", name: "Blood Claw Pack" },
+        label: null,
+      });
+      army = packSplit(army, true);
+      expect(problems, "split", tiesOf(army)[0], [
+        "c",
+        { unitKey: "p", mode: "leads", half: "a" },
+      ]);
+      army = lead(leaveUnit(army, "c"), "c", "b");
+      army = reconcileJoins(packCatalogues, packList, army);
+      expect(problems, "moved and kept", tiesOf(army)[0], [
+        "c",
+        { unitKey: "p", mode: "leads", half: "b" },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-251",
+    label:
+      "on rejoining, the first battle pack's leader leads the whole pack and the second's loses his tie; a lone leader is kept whichever he led (LB-272)",
+    source: PACK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const split = packSplit(
+        [packAdd(6403, "c1"), packAdd(6404, "d"), packAdd(6401, "p")],
+        true,
+      );
+      const both = lead(lead(split, "d", "b"), "c1", "a");
+      const joined = packSplit(both, false);
+      expect(problems, "two", tiesOf(joined), [
+        ["c1", { unitKey: "p", mode: "leads" }],
+        ["d", null],
+        ["p", null],
+      ]);
+      expect(problems, "offered again", packView(joined, "d"), [
+        null,
+        [
+          [
+            "Blood Claw Pack",
+            null,
+            null,
+            false,
+            false,
+            ["Wolf Guard Champion"],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "one on the second",
+        tiesOf(packSplit(lead(split, "d", "b"), false)),
+        [
+          ["c1", null],
+          ["d", { unitKey: "p", mode: "leads" }],
+          ["p", null],
+        ],
+      );
+      expect(problems, "the pack's line", packLinesOf(joined, "p"), {
+        joins: null,
+        joined: {
+          label: null,
+          led: [{ key: "c1", name: "Wolf Guard Champion" }],
+          joined: [],
+        },
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-252",
+    label:
+      "a pack led whole offers its second battle pack to another leader once it splits (LB-271)",
+    source: PACK_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      let army = lead(
+        [packAdd(6403, "c"), packAdd(6404, "d"), packAdd(6401, "p")],
+        "c",
+      );
+      expect(problems, "whole", packView(army, "d"), [
+        null,
+        [
+          [
+            "Blood Claw Pack",
+            null,
+            null,
+            false,
+            false,
+            ["Wolf Guard Champion"],
+          ],
+        ],
+      ]);
+      army = packSplit(army, true);
+      expect(problems, "split", packView(army, "d"), [
+        "Leads one of",
+        [
+          [
+            "Blood Claw Pack",
+            "First battle pack",
+            "a",
+            false,
+            false,
+            ["Wolf Guard Champion"],
+          ],
+          ["Blood Claw Pack", "Second battle pack", "b", false, true, null],
+        ],
+      ]);
+      army = lead(army, "d", "b");
+      expect(problems, "Durfast", packLinesOf(army, "p").packs?.[1], {
+        half: "b",
+        label: "Second battle pack",
+        led: [{ key: "d", name: "Durfast of Mordrak" }],
+        joined: [],
+      });
       return problems;
     },
   },
@@ -13800,6 +14219,7 @@ export const listEditorCases: ListEditorCase[] = [
   ...weaponMountCases,
   ...joinCases,
   ...nameCases,
+  ...packCases,
   ...givenNameCases,
   ...splitCases,
 ];

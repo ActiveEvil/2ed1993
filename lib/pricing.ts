@@ -67,7 +67,11 @@ export type UnitTaken = {
   putDown?: WeaponPutDown[];
   datafaxWeapons: DatafaxPick[];
   split?: boolean;
-  attachedTo?: { unitKey: string; mode: "leads" | "must" | "may" };
+  attachedTo?: {
+    unitKey: string;
+    mode: "leads" | "must" | "may";
+    half?: "a" | "b";
+  };
   mountFor?: string;
   transportFor?: string;
   allyId?: number | null;

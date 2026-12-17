@@ -458,6 +458,45 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-11",
+    label:
+      "a draft's tie keeps its battle pack; a battle pack the save would refuse drops the draft (LB-269)",
+    run: () => {
+      const problems: string[] = [];
+      const storage = memory();
+      const units = [
+        unit(),
+        unit({
+          key: "leader",
+          attachedTo: { unitKey: "squad", mode: "leads", half: "b" },
+        }),
+      ];
+      writeDraft(storage, "list", { base: SAVED_AT, units, gone: [] });
+      expect(
+        problems,
+        "units",
+        readDraft(storage, "list", SAVED_AT, catalogues, [])?.units,
+        units,
+      );
+      const held = memory({
+        [KEY]: stored({ gone: [] }, [
+          unit(),
+          unit({
+            key: "leader",
+            attachedTo: { unitKey: "squad", mode: "leads", half: "c" },
+          } as unknown as Partial<UnitTaken>),
+        ]),
+      });
+      expect(
+        problems,
+        "a third battle pack",
+        readDraft(held, "list", SAVED_AT, catalogues, []),
+        null,
+      );
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;

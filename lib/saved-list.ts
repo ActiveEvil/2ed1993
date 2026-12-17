@@ -67,6 +67,7 @@ export type SavedUnitRow = {
   split: boolean;
   attached_to: string | null;
   attach_mode: "leads" | "must" | "may" | null;
+  attach_half: "a" | "b" | null;
   given_name: string | null;
   affiliation_id: number | null;
   ally_id: number | null;
@@ -445,6 +446,7 @@ export function toSaveDocument(
     ...row,
     attached_to: tie(row.attached_to),
     attach_mode: tie(row.attached_to) === null ? null : row.attach_mode,
+    attach_half: tie(row.attached_to) === null ? null : row.attach_half,
     mount_for: tie(row.mount_for),
     transport_for: tie(row.transport_for),
   }));
@@ -496,6 +498,7 @@ export function toSaveDocument(
         split: unit.split ?? false,
         attached_to: unit.attachedTo?.unitKey ?? null,
         attach_mode: unit.attachedTo?.mode ?? null,
+        attach_half: unit.attachedTo?.half ?? null,
         given_name: unit.givenName ?? null,
         affiliation_id: unit.affiliationId ?? null,
         ally_id: unit.allyId ?? null,
@@ -697,7 +700,13 @@ function unitFromRows(
     }),
     ...(row.split ? { split: true } : {}),
     ...(row.attached_to !== null && row.attach_mode !== null
-      ? { attachedTo: { unitKey: row.attached_to, mode: row.attach_mode } }
+      ? {
+          attachedTo: {
+            unitKey: row.attached_to,
+            mode: row.attach_mode,
+            ...(row.attach_half ? { half: row.attach_half } : {}),
+          },
+        }
       : {}),
     ...(wargearCards.length > 0 ? { wargearCards } : {}),
     ...(vehicleCards.length > 0 ? { vehicleCards } : {}),
@@ -926,7 +935,7 @@ export function priceNotes(
 }
 
 const UNIT_COLUMNS =
-  "id, army_list_id, army_list_entry_id, grade_profile_id, vehicles, split, attached_to, attach_mode, given_name, affiliation_id, ally_id, squadron, position, snapshot, mount_for, transport_for";
+  "id, army_list_id, army_list_entry_id, grade_profile_id, vehicles, split, attached_to, attach_mode, attach_half, given_name, affiliation_id, ally_id, squadron, position, snapshot, mount_for, transport_for";
 
 const CHOICE_COLUMNS =
   "id, unit_id, parent_id, kind, unit_profile_id, unit_option_id, via_unit_option_id, wargear_item_id, datafax_weapon_id, datafax_weapon_ammunition_id, datafax_location_id, wargear_card_id, vehicle_card_id, models, vehicles, levels, half, holder, holders, fitted, fitted_count, weapons, alternative, unit_profile_weapon_id, snapshot";

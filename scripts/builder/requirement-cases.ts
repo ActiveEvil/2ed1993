@@ -427,6 +427,50 @@ export const requirementCases: RequirementCase[] = [
     source: "LB-67, XL-13; rows 21, 47",
   },
   {
+    id: "att-23",
+    label: "List 12, split Blood Claw Pack with a Champion on each battle pack",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, { split: true }),
+      unit("wg-1", 12, 223, {
+        attachedTo: { unitKey: "claws", mode: "leads", half: "a" },
+      }),
+      unit("wg-2", 12, 223, {
+        attachedTo: { unitKey: "claws", mode: "leads", half: "b" },
+      }),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "wg-1" },
+    expected: [],
+    source: "LB-271, BF-32; row 154; Codex Space Wolves pp20, 57",
+  },
+  {
+    id: "att-24",
+    label:
+      "List 12, split Blood Claw Pack with two Champions on one battle pack",
+    listIds: [12],
+    units: [
+      unit("claws", 12, 225, { split: true }),
+      unit("wg-1", 12, 223, {
+        attachedTo: { unitKey: "claws", mode: "leads", half: "b" },
+      }),
+      unit("wg-2", 12, 223, {
+        attachedTo: { unitKey: "claws", mode: "leads", half: "b" },
+      }),
+    ],
+    context: { hostListId: 12, commanderUnitKey: "wg-1" },
+    expected: [
+      {
+        kind: "leads_twice",
+        listId: 12,
+        rows: [ref(154)],
+        unitKeys: ["claws", "wg-1", "wg-2"],
+        allowed: 1,
+        taken: 2,
+      },
+    ],
+    source: "LB-271, BF-32; row 154",
+  },
+  {
     id: "ru-1",
     label: "List 12, Rhino carrying a Grey Hunter Pack, no Iron Priest",
     listIds: [12],

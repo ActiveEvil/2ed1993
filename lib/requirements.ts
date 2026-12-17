@@ -138,6 +138,10 @@ const reaches = (catalogue: Catalogue, row: Requirement, entryId: number) =>
   row.target_entry_id === entryId ||
   inSet(catalogue, row.target_set_id, entryId);
 
+// LB-269: a leader with no battle pack chosen stands with the first
+export const leadsHalf = (unit: UnitTaken | undefined): "a" | "b" =>
+  unit?.attachedTo?.half ?? "a";
+
 // BF-41
 const upgradeLeaders = (
   catalogue: Catalogue,
@@ -200,18 +204,33 @@ const checkTarget = (
     ...upgradeLeaders(catalogue, target, context),
   ];
   const led = sum(leaders.map((leader) => leader.count));
-  if (led > 1) {
-    breaches.push({
-      kind: "leads_twice",
-      listId,
-      rows: refs(leaders.flatMap((leader) => leader.rows)),
-      unitKeys: distinct([
-        target.key,
-        ...leaders.map((leader) => leader.unitKey),
-      ]),
-      allowed: 1,
-      taken: led,
-    });
+  // LB-271
+  const packs = target.split
+    ? (["a", "b"] as const).map((half) =>
+        leaders.filter(
+          (leader) =>
+            leader.unitKey === target.key ||
+            leadsHalf(
+              attached.find((each) => each.unit.key === leader.unitKey)?.unit,
+            ) === half,
+        ),
+      )
+    : [leaders];
+  for (const pack of packs) {
+    const taken = sum(pack.map((leader) => leader.count));
+    if (taken > 1) {
+      breaches.push({
+        kind: "leads_twice",
+        listId,
+        rows: refs(pack.flatMap((leader) => leader.rows)),
+        unitKeys: distinct([
+          target.key,
+          ...pack.map((leader) => leader.unitKey),
+        ]),
+        allowed: 1,
+        taken,
+      });
+    }
   }
 
   // LB-68
@@ -944,11 +963,13 @@ export const leaderCount = (
   target: UnitTaken,
   units: UnitTaken[],
   context: RequirementContext,
+  half?: "a" | "b",
 ): number =>
   units.filter(
     (unit) =>
       unit.attachedTo?.unitKey === target.key &&
-      unit.attachedTo.mode === "leads",
+      unit.attachedTo.mode === "leads" &&
+      (half === undefined || leadsHalf(unit) === half),
   ).length +
   sum(upgradeLeaders(catalogue, target, context).map((leader) => leader.count));
 
