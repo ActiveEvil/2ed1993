@@ -893,6 +893,60 @@ const alternatives = (a: CatalogueOption, b: CatalogueOption) =>
   a.option_group === b.option_group &&
   a.optional === b.optional;
 
+// LB-281
+const mayHold = (
+  catalogue: Catalogue,
+  entry: Entry | undefined,
+  affiliationId: number | null,
+) =>
+  !affiliationId ||
+  (entry !== undefined &&
+    (entry.affiliation_id
+      ? entry.affiliation_id === affiliationId
+      : Boolean(entry.affiliation_label) &&
+        catalogue.affiliations.some(
+          (row) =>
+            row.id === affiliationId && row.label === entry.affiliation_label,
+        )));
+
+const heldAffiliation = (entry: Entry, unit: UnitTaken) =>
+  entry.affiliation_id || unit.affiliationId || null;
+
+const ownAffiliations = (
+  held: Held,
+  unit: UnitTaken,
+  beside?: CatalogueOption,
+): number[] => [
+  ...unit.options.flatMap((taken) => {
+    const option = held.options.find((row) => row.id === taken.unitOptionId);
+    return option?.affiliation_id && !(beside && alternatives(beside, option))
+      ? [option.affiliation_id]
+      : [];
+  }),
+  ...unit.items.flatMap((taken) => {
+    const item = held.catalogue.items.find((row) => row.id === taken.itemId);
+    return item?.affiliation_id ? [item.affiliation_id] : [];
+  }),
+];
+
+// LB-282
+function clashes(
+  held: Held,
+  unit: UnitTaken,
+  affiliationId: number | null,
+  beside?: CatalogueOption,
+): boolean {
+  const now = heldAffiliation(held.entry, unit);
+  if (!affiliationId || now === null || now === affiliationId) {
+    return false;
+  }
+  return !(
+    beside !== undefined &&
+    ownAffiliations(held, unit).length > 0 &&
+    ownAffiliations(held, unit, beside).length === 0
+  );
+}
+
 // LB-265
 const splitsPack = (held: Held, option: CatalogueOption) =>
   !option.per_half &&
@@ -986,8 +1040,11 @@ function itemOffered(
   item: CatalogueItem,
 ): boolean {
   if (
-    (item.affiliation_id !== null &&
-      item.affiliation_id !== unit.affiliationId) ||
+    !mayHold(
+      catalogue,
+      catalogue.entries.find((entry) => entry.id === unit.entryId),
+      item.affiliation_id,
+    ) ||
     itemName(catalogue, item) === ""
   ) {
     return false;
@@ -1071,7 +1128,8 @@ function offeredByGroup(
     held.options
       .filter(
         (option) =>
-          isOffered(held, option) || ownOpening(held, unit, option) !== null,
+          mayHold(held.catalogue, held.entry, option.affiliation_id) &&
+          (isOffered(held, option) || ownOpening(held, unit, option) !== null),
       )
       .map((option) => option.id),
   );
@@ -1342,6 +1400,9 @@ function donorOf(
 }
 
 function canStepUp(held: Held, unit: UnitTaken, option: CatalogueOption) {
+  if (clashes(held, unit, option.affiliation_id, option)) {
+    return false;
+  }
   const kind = kindOf(held, option);
   const taken = unit.options.find((each) => each.unitOptionId === option.id);
   if (kind === "whole") {
@@ -1771,7 +1832,16 @@ export function stepItem(
       : unit;
   }
   const next = rule.mode === "uniform" ? rule.holders : count + 1;
-  if ((taken && rule.mode === "uniform") || next < 1) {
+  if (
+    (taken && rule.mode === "uniform") ||
+    next < 1 ||
+    clashes(
+      held,
+      unit,
+      held.catalogue.items.find((item) => item.id === slot.itemId)
+        ?.affiliation_id ?? null,
+    )
+  ) {
     return unit;
   }
   const start =
@@ -2881,7 +2951,11 @@ export function stepOption(
 ): UnitTaken {
   const held = heldOf(catalogues, unit);
   const option = optionIn(held, optionId);
-  if (!held || !option) {
+  if (
+    !held ||
+    !option ||
+    (by > 0 && clashes(held, unit, option.affiliation_id, option))
+  ) {
     return unit;
   }
   const start =
@@ -3839,7 +3913,8 @@ function cardHolders(held: Held, unit: UnitTaken): CardHolder[] {
           (option) =>
             option[side] === profileId &&
             option.to_unit_profile_id !== null &&
-            profiles.some((each) => each.id === option.to_unit_profile_id),
+            (side === "unit_profile_id" ||
+              profiles.some((each) => each.id === option.to_unit_profile_id)),
         )
         .map((option) => {
           const taken = unit.options.find(
@@ -5086,6 +5161,7 @@ export type OfferedRide = {
   price: string;
   rideKey: string | null;
   open: boolean;
+  remark: string | null;
   disabled?: OfferedLine["disabled"];
 };
 
@@ -5155,6 +5231,42 @@ function rideUnit(
     : bare;
 }
 
+// LB-283
+const affiliationRemark = (catalogue: Catalogue, entry: Entry) => {
+  const name = entry.affiliation_id
+    ? catalogue.affiliations.find((row) => row.id === entry.affiliation_id)
+        ?.name
+    : undefined;
+  return name === undefined ? null : `${name} only`;
+};
+
+// LB-282
+export function reconcileAffiliations(
+  catalogues: Catalogues,
+  army: UnitTaken[],
+): UnitTaken[] {
+  const next = army.map((unit) => {
+    const held = heldOf(catalogues, unit);
+    const value =
+      held && !held.entry.affiliation_id && held.entry.affiliation_label
+        ? [
+            ...ownAffiliations(held, unit),
+            ...ridesOf(army, unit.key).flatMap((ride) => {
+              const id = entryOf(catalogues, ride)?.affiliation_id;
+              return id ? [id] : [];
+            }),
+          ].find((id) => mayHold(held.catalogue, held.entry, id))
+        : undefined;
+    if (value === unit.affiliationId) {
+      return unit;
+    }
+    const rest = { ...unit };
+    delete rest.affiliationId;
+    return value === undefined ? rest : { ...rest, affiliationId: value };
+  });
+  return next.some((unit, index) => unit !== army[index]) ? next : army;
+}
+
 export function rideOffer(
   catalogues: Catalogues,
   list: SavedList,
@@ -5172,12 +5284,30 @@ export function rideOffer(
   }
   const taken = ridesOf(army, unit.key);
   const foot = character ? ledOnFoot(catalogues, list, unit, army) : null;
+  const own = entryOf(catalogues, unit);
+  const led =
+    unit.attachedTo?.mode === "leads"
+      ? army.find((each) => each.key === unit.attachedTo?.unitKey)
+      : undefined;
+  const ledEntry = led && entryOf(catalogues, led);
+  // BF-52: a character with no clan of its own rides as the mob it leads
+  const follows = own && !own.affiliation_id && !own.affiliation_label;
+  const now = !own
+    ? null
+    : follows
+      ? led && ledEntry
+        ? heldAffiliation(ledEntry, led)
+        : null
+      : heldAffiliation(own, unit);
   const rides = catalogue.entries
     .filter(
       (entry) =>
         entry.id !== unit.entryId &&
         !entry.profile_reference_only &&
-        (entry.mount_scope ? character : Boolean(entry.transport_scope)),
+        (entry.mount_scope ? character : Boolean(entry.transport_scope)) &&
+        (follows
+          ? !entry.affiliation_id || entry.affiliation_id === now
+          : mayHold(catalogue, own, entry.affiliation_id)),
     )
     .sort(
       (a, b) =>
@@ -5203,7 +5333,11 @@ export function rideOffer(
           open:
             !disabled &&
             !taken.some((ride) => rideKind(ride) === kind) &&
-            !(kind === "mount" && foot),
+            !(kind === "mount" && foot) &&
+            (!entry.affiliation_id ||
+              now === null ||
+              now === entry.affiliation_id),
+          remark: affiliationRemark(catalogue, entry),
           ...(disabled ? { disabled } : {}),
         },
       ];
@@ -5834,6 +5968,7 @@ export type MountOffer = {
   unitId: number;
   cost: string | null;
   taken: boolean;
+  open: boolean;
   mounts: MountLine[];
   groups: MountGroup[];
   weapons: CountedGroup[];
@@ -5888,6 +6023,7 @@ function squadOf(
         (each) => each.id === entry.unit_id,
       );
       return (
+        mayHold(held.catalogue, held.entry, entry.affiliation_id) &&
         probe !== null &&
         rideAllowed(catalogues, probe, unit, "mount") &&
         !magazineOff(list, row?.source ?? null)
@@ -5898,6 +6034,13 @@ function squadOf(
 
 const isRiding = (squad: Squad, unit: UnitTaken) =>
   unit.options.some((taken) => taken.unitOptionId === squad.option.id);
+
+const mountClashes = (squad: Squad, unit: UnitTaken) =>
+  clashes(
+    squad.held,
+    unit,
+    squad.option.affiliation_id || squad.kinds[0].affiliation_id || null,
+  );
 
 const ridingHalf = (squad: Squad, unit: UnitTaken): Half | null => {
   const taken = unit.options.find(
@@ -6570,7 +6713,7 @@ export function takeMounts(
 ): UnitTaken[] {
   const unit = army.find((each) => each.key === squadKey);
   const squad = unit && squadOf(catalogues, list, unit);
-  if (!unit || !squad || isRiding(squad, unit)) {
+  if (!unit || !squad || isRiding(squad, unit) || mountClashes(squad, unit)) {
     return army;
   }
   const riding = atFloor(catalogues, {
@@ -6844,6 +6987,7 @@ export function mountOffer(
         })
       : null,
     taken,
+    open: taken || !mountClashes(squad, unit),
     mounts:
       taken && squad.kinds.length > 1
         ? mountLines(catalogues, squad, unit, army, prices, true)

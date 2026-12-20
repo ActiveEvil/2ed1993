@@ -73,6 +73,7 @@ import {
   dropRide,
   mountOffer,
   reconcileMounts,
+  reconcileAffiliations,
   reconcileRides,
   rideOffer,
   setMountApart,
@@ -896,6 +897,7 @@ const UnitBlock: React.FC<{
                   disabled={off}
                   describedBy={describedBy([
                     Boolean(ride.disabled) && `${reasonId}-why`,
+                    Boolean(ride.remark) && `${reasonId}-remark`,
                     Boolean(foot) && off && ride.kind === "mount" && footId,
                   ])}
                   onClick={() =>
@@ -917,6 +919,11 @@ const UnitBlock: React.FC<{
               {ride.disabled && (
                 <Reason id={`${reasonId}-why`}>
                   {ride.disabled.option} is off.
+                </Reason>
+              )}
+              {ride.remark && (
+                <Reason id={`${reasonId}-remark`} dimmed={off}>
+                  {ride.remark}
                 </Reason>
               )}
               {foot && index === lastMount && (
@@ -1214,6 +1221,7 @@ const UnitBlock: React.FC<{
               <ChipButton
                 glyph={mounts.taken ? TIMES : "+"}
                 label={`${mounts.taken ? "Remove" : "Add"} ${mounts.name}`}
+                disabled={!mounts.open}
                 onClick={() =>
                   onArmy((held) =>
                     mounts.taken
@@ -2483,27 +2491,30 @@ export const ListEditor: React.FC<{
 
   const change: Change = (key, next) => {
     setUnits((held) =>
-      reconcileRides(
+      reconcileAffiliations(
         catalogues,
-        list,
-        reconcileJoins(
+        reconcileRides(
           catalogues,
           list,
-          reconcileMounts(
+          reconcileJoins(
             catalogues,
             list,
-            held.map((unit) =>
-              unit.key === key
-                ? reconcileVehicleCards(
-                    catalogues,
-                    reconcileDatafax(
+            reconcileMounts(
+              catalogues,
+              list,
+              held.map((unit) =>
+                unit.key === key
+                  ? reconcileVehicleCards(
                       catalogues,
-                      reconcileCards(catalogues, list, next(unit)),
-                    ),
-                  )
-                : unit,
+                      reconcileDatafax(
+                        catalogues,
+                        reconcileCards(catalogues, list, next(unit)),
+                      ),
+                    )
+                  : unit,
+              ),
+              () => crypto.randomUUID(),
             ),
-            () => crypto.randomUUID(),
           ),
         ),
       ),
@@ -2512,7 +2523,7 @@ export const ListEditor: React.FC<{
   };
 
   const changeArmy: ChangeArmy = (next) => {
-    setUnits(next);
+    setUnits((held) => reconcileAffiliations(catalogues, next(held)));
     changed();
   };
 

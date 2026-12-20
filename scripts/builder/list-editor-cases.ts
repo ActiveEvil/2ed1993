@@ -38,6 +38,8 @@ import {
   withGivenName,
   leaveUnit,
   reconcileJoins,
+  reconcileAffiliations,
+  removeOption,
   reconcileRides,
   withoutUnit,
   cardAllowance,
@@ -14289,6 +14291,567 @@ const leaderCases: ListEditorCase[] = [
   },
 ];
 
+const CLAN_SOURCE = "LB-281, LB-282, LB-283, BF-25, BF-52";
+
+const SNAKEBITES = 1;
+const GOFFS = 2;
+const DEATHSKULLS = 3;
+const BAD_MOONS = 4;
+const TALLARN = 5;
+const VALHALLAN = 6;
+
+const clanEntry = (
+  id: number,
+  band: number,
+  position: number,
+  points: number,
+  rest: object = {},
+) =>
+  rideEntry(id, band, position, band === 663 ? PER_MODEL : PER_ENTRY, points, {
+    affiliation_id: null,
+    affiliation_label: null,
+    ...rest,
+  });
+
+const boar = { mount_scope: "characters_and_squads", requires_rider: true };
+
+const clanCatalogues = new Map([
+  [
+    66,
+    sectionCatalogue(66, 661, {
+      bands: [
+        { id: 661, category: "Characters", position: 1 },
+        { id: 662, category: "Squads", position: 2 },
+        { id: 663, category: "Support", position: 3 },
+      ],
+      affiliations: [
+        { id: SNAKEBITES, name: "Snakebites", label: "clan", position: 1 },
+        { id: GOFFS, name: "Goffs", label: "clan", position: 2 },
+        { id: DEATHSKULLS, name: "Deathskulls", label: "clan", position: 3 },
+        { id: BAD_MOONS, name: "Bad Moons", label: "clan", position: 4 },
+        { id: TALLARN, name: "Tallarn", label: "regiment", position: 5 },
+        { id: VALHALLAN, name: "Valhallan", label: "regiment", position: 6 },
+      ],
+      allowanceSetEntries: [
+        { set_id: 1, army_list_entry_id: 6605 },
+        { set_id: 1, army_list_entry_id: 6606 },
+        { set_id: 1, army_list_entry_id: 6611 },
+      ],
+      vehicleCardEligibility: [],
+      allies: [],
+      entries: [
+        clanEntry(6601, 661, 1, 80, { affiliation_label: "clan" }),
+        clanEntry(6602, 661, 2, 150, { affiliation_id: GOFFS }),
+        clanEntry(6603, 661, 3, 60, { affiliation_id: SNAKEBITES }),
+        clanEntry(6604, 661, 4, 20),
+        clanEntry(6605, 662, 1, 100, { affiliation_label: "clan" }),
+        clanEntry(6606, 662, 2, 50, { affiliation_id: SNAKEBITES }),
+        clanEntry(6607, 662, 3, 50, { affiliation_id: DEATHSKULLS }),
+        clanEntry(6608, 663, 1, 6, { ...boar, affiliation_id: SNAKEBITES }),
+        clanEntry(6609, 663, 2, 15, { ...boar, affiliation_id: SNAKEBITES }),
+        clanEntry(6610, 662, 4, 70, { affiliation_label: "regiment" }),
+        clanEntry(6611, 662, 5, 50),
+      ],
+      units: [
+        unitRow(6601, "Warboss", profiles([[6601, "Warboss", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(6602, "Warlord", profiles([[6602, "Warlord", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(6603, "Runtmaster", profiles([[6603, "Runtmaster", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(6604, "Nob", profiles([[6604, "Nob", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(6605, "Nobz Mob", profiles([[6605, "Nob", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6606, "Snakebite Mob", profiles([[6606, "Boy", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6607, "Deathskulls Mob", profiles([[6607, "Boy", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6608, "Warboar", profiles([[6608, "Warboar", 1, 20]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6609, "Cyboar", profiles([[6609, "Cyboar", 1, 20]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6610, "Command", profiles([[6610, "Officer", 1, 1]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(6611, "Plain Mob", profiles([[6611, "Boy", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+      ],
+      weapons: [
+        { id: 6681, name: "Heavy Bolter" },
+        { id: 6682, name: "Kustom Kombi-Weapon" },
+      ],
+      sections: [sectionRow(668, "Heavy Weapons", "unit", 1)],
+      items: [
+        sectionItem(66801, 668, 15, { weapon_id: 6681 }),
+        sectionItem(66802, 668, 30, {
+          weapon_id: 6682,
+          affiliation_id: DEATHSKULLS,
+          restriction: "Deathskulls only",
+        }),
+      ],
+      unitOptions: [
+        offeredOption(6651, 6605, { whole_unit: true, ...opening(668) }),
+        offeredOption(6652, 6605, {
+          whole_unit: true,
+          affiliation_id: BAD_MOONS,
+          restriction: "Bad Moons Nobz only.",
+        }),
+        {
+          ...mountOptionRow(6653, 6605, "Warboars or Cyboars"),
+          affiliation_id: SNAKEBITES,
+          restriction: "Snakebite Nobz only.",
+        },
+        mountOptionRow(6654, 6606, "Warboars or Cyboars"),
+        offeredOption(6655, 6606, { whole_unit: true, ...opening(668) }),
+        offeredOption(6656, 6607, { whole_unit: true, ...opening(668) }),
+        offeredOption(6657, 6610, {
+          option_group: "special",
+          whole_unit: true,
+          alternative: 1,
+          affiliation_id: TALLARN,
+        }),
+        offeredOption(6658, 6610, {
+          option_group: "special",
+          whole_unit: true,
+          alternative: 1,
+          affiliation_id: VALHALLAN,
+        }),
+        offeredOption(6659, 6611, { whole_unit: true, ...opening(668) }),
+      ],
+      entryOptions: [
+        optionPrice(1, 6605, 6652, 10, PER_ENTRY),
+        optionPrice(2, 6610, 6657, 5, PER_ENTRY),
+        optionPrice(3, 6610, 6658, 5, PER_ENTRY),
+      ],
+      requirements: [
+        {
+          id: 1,
+          kind: "band_reassignment",
+          mode: "rider",
+          entry_id: null,
+          unit_category_id: 663,
+          target_category_id: 661,
+        },
+        mountNeed(2, 6608, 6605),
+        mountNeed(3, 6608, 6606),
+        mountNeed(4, 6609, 6605),
+        mountNeed(5, 6609, 6606),
+        joinReq(6, "leads", 6604, null, 1),
+      ],
+    }),
+  ],
+]);
+
+const clanList = listOf({ armyListId: 66 });
+
+const clanAdd = (entryId: number, key: string) =>
+  unitToAdd(clanCatalogues, clanList, entryId, undefined, key) as UnitTaken;
+
+const clanSettle = (army: UnitTaken[]) =>
+  reconcileAffiliations(clanCatalogues, army);
+
+const clanChange = (
+  army: UnitTaken[],
+  key: string,
+  next: (unit: UnitTaken) => UnitTaken,
+) => clanSettle(army.map((unit) => (unit.key === key ? next(unit) : unit)));
+
+const clanRide = (army: UnitTaken[], key: string, entryId: number) =>
+  clanSettle(
+    takeRide(clanCatalogues, clanList, army, key, entryId, `${key}-ride`),
+  );
+
+const clanRides = (army: UnitTaken[], key: string) =>
+  rideOffer(
+    clanCatalogues,
+    clanList,
+    army.find((unit) => unit.key === key) as UnitTaken,
+    army,
+  )?.rides.map((ride) => [ride.name, ride.open, ride.remark]) ?? null;
+
+const clanPanel = (unit: UnitTaken) =>
+  optionPanel(clanCatalogues, unit)?.groups.flatMap((group) =>
+    group.options.map((offered) => [
+      offered.id,
+      offered.taken,
+      offered.open,
+      offered.option.restriction,
+      offered.sections.flatMap((section) =>
+        section.items.map((item) => [
+          item.name,
+          item.taken,
+          item.open,
+          item.item.restriction,
+        ]),
+      ),
+    ]),
+  );
+
+const clanMounts = (army: UnitTaken[], key: string) => {
+  const offer = mountOffer(
+    clanCatalogues,
+    clanList,
+    army.find((unit) => unit.key === key) as UnitTaken,
+    army,
+    new Map(),
+  );
+  return offer && [offer.taken, offer.open, offer.option.restriction];
+};
+
+const clanKeys = () => {
+  let made = 0;
+  return () => `boars-${++made}`;
+};
+
+const clanOf = (army: UnitTaken[], key: string) =>
+  army.find((unit) => unit.key === key)?.affiliationId ?? null;
+
+const KOMBI = slot(66802, 6651);
+
+const clanCases: ListEditorCase[] = [
+  {
+    id: "LE-259",
+    label:
+      "a labelled character is offered the boars with their condition as the remark, holds the clan while he holds one and none again when he gives it up (LB-281, LB-282, LB-283)",
+    source: CLAN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const boss = clanAdd(6601, "boss");
+      expect(problems, "offer", clanRides([boss], "boss"), [
+        ["Warboar", true, "Snakebites only"],
+        ["Cyboar", true, "Snakebites only"],
+      ]);
+      expect(problems, "no clan", clanOf([boss], "boss"), null);
+      const riding = clanRide([boss], "boss", 6608);
+      expect(problems, "riding", clanOf(riding, "boss"), SNAKEBITES);
+      expect(
+        problems,
+        "the boar holds none",
+        clanOf(riding, "boss-ride"),
+        null,
+      );
+      const saved = toSaveDocument(
+        clanList,
+        riding,
+        [],
+        priceList(clanCatalogues, riding),
+        clanCatalogues,
+        () => "",
+      ).units.map((unit) => unit.affiliation_id);
+      expect(problems, "saved", saved, [SNAKEBITES, null]);
+      const down = clanSettle(dropRide(clanCatalogues, riding, "boss-ride"));
+      expect(problems, "given up", down, [boss]);
+      expect(problems, "settled", clanSettle([boss])[0] === boss, true);
+      return problems;
+    },
+  },
+  {
+    id: "LE-260",
+    label:
+      "a character whose entry fixes another clan is offered no boar, and one whose entry fixes Snakebites is, and holds no value of his own (LB-282, the default; BF-52)",
+    source: CLAN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = clanAdd(6602, "lord");
+      expect(problems, "Goffs", clanRides([lord], "lord"), null);
+      const runt = clanAdd(6603, "runt");
+      expect(problems, "Snakebites", clanRides([runt], "runt"), [
+        ["Warboar", true, "Snakebites only"],
+        ["Cyboar", true, "Snakebites only"],
+      ]);
+      const riding = clanRide([runt], "runt", 6609);
+      expect(problems, "rides", riding.length, 2);
+      expect(problems, "fixed, not held", clanOf(riding, "runt"), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-261",
+    label:
+      "a character with no clan of his own is offered the boars only while he leads a Snakebite mob (BF-52, LB-273)",
+    source: CLAN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const nob = clanAdd(6604, "nob");
+      const snakes = clanAdd(6606, "snakes");
+      const plain = clanAdd(6611, "plain");
+      const army = [nob, snakes, plain];
+      expect(problems, "alone", clanRides(army, "nob"), null);
+      const lead = (target: string) =>
+        joinUnit(clanCatalogues, clanList, army, "nob", target, null);
+      expect(
+        problems,
+        "leading no clan",
+        clanRides(lead("plain"), "nob"),
+        null,
+      );
+      const riding = takeMounts(
+        clanCatalogues,
+        clanList,
+        lead("snakes"),
+        "snakes",
+        clanKeys(),
+      );
+      expect(problems, "leading Snakebites", clanRides(riding, "nob"), [
+        ["Warboar", true, "Snakebites only"],
+        ["Cyboar", true, "Snakebites only"],
+      ]);
+      expect(problems, "holds none", clanOf(clanSettle(riding), "nob"), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-262",
+    label:
+      "a mob that may hold a clan is offered every gated thing, each with its condition; one whose entry fixes another clan, or that holds no label, is not offered the gated item (LB-281, LB-282)",
+    source: CLAN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const nobz = clanAdd(6605, "nobz");
+      expect(problems, "Nobz Mob", clanPanel(nobz), [
+        [
+          6651,
+          false,
+          false,
+          null,
+          [
+            ["Heavy Bolter", false, true, null],
+            ["Kustom Kombi-Weapon", false, true, "Deathskulls only"],
+          ],
+        ],
+        [6652, false, true, "Bad Moons Nobz only.", []],
+      ]);
+      expect(problems, "its mounts", clanMounts([nobz], "nobz"), [
+        false,
+        true,
+        "Snakebite Nobz only.",
+      ]);
+      const items = (entryId: number) =>
+        clanPanel(clanAdd(entryId, "mob"))?.flatMap((row) =>
+          (row[4] as unknown[][]).map((item) => item[0]),
+        );
+      expect(problems, "Snakebite Mob", items(6606), ["Heavy Bolter"]);
+      expect(problems, "Deathskulls Mob", items(6607), [
+        "Heavy Bolter",
+        "Kustom Kombi-Weapon",
+      ]);
+      expect(problems, "Plain Mob", items(6611), ["Heavy Bolter"]);
+      const skulls = takeItem(
+        clanCatalogues,
+        clanAdd(6607, "skulls"),
+        slot(66802, 6656),
+      );
+      expect(problems, "fixed takes it", skulls.items.length, 1);
+      expect(
+        problems,
+        "fixed holds none",
+        clanOf(clanSettle([skulls]), "skulls"),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-263",
+    label:
+      "a mob that takes one clan's thing holds that clan, and the rows that turn on another are off until it gives the thing up (LB-282)",
+    source: CLAN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const nobz = clanAdd(6605, "nobz");
+      const moons = clanChange([nobz], "nobz", (unit) =>
+        takeOption(clanCatalogues, unit, 6652),
+      );
+      expect(problems, "Bad Moons", clanOf(moons, "nobz"), BAD_MOONS);
+      expect(problems, "panel", clanPanel(moons[0]), [
+        [
+          6651,
+          false,
+          false,
+          null,
+          [
+            ["Heavy Bolter", false, true, null],
+            ["Kustom Kombi-Weapon", false, false, "Deathskulls only"],
+          ],
+        ],
+        [6652, true, false, "Bad Moons Nobz only.", []],
+      ]);
+      expect(problems, "mounts off", clanMounts(moons, "nobz"), [
+        false,
+        false,
+        "Snakebite Nobz only.",
+      ]);
+      expect(
+        problems,
+        "item refused",
+        takeItem(clanCatalogues, moons[0], KOMBI) === moons[0],
+        true,
+      );
+      expect(
+        problems,
+        "mounts refused",
+        takeMounts(clanCatalogues, clanList, moons, "nobz", clanKeys()) ===
+          moons,
+        true,
+      );
+      expect(
+        problems,
+        "the plain item stays open",
+        takeItem(clanCatalogues, moons[0], slot(66801, 6651)).items.length,
+        1,
+      );
+      const back = clanChange(moons, "nobz", (unit) =>
+        removeOption(unit, 6652),
+      );
+      expect(problems, "given up", clanOf(back, "nobz"), null);
+      expect(problems, "open again", clanMounts(back, "nobz"), [
+        false,
+        true,
+        "Snakebite Nobz only.",
+      ]);
+      const skulls = clanChange(back, "nobz", (unit) =>
+        takeItem(clanCatalogues, unit, KOMBI),
+      );
+      expect(problems, "Deathskulls", clanOf(skulls, "nobz"), DEATHSKULLS);
+      expect(
+        problems,
+        "option refused",
+        takeOption(clanCatalogues, skulls[0], 6652) === skulls[0],
+        true,
+      );
+      const snakes = clanSettle(
+        takeMounts(clanCatalogues, clanList, back, "nobz", clanKeys()),
+      );
+      expect(problems, "Snakebites", clanOf(snakes, "nobz"), SNAKEBITES);
+      expect(problems, "riding", clanMounts(snakes, "nobz"), [
+        true,
+        true,
+        "Snakebite Nobz only.",
+      ]);
+      expect(
+        problems,
+        "both off",
+        clanPanel(snakes[0])?.map((row) => [
+          row[0],
+          row[2],
+          (row[4] as unknown[][]).map((item) => item[2]),
+        ]),
+        [
+          [6651, false, [true, false]],
+          [6652, false, []],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-264",
+    label:
+      "two alternatives that each carry an affiliation stand as alternatives: taking the second gives the first up and the unit holds the second (LB-282, the default)",
+    source: CLAN_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const command = clanAdd(6610, "hq");
+      const first = clanChange([command], "hq", (unit) =>
+        takeOption(clanCatalogues, unit, 6657),
+      );
+      expect(problems, "first", clanOf(first, "hq"), TALLARN);
+      expect(
+        problems,
+        "both open",
+        clanPanel(first[0])?.map((row) => [row[0], row[1], row[2]]),
+        [
+          [6657, true, false],
+          [6658, false, true],
+        ],
+      );
+      const second = clanChange(first, "hq", (unit) =>
+        takeOption(clanCatalogues, unit, 6658),
+      );
+      expect(problems, "options", second[0].options, [{ unitOptionId: 6658 }]);
+      expect(problems, "second", clanOf(second, "hq"), VALHALLAN);
+      expect(problems, "fits", fitsCatalogue(clanCatalogues, second), true);
+      return problems;
+    },
+  },
+];
+
+const officerCatalogues = new Map(
+  [...cardCatalogues].map(([id, catalogue]) => [
+    id,
+    {
+      ...catalogue,
+      units: catalogue.units.map((unit) => ({
+        ...unit,
+        unit_profiles: unit.unit_profiles.map((profile) =>
+          profile.id === 9 ? { ...profile, wargear_cards_max: 2 } : profile,
+        ),
+      })),
+    } as unknown as Catalogue,
+  ]),
+);
+
+const officerCases: ListEditorCase[] = [
+  {
+    id: "LE-265",
+    label:
+      "a model with a card limit of its own that is upgraded to another unit's profile gives up its card group and its cards; only the new model's group is offered",
+    source: "LB-208, the default of 8 December on a card no longer offered",
+    run: () => {
+      const problems: string[] = [];
+      const list = cardList(5);
+      const groups = (unit: UnitTaken) =>
+        cardOffer(officerCatalogues, list, unit).map((group) => [
+          group.profileId,
+          group.label,
+          group.limit,
+        ]);
+      const squad = unitToAdd(
+        officerCatalogues,
+        list,
+        11,
+        undefined,
+        "squad",
+      ) as UnitTaken;
+      expect(problems, "before", groups(squad), [[9, "Wargear cards", 2]]);
+      const cardId = cardOffer(officerCatalogues, list, squad)[0].decks[0]
+        .cards[0].cardId;
+      const holding = stepCard(officerCatalogues, list, squad, 9, cardId, 1);
+      expect(
+        problems,
+        "holding",
+        (holding.wargearCards ?? []).map((taken) => taken.profileId),
+        [9],
+      );
+      const upgraded = reconcileCards(
+        officerCatalogues,
+        list,
+        takeOption(officerCatalogues, holding, 22),
+      );
+      expect(problems, "after", groups(upgraded), [[12, "Wargear cards", 1]]);
+      expect(problems, "the old model's card", upgraded.wargearCards ?? [], []);
+      const back = reconcileCards(
+        officerCatalogues,
+        list,
+        removeOption(upgraded, 22),
+      );
+      expect(problems, "given up", groups(back), [[9, "Wargear cards", 2]]);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -14697,4 +15260,6 @@ export const listEditorCases: ListEditorCase[] = [
   ...givenNameCases,
   ...splitCases,
   ...leaderCases,
+  ...clanCases,
+  ...officerCases,
 ];
