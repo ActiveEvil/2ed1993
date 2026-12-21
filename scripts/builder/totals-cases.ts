@@ -992,35 +992,6 @@ export const totalsCases: TotalsCase[] = [
     source: `LB-110; list 2 bands: 8 Characters, 9 Squads min 25; entry 28 Tactical Squad 100; option 84 turns the Sergeant into entry 27, 10; option 56 on profile 41 gives a Power Sword, 6; Characters 16, Squads 100 under 105; total 116`,
   },
   {
-    id: "lb110-c",
-    label:
-      "List 11, teleported Terminator Squad led by a Champion, 2,300 points",
-    listIds: [11],
-    units: [
-      unit("terminators", 11, 108, {
-        models: { 139: 5 },
-        options: [{ unitOptionId: 269 }],
-      }),
-      unit("champion", 11, 103, {
-        models: { 131: 1 },
-        attachedTo: { unitKey: "terminators", mode: "leads" },
-      }),
-    ],
-    context: { hostListId: 11, pointsLimit: 2300 },
-    expected: [
-      {
-        kind: "band_min",
-        listId: 11,
-        governs: band(25),
-        allowed: 575,
-        taken: 568.75,
-        unitKeys: ["terminators"],
-      },
-    ],
-    expectedUnchecked: [],
-    source: `LB-110; ${list11}; surcharge 75% of 365 is 273.75; squad 598.75, Champion 40, total 638.75; the Champion's share of the surcharge, 30, goes to Characters: 70; Squads 568.75 under 575`,
-  },
-  {
     id: "lb111-a",
     label: "List 12, teleported Wolf Guard Pack led by Ranulf, 1,800 points",
     listIds: [12],

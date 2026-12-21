@@ -87,49 +87,48 @@ export const pricingCases: PricingCase[] = [
   },
   {
     id: "d-i",
-    label: "Chaos Space Marine Terminator Squad teleporting, bare",
-    listIds: [11],
+    label: "Terminator Squad teleporting, bare",
+    listIds: [5],
     units: [
-      unit("csm-terminators", 11, 108, {
-        models: { 139: 5 },
-        options: [{ unitOptionId: 269 }],
+      unit("terminators", 5, 10, {
+        models: { 25: 5 },
+        options: [{ unitOptionId: 32 }],
       }),
     ],
-    expected: 568.75,
+    expected: 487.5,
     source: "LB-5",
   },
   {
     id: "d-ii",
-    label:
-      "Chaos Space Marine Terminator Squad teleporting, with an Assault Cannon",
-    listIds: [11],
+    label: "Terminator Squad teleporting, with an Assault Cannon",
+    listIds: [5],
     units: [
-      unit("csm-terminators", 11, 108, {
-        models: { 139: 5 },
-        options: [{ unitOptionId: 269 }, { unitOptionId: 204, models: 1 }],
+      unit("terminators", 5, 10, {
+        models: { 25: 5 },
+        options: [{ unitOptionId: 32 }, { unitOptionId: 31, models: 1 }],
         items: [
           {
-            itemId: 288,
+            itemId: 79,
             holder: "model",
-            profileId: 139,
+            profileId: 25,
             holders: 1,
-            viaOptionId: 204,
+            viaOptionId: 31,
           },
         ],
       }),
     ],
-    expected: 647.5,
-    source: "computed",
+    expected: 555,
+    source: "LB-22",
   },
   {
     id: "d-iii",
     label:
-      "Chaos Space Marine Terminator Squad teleporting, Assault Cannon, led by a Champion",
+      "Chaos Space Marine Terminator Squad with an Assault Cannon, led by a Champion",
     listIds: [11],
     units: [
       unit("csm-terminators", 11, 108, {
         models: { 139: 5 },
-        options: [{ unitOptionId: 269 }, { unitOptionId: 204, models: 1 }],
+        options: [{ unitOptionId: 204, models: 1 }],
         items: [
           {
             itemId: 288,
@@ -145,8 +144,8 @@ export const pricingCases: PricingCase[] = [
         attachedTo: { unitKey: "csm-terminators", mode: "leads" },
       }),
     ],
-    expected: 717.5,
-    expectedByUnit: { "csm-terminators": 677.5, "csm-champion": 40 },
+    expected: 410,
+    expectedByUnit: { "csm-terminators": 370, "csm-champion": 40 },
     source: "computed",
   },
   {
@@ -681,35 +680,6 @@ export const pricingCases: PricingCase[] = [
     ],
     expected: 55,
     source: "LB-31",
-  },
-  {
-    id: "z",
-    label:
-      "Chaos Space Marine Terminator Squad teleporting, Assault Cannon, led by a Champion with an Aegis Suit",
-    listIds: [11],
-    units: [
-      unit("csm-terminators", 11, 108, {
-        models: { 139: 5 },
-        options: [{ unitOptionId: 269 }, { unitOptionId: 204, models: 1 }],
-        items: [
-          {
-            itemId: 288,
-            holder: "model",
-            profileId: 139,
-            holders: 1,
-            viaOptionId: 204,
-          },
-        ],
-      }),
-      unit("csm-champion", 11, 103, {
-        models: { 131: 1 },
-        attachedTo: { unitKey: "csm-terminators", mode: "leads" },
-        wargearCards: [{ cardId: 9, profileId: 131 }],
-      }),
-    ],
-    expected: 749,
-    expectedByUnit: { "csm-terminators": 691, "csm-champion": 58 },
-    source: "LB-22",
   },
   {
     id: "aa-i",

@@ -780,12 +780,12 @@ export const savedListCases: SavedListCase[] = [
         key: "item",
         amount,
         quantity,
-        rows: [{ table: "wargear_items", id: 288 }],
+        rows: [{ table: "wargear_items", id: 79 }],
       });
       const prices = choicePrices(
         taken,
         price(taken.key, 135, [item(45, 1), item(90, 2)]),
-        stubCatalogue(11, [taken]),
+        stubCatalogue(5, [taken]),
       );
       return differences(prices, [0, 0, 0, 45, 90], "prices");
     },
