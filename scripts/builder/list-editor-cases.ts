@@ -19,6 +19,7 @@ import {
   panelPairs,
   bandGroups,
   blockGroups,
+  commanderOffer,
   blockPrice,
   dropMounts,
   dropRide,
@@ -74,6 +75,7 @@ import {
   priceLabel,
   putDownWeapon,
   reconcileCards,
+  reconcileCommander,
   reconcileDatafax,
   reconcileOptions,
   reconcileVehicleCards,
@@ -92,6 +94,7 @@ import {
   stepOption,
   stepVehicleCard,
   summaryLine,
+  unnominated,
   takeBackWeapon,
   takeItem,
   takeOption,
@@ -14852,6 +14855,284 @@ const officerCases: ListEditorCase[] = [
   },
 ];
 
+const COMMAND_SOURCE = "LB-285, LB-286 with its Later, LB-287, LB-288";
+
+const led = (rows: Parameters<typeof profiles>[0], ld: string) =>
+  profiles(rows).map((profile) => ({ ...profile, ld }));
+
+const commandRow = (
+  id: number,
+  entry_id: number,
+  count: number,
+  mode: "must" | "may",
+) => ({
+  id,
+  kind: "commander",
+  mode,
+  entry_id,
+  count,
+  variant_id: null,
+  under_variant: false,
+});
+
+const commandCatalogues = new Map([
+  [
+    67,
+    offerCatalogue(67, 671, {
+      bands: [
+        { id: 671, category: "Characters", position: 1 },
+        { id: 672, category: "Squads", position: 2 },
+      ],
+      allies: [],
+      entries: [
+        rideEntry(6701, 671, 1, PER_ENTRY, 120),
+        rideEntry(6702, 671, 2, PER_ENTRY, 200),
+        rideEntry(6703, 671, 3, PER_ENTRY, 180),
+        rideEntry(6704, 671, 4, PER_ENTRY, 40),
+        rideEntry(6705, 671, 5, PER_ENTRY, 31),
+        rideEntry(6706, 671, 6, PER_ENTRY, 90),
+        rideEntry(6707, 671, 7, PER_ENTRY, 4),
+      ],
+      units: [
+        unitRow(6701, "Wolf Lord", led([[6701, "Wolf Lord", 1, 1]], "10"), {
+          unit_type_id: 1,
+        }),
+        unitRow(
+          6702,
+          "Ragnar Blackmane",
+          led([[6702, "Ragnar Blackmane", 1, 1]], "10"),
+          { unit_type_id: 1, named_character: true },
+        ),
+        unitRow(
+          6703,
+          "Kyrl Grimblood",
+          led([[6703, "Kyrl Grimblood", 1, 1]], "10"),
+          { unit_type_id: 1, named_character: true },
+        ),
+        unitRow(6704, "Iron Priest", led([[6704, "Iron Priest", 1, 1]], "9"), {
+          unit_type_id: 1,
+        }),
+        unitRow(
+          6705,
+          "Wolf Guard Champion",
+          led([[6705, "Wolf Guard Champion", 1, 1]], "9"),
+          { unit_type_id: 1 },
+        ),
+        unitRow(
+          6706,
+          "Durfast of Mordrak",
+          led([[6706, "Durfast", 1, 1]], "10"),
+          { unit_type_id: 1, named_character: true },
+        ),
+        unitRow(6707, "Rocket Boyz", led([[6707, "Rocket Boy", 1, 10]], "10"), {
+          unit_type_id: 1,
+        }),
+      ],
+      requirements: [
+        commandRow(1, 6701, 0, "must"),
+        commandRow(2, 6702, 1, "may"),
+        commandRow(3, 6703, 1, "may"),
+      ],
+    }),
+  ],
+]);
+
+const commandList = listOf({ armyListId: 67, includeWhiteDwarf: false });
+
+const commandAdd = (entryId: number, key: string) =>
+  unitToAdd(
+    commandCatalogues,
+    commandList,
+    entryId,
+    undefined,
+    key,
+  ) as UnitTaken;
+
+const commanderOf = (army: UnitTaken[], commander: string | null) =>
+  reconcileCommander(commandCatalogues, commandList, army, commander);
+
+const commandRows = (army: UnitTaken[], commander: string | null) =>
+  army.map((unit) => {
+    const offer = commanderOffer(
+      commandCatalogues,
+      commandList,
+      unit,
+      army,
+      commander,
+    );
+    return offer ? `${offer.name} ${offer.taken ? "taken" : "open"}` : null;
+  });
+
+const commandLines = (
+  army: UnitTaken[],
+  key: string,
+  commander: string | null,
+) =>
+  blockGroups(
+    commandCatalogues,
+    commandList,
+    army.find((unit) => unit.key === key) as UnitTaken,
+    undefined,
+    army,
+    new Map(),
+    commander,
+  ).map((group) => [
+    group.label,
+    group.lines.map((line) => (line.kind === "plain" ? line.label : line.kind)),
+  ]);
+
+const commandBar = (army: UnitTaken[], commander: string | null) =>
+  summaryLine(
+    commandList,
+    priceList(commandCatalogues, army),
+    [],
+    0,
+    unnominated(commandCatalogues, commandList, army, commander),
+  );
+
+const commandCases: ListEditorCase[] = [
+  {
+    id: "LE-266",
+    label:
+      "where one unit can command it is named without asking, has no row, and its block alone carries the line (LB-285, LB-287)",
+    source: COMMAND_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = [commandAdd(6701, "lord"), commandAdd(6704, "priest")];
+      expect(problems, "named", commanderOf(army, null), "lord");
+      expect(problems, "rows", commandRows(army, "lord"), [null, null]);
+      expect(
+        problems,
+        "the commander's block",
+        commandLines(army, "lord", "lord"),
+        [["Special", ["Commands the army."]]],
+      );
+      expect(
+        problems,
+        "another block",
+        commandLines(army, "priest", "lord"),
+        [],
+      );
+      expect(
+        problems,
+        "the bar",
+        commandBar(army, "lord"),
+        "160 of 600 points",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-267",
+    label:
+      "where several can command none is named, the bar says so, every row is live and a second row's press moves the nomination (LB-285, LB-287)",
+    source: COMMAND_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = [commandAdd(6702, "ragnar"), commandAdd(6703, "kyrl")];
+      expect(problems, "named", commanderOf(army, null), null);
+      expect(
+        problems,
+        "the bar",
+        commandBar(army, null),
+        "380 of 600 points. No Commander nominated.",
+      );
+      expect(problems, "rows", commandRows(army, null), [
+        "Ragnar Blackmane open",
+        "Kyrl Grimblood open",
+      ]);
+      expect(
+        problems,
+        "a nomination kept",
+        commanderOf(army, "ragnar"),
+        "ragnar",
+      );
+      expect(problems, "rows, Ragnar commanding", commandRows(army, "ragnar"), [
+        "Ragnar Blackmane taken",
+        "Kyrl Grimblood open",
+      ]);
+      expect(
+        problems,
+        "the nomination moved",
+        commanderOf(army, "kyrl"),
+        "kyrl",
+      );
+      expect(
+        problems,
+        "the bar, nominated",
+        commandBar(army, "kyrl"),
+        "380 of 600 points",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-268",
+    label:
+      "a nomination the army no longer allows is cleared, the one unit left is named, and none is named again where several are left (LB-285, LB-286 · Later)",
+    source: COMMAND_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const level = [commandAdd(6704, "priest"), commandAdd(6705, "champion")];
+      expect(problems, "level at 9", commandRows(level, "champion"), [
+        "Iron Priest open",
+        "Wolf Guard Champion taken",
+      ]);
+      const outranked = [...level, commandAdd(6706, "durfast")];
+      expect(
+        problems,
+        "outranked",
+        commanderOf(outranked, "champion"),
+        "durfast",
+      );
+      expect(problems, "no rows", commandRows(outranked, "durfast"), [
+        null,
+        null,
+        null,
+      ]);
+      expect(problems, "removed", commanderOf(level, "durfast"), null);
+      expect(
+        problems,
+        "a unit gone",
+        commanderOf([level[0]], "champion"),
+        "priest",
+      );
+      expect(problems, "no units", commanderOf([], "priest"), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-269",
+    label:
+      "a Character unit with no profile of exactly one model cannot command, and a list's row is read before Leadership (LB-288, LB-286 · Later)",
+    source: COMMAND_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const boyz = [commandAdd(6707, "boyz"), commandAdd(6704, "priest")];
+      expect(problems, "the priest", commanderOf(boyz, null), "priest");
+      expect(problems, "not the boyz", commanderOf(boyz, "boyz"), "priest");
+      expect(problems, "boyz alone", commanderOf([boyz[0]], null), null);
+      expect(
+        problems,
+        "the bar, nobody to command",
+        commandBar([boyz[0]], null),
+        "4 of 600 points",
+      );
+      const rows = [
+        commandAdd(6701, "lord"),
+        commandAdd(6702, "ragnar"),
+        commandAdd(6706, "durfast"),
+      ];
+      expect(problems, "by the rows", commandRows(rows, null), [
+        "Wolf Lord open",
+        "Ragnar Blackmane open",
+        null,
+      ]);
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -15262,4 +15543,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...leaderCases,
   ...clanCases,
   ...officerCases,
+  ...commandCases,
 ];

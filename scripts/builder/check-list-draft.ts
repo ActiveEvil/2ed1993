@@ -497,6 +497,30 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-12",
+    label:
+      "a draft keeps the nomination; one naming no unit of the draft, or a draft without one, reads as none (LB-285)",
+    run: () => {
+      const problems: string[] = [];
+      const units = [unit(), unit({ key: "russ", models: {} })];
+      const read = (commander?: string | null) => {
+        const storage = memory();
+        writeDraft(storage, "list", {
+          base: SAVED_AT,
+          units,
+          gone: [],
+          ...(commander === undefined ? {} : { commander }),
+        });
+        return readDraft(storage, "list", SAVED_AT, catalogues, [])?.commander;
+      };
+      expect(problems, "kept", read("russ"), "russ");
+      expect(problems, "none", read(null), null);
+      expect(problems, "a unit not in the draft", read("gone"), null);
+      expect(problems, "no field", read(), null);
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;

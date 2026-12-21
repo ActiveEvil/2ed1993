@@ -936,10 +936,10 @@ export const requirementCases: RequirementCase[] = [
         kind: "commander_missing",
         listId: 6,
         rows: [],
-        unitKeys: ["exarch", "warlock"],
+        unitKeys: ["exarch"],
       },
     ],
-    source: "LB-72, LB-77, LB-73",
+    source: "LB-72, LB-77, LB-73, LB-286 · Later",
   },
   {
     id: "cmd-10",
@@ -957,15 +957,8 @@ export const requirementCases: RequirementCase[] = [
     listIds: [10, 11],
     units: [unit("patriarch", 10, 96), unit("chaos", 11, 101)],
     context: { hostListId: 10, commanderUnitKey: "chaos" },
-    expected: [
-      {
-        kind: "commander_not_allowed",
-        listId: 10,
-        rows: [ref(3)],
-        unitKeys: ["chaos", "patriarch"],
-      },
-    ],
-    source: "LB-72, LB-74, LB-77, LB-19; rows 3, 46",
+    expected: [],
+    source: "LB-72, LB-77, LB-19, LB-286; rows 3, 46",
   },
   {
     id: "cmd-12",
@@ -1145,8 +1138,15 @@ export const requirementCases: RequirementCase[] = [
       includeWhiteDwarf: true,
       commanderUnitKey: "priest",
     },
-    expected: [],
-    source: "LB-72, LB-77, LB-76; row 147",
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 12,
+        rows: [ref(147)],
+        unitKeys: ["priest", "lord"],
+      },
+    ],
+    source: "LB-72, LB-77, LB-76 · Later; row 147",
   },
   {
     id: "cmd-24",
@@ -1168,6 +1168,193 @@ export const requirementCases: RequirementCase[] = [
       },
     ],
     source: "LB-72, LB-74, LB-77, LB-76; row 41",
+  },
+  {
+    id: "cmd-25",
+    label: "List 6, Exarch and Warlock, the Warlock nominated",
+    listIds: [6],
+    units: [unit("exarch", 6, 132), unit("warlock", 6, 133)],
+    context: { hostListId: 6, commanderUnitKey: "warlock" },
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 6,
+        rows: [],
+        unitKeys: ["warlock", "exarch"],
+      },
+    ],
+    source: "LB-286 · Later",
+  },
+  {
+    id: "cmd-26",
+    label: "List 6, two Exarchs, nobody nominated",
+    listIds: [6],
+    units: [unit("exarch-1", 6, 132), unit("exarch-2", 6, 132)],
+    context: { hostListId: 6 },
+    expected: [
+      {
+        kind: "commander_missing",
+        listId: 6,
+        rows: [],
+        unitKeys: ["exarch-1", "exarch-2"],
+      },
+    ],
+    source: "LB-286 · Later",
+  },
+  {
+    id: "cmd-27",
+    label:
+      "List 14, Notsnick, a Painboy and Rocket Boyz, the Rocket Boyz nominated",
+    listIds: [14],
+    units: [
+      unit("notsnick", 14, 415),
+      unit("painboy", 14, 361),
+      unit("rb", 14, 416),
+    ],
+    context: { hostListId: 14, commanderUnitKey: "rb" },
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 14,
+        rows: [],
+        unitKeys: ["rb", "notsnick", "painboy"],
+      },
+    ],
+    source: "LB-288",
+  },
+  {
+    id: "cmd-28",
+    label: "List 14, Gretchin Assistants alone",
+    listIds: [14],
+    units: [unit("assistants", 14, 366)],
+    context: { hostListId: 14 },
+    expected: [],
+    source: "LB-288, BF-57",
+  },
+  {
+    id: "cmd-29",
+    label: "List 5, a Tactical Squad with a Veteran Sergeant, nobody nominated",
+    listIds: [5],
+    units: [
+      unit("tactical", 5, 11, {
+        models: { 9: 1, 10: 9 },
+        options: [{ unitOptionId: 22 }],
+      }),
+    ],
+    context: { hostListId: 5 },
+    expected: [
+      {
+        kind: "commander_missing",
+        listId: 5,
+        rows: [],
+        unitKeys: ["tactical"],
+      },
+    ],
+    source: "LB-288, LB-286 · Later",
+  },
+  {
+    id: "cmd-30",
+    label:
+      "List 5, White Dwarf on, Commander and a Veteran Sergeant's squad, the squad nominated",
+    listIds: [5],
+    units: [
+      unit("commander", 5, 2),
+      unit("tactical", 5, 11, {
+        models: { 9: 1, 10: 9 },
+        options: [{ unitOptionId: 22 }],
+      }),
+    ],
+    context: {
+      hostListId: 5,
+      includeWhiteDwarf: true,
+      commanderUnitKey: "tactical",
+    },
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 5,
+        rows: [ref(41)],
+        unitKeys: ["tactical", "commander"],
+      },
+    ],
+    source: "LB-76 · Later, LB-288; row 41",
+  },
+  {
+    id: "cmd-31",
+    label: "List 12, White Dwarf on, Logan Grimnar and Ulrik, Ulrik nominated",
+    listIds: [12],
+    units: [unit("logan", 12, 242), unit("ulrik", 12, 239)],
+    context: {
+      hostListId: 12,
+      includeWhiteDwarf: true,
+      commanderUnitKey: "ulrik",
+    },
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 12,
+        rows: [ref(148)],
+        unitKeys: ["ulrik", "logan"],
+      },
+    ],
+    source: "LB-76 · Later; row 148",
+  },
+  {
+    id: "cmd-32",
+    label: "List 12, White Dwarf on, Wolf Lord and Ulrik, Ulrik nominated",
+    listIds: [12],
+    units: [unit("lord", 12, 219), unit("ulrik", 12, 239)],
+    context: {
+      hostListId: 12,
+      includeWhiteDwarf: true,
+      commanderUnitKey: "ulrik",
+    },
+    expected: [],
+    source: "LB-76 · Later; row 147",
+  },
+  {
+    id: "cmd-33",
+    label:
+      "List 1 host, Command HQ under a Colonel and an allied Inquisitor, the ally nominated",
+    listIds: [1, 3],
+    units: [unit("hq", 1, 193), unit("inquisitor", 3, 64)],
+    context: { hostListId: 1, commanderUnitKey: "inquisitor" },
+    expected: [],
+    source: "LB-286; row 22",
+  },
+  {
+    id: "cmd-34",
+    label:
+      "List 1 host, Command HQ under a Colonel and an allied Inquisitor Lord, the Command HQ nominated",
+    listIds: [1, 3],
+    units: [unit("hq", 1, 193), unit("lord", 3, 64, { grade: 6 })],
+    context: { hostListId: 1, commanderUnitKey: "hq" },
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 1,
+        rows: [ref(22)],
+        unitKeys: ["hq", "lord"],
+      },
+    ],
+    source: "LB-286; row 22",
+  },
+  {
+    id: "cmd-35",
+    label:
+      "List 1 host, Command HQ under a Captain and an allied Inquisitor, the Command HQ nominated",
+    listIds: [1, 3],
+    units: [unit("hq", 1, 193, { grade: 197 }), unit("inquisitor", 3, 64)],
+    context: { hostListId: 1, commanderUnitKey: "hq" },
+    expected: [
+      {
+        kind: "commander_not_allowed",
+        listId: 1,
+        rows: [ref(22)],
+        unitKeys: ["hq", "inquisitor"],
+      },
+    ],
+    source: "LB-286, the grade taken; row 22",
   },
   {
     id: "mt-1",
@@ -2062,13 +2249,19 @@ export const requirementCases: RequirementCase[] = [
     context: { hostListId: 12, commanderUnitKey: "priest" },
     expected: [
       {
+        kind: "commander_not_allowed",
+        listId: 12,
+        rows: [],
+        unitKeys: ["priest", "captain"],
+      },
+      {
         kind: "transport_other_list",
         listId: 12,
         rows: [],
         unitKeys: ["rhino", "captain"],
       },
     ],
-    source: "LB-80",
+    source: "LB-80, LB-286",
   },
   {
     id: "tp-6",

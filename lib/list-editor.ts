@@ -60,6 +60,7 @@ import {
   leaderCount,
   leadsHalf,
   mountOption,
+  commandOffer,
   type RequirementContext,
   rideAllowed,
   rowReaches,
@@ -836,6 +837,7 @@ export function summaryLine(
   prices: ListPrice,
   gone: GoneRow[],
   toMake = 0,
+  unnominated = false,
 ): string {
   const unpriced = prices.units.filter((price) => !price.complete).length;
   const line = `${listTotal(prices, gone).toLocaleString("en-GB")} of ${list.pointsLimit.toLocaleString("en-GB")} points`;
@@ -845,6 +847,7 @@ export function summaryLine(
       ? []
       : [`${unpriced} ${unpriced === 1 ? "unit" : "units"} not priced`]),
     ...(toMake === 0 ? [] : [choicesLine(toMake)]),
+    ...(unnominated ? ["No Commander nominated"] : []),
   ];
   return sentences.length === 1
     ? line
@@ -5453,6 +5456,53 @@ export type JoinOffer = {
   none: string | null;
 };
 
+// LB-285
+export const commanders = (
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+): string[] =>
+  commandOffer(catalogues, army, {
+    hostListId: list.armyListId,
+    variantId: list.variantId,
+    includeWhiteDwarf: list.includeWhiteDwarf,
+  }).nominees.map((unit) => unit.key);
+
+export function reconcileCommander(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  commander: string | null,
+): string | null {
+  const keys = commanders(catalogues, list, army);
+  if (commander !== null && keys.includes(commander)) {
+    return commander;
+  }
+  return keys.length === 1 ? keys[0] : null;
+}
+
+// LB-287
+export function commanderOffer(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+  army: UnitTaken[],
+  commander: string | null,
+): { taken: boolean; name: string } | null {
+  const keys = commanders(catalogues, list, army);
+  return keys.length > 1 && keys.includes(unit.key)
+    ? { taken: commander === unit.key, name: shownName(catalogues, army, unit) }
+    : null;
+}
+
+export const unnominated = (
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  commander: string | null,
+): boolean =>
+  commander === null && commanders(catalogues, list, army).length > 1;
+
 const joinContext = (list: SavedList): RequirementContext => ({
   hostListId: list.armyListId,
   variantId: list.variantId,
@@ -7237,6 +7287,7 @@ export function blockGroups(
   price: UnitPrice | undefined,
   army: UnitTaken[] = [unit],
   prices: ReadonlyMap<string, UnitPrice> = new Map(),
+  commander: string | null = null,
 ): BlockGroup[] {
   const held = heldOf(catalogues, unit);
   if (!held) {
@@ -7309,6 +7360,14 @@ export function blockGroups(
     ...rideLines(catalogues, list, unit, army, prices),
     ...mountBlockLines(catalogues, list, unit, price, army, prices),
     ...joinBlockLines(catalogues, list, unit, army),
+    ...(commander === unit.key
+      ? [
+          [
+            "Special",
+            { kind: "plain", key: "commander", label: "Commands the army." },
+          ] satisfies [BlockLabel, BlockLine],
+        ]
+      : []),
   ];
   return BLOCK_LABELS.map((label) => ({
     label,

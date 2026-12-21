@@ -7,7 +7,12 @@ export type DraftStorage = Pick<
   "getItem" | "setItem" | "removeItem" | "key" | "length"
 >;
 
-export type ListDraft = { base: string; units: UnitTaken[]; gone: string[] };
+export type ListDraft = {
+  base: string;
+  units: UnitTaken[];
+  gone: string[];
+  commander?: string | null;
+};
 
 const PREFIX = "2ed1993:list-draft:";
 const VERSION = 1;
@@ -102,7 +107,10 @@ const isDraft = (value: unknown): value is ListDraft & { version: number } =>
   Array.isArray(value.units) &&
   value.units.every(isUnit) &&
   Array.isArray(value.gone) &&
-  value.gone.every((id) => typeof id === "string");
+  value.gone.every((id) => typeof id === "string") &&
+  (value.commander === undefined ||
+    value.commander === null ||
+    typeof value.commander === "string");
 
 const tied = (units: UnitTaken[], key: string | undefined) =>
   key === undefined || units.some((unit) => unit.key === key);
@@ -219,7 +227,15 @@ export const readDraft = (
       draft.gone.every((id) => held.has(id)) &&
       fitsCatalogue(catalogues, draft.units)
     ) {
-      return { base: draft.base, units: draft.units, gone: draft.gone };
+      const commander = draft.commander ?? null;
+      return {
+        base: draft.base,
+        units: draft.units,
+        gone: draft.gone,
+        commander: draft.units.some((unit) => unit.key === commander)
+          ? commander
+          : null,
+      };
     }
   } catch {}
   removeDraft(storage, listId);

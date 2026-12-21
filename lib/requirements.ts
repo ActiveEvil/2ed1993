@@ -369,94 +369,181 @@ const upgradeEntryIds = (catalogue: Catalogue, unit: UnitTaken) =>
     return entry ? [entry.id] : [];
   });
 
-const isCharacter = (
-  catalogues: ReadonlyMap<number, Catalogue>,
-  unit: UnitTaken,
-) => {
-  const catalogue = catalogues.get(unit.listId);
-  return (
-    catalogue !== undefined &&
-    [unit.entryId, ...upgradeEntryIds(catalogue, unit)].some((entryId) => {
-      const entry = catalogue.entries.find((row) => row.id === entryId);
-      return catalogue.units.some(
-        (row) =>
-          row.id === entry?.unit_id && row.unit_type_id === CHARACTER_TYPE,
-      );
-    })
-  );
+type Profile = Catalogue["units"][number]["unit_profiles"][number];
+
+type Candidate = { unit: UnitTaken; leadership: number };
+
+const leadershipOf = (profile: Profile) => {
+  const value = Number(profile.ld);
+  return Number.isFinite(value) ? value : 0;
 };
+
+// LB-288
+const commandingModels = (
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  named: boolean,
+): Profile[] => {
+  const entry = catalogue.entries.find((row) => row.id === unit.entryId);
+  const own = catalogue.units.find((row) => row.id === entry?.unit_id);
+  const alternative =
+    own?.unit_profiles.find((profile) => profile.id === unit.grade)
+      ?.alternative ?? 0;
+  const fielded =
+    own && (named || own.unit_type_id === CHARACTER_TYPE)
+      ? own.unit_profiles.filter(
+          (profile) =>
+            profile.models_min === 1 &&
+            profile.models_max === 1 &&
+            (profile.alternative === alternative || profile.alternative < 0),
+        )
+      : [];
+  const upgraded = unit.options.flatMap((option) => {
+    const target = upgradeTarget(catalogue, option.unitOptionId);
+    const character = catalogue.units.find(
+      (row) =>
+        row.id === target?.unit_id && row.unit_type_id === CHARACTER_TYPE,
+    );
+    const profileId = catalogue.unitOptions.find(
+      (row) => row.id === option.unitOptionId,
+    )?.to_unit_profile_id;
+    return (
+      character?.unit_profiles.filter((profile) => profile.id === profileId) ??
+      []
+    );
+  });
+  return [...fielded, ...upgraded];
+};
+
+const highest = (candidates: Candidate[]) => {
+  const top = Math.max(...candidates.map((candidate) => candidate.leadership));
+  return candidates.filter((candidate) => candidate.leadership === top);
+};
+
+const contingent = (
+  catalogue: Catalogue,
+  units: UnitTaken[],
+  context: RequirementContext,
+  host: boolean,
+): { candidates: Candidate[]; rows: Requirement[] } => {
+  const candidate = (unit: UnitTaken, named: boolean): Candidate => ({
+    unit,
+    leadership: Math.max(
+      0,
+      ...commandingModels(catalogue, unit, named).map(leadershipOf),
+    ),
+  });
+  const held = catalogue.requirements
+    .filter(
+      (row) =>
+        row.kind === "commander" && byVariant(row, host, context.variantId),
+    )
+    .map((row) => ({
+      row,
+      rank: Number(row.count),
+      holders: units.filter(
+        (unit) =>
+          unit.entryId === row.entry_id ||
+          (row.entry_id !== null &&
+            upgradeEntryIds(catalogue, unit).includes(row.entry_id)),
+      ),
+    }))
+    .filter((item) => item.holders.length > 0);
+
+  // LB-76 · Later
+  const lifted =
+    host &&
+    context.includeWhiteDwarf === true &&
+    (catalogue.list.faction_id === SPACE_MARINES_FACTION ||
+      catalogue.list.factions?.parent_faction_id === SPACE_MARINES_FACTION);
+  const binding = lifted
+    ? held.filter((item) => item.row.mode === "must" && item.rank > 0)
+    : held;
+
+  // LB-286 · Later
+  if (binding.length === 0) {
+    return {
+      candidates: highest(
+        units
+          .filter((unit) => commandingModels(catalogue, unit, false).length > 0)
+          .map((unit) => candidate(unit, false)),
+      ),
+      rows: held.map((item) => item.row),
+    };
+  }
+
+  // LB-19
+  const opening: typeof binding = [];
+  const ranks = [...new Set(binding.map((item) => item.rank))].sort(
+    (a, b) => b - a,
+  );
+  for (const rank of ranks) {
+    const atRank = binding.filter((item) => item.rank === rank);
+    const must = atRank.filter((item) => item.row.mode === "must");
+    opening.push(...(must.length > 0 ? must : atRank));
+    if (must.length > 0) {
+      break;
+    }
+  }
+  return {
+    candidates: units
+      .filter((unit) => opening.some((item) => item.holders.includes(unit)))
+      .map((unit) => candidate(unit, true)),
+    rows: opening.map((item) => item.row),
+  };
+};
+
+// LB-286
+export function commandOffer(
+  catalogues: ReadonlyMap<number, Catalogue>,
+  units: UnitTaken[],
+  context: RequirementContext,
+): { nominees: UnitTaken[]; rows: Requirement[] } {
+  const listIds = [
+    context.hostListId,
+    ...units.map((unit) => unit.listId),
+  ].filter((id, index, all) => all.indexOf(id) === index);
+  const parts = listIds.flatMap((listId) => {
+    const catalogue = catalogues.get(listId);
+    return catalogue
+      ? [
+          {
+            listId,
+            ...contingent(
+              catalogue,
+              units.filter((unit) => unit.listId === listId),
+              context,
+              listId === context.hostListId,
+            ),
+          },
+        ]
+      : [];
+  });
+  const leading = parts.filter((part) => part.candidates.length > 0);
+  const pooled = leading.flatMap((part) => part.candidates);
+  const kept = leading.length > 1 ? highest(pooled) : pooled;
+  return {
+    nominees: units.filter((unit) =>
+      kept.some((candidate) => candidate.unit === unit),
+    ),
+    rows: parts.find((part) => part.listId === context.hostListId)?.rows ?? [],
+  };
+}
 
 const checkCommander = (
   catalogues: ReadonlyMap<number, Catalogue>,
   units: UnitTaken[],
   context: RequirementContext,
 ): RequirementBreach[] => {
-  const host = catalogues.get(context.hostListId);
-  if (!host) {
-    return [];
-  }
-  const hostUnits = units.filter((unit) => unit.listId === context.hostListId);
-  const held = host.requirements
-    .filter(
-      (row) =>
-        row.kind === "commander" && byVariant(row, true, context.variantId),
-    )
-    .map((row) => ({
-      row,
-      rank: Number(row.count),
-      holders: hostUnits.filter(
-        (unit) =>
-          unit.entryId === row.entry_id ||
-          (row.entry_id !== null &&
-            upgradeEntryIds(host, unit).includes(row.entry_id)),
-      ),
-    }))
-    .filter((item) => item.holders.length > 0);
-
-  const opening: typeof held = [];
-  const nominees: UnitTaken[] = [];
-  if (held.length === 0) {
-    // LB-73
-    nominees.push(...units.filter((unit) => isCharacter(catalogues, unit)));
-  } else {
-    // LB-19
-    const ranks = [...new Set(held.map((item) => item.rank))].sort(
-      (a, b) => b - a,
-    );
-    for (const rank of ranks) {
-      const atRank = held.filter((item) => item.rank === rank);
-      const must = atRank.filter((item) => item.row.mode === "must");
-      const added = must.length > 0 ? must : atRank;
-      opening.push(...added);
-      nominees.push(...added.flatMap((item) => item.holders));
-      if (must.length > 0) {
-        break;
-      }
-    }
-  }
-
-  // LB-76
-  const faction = host.list.factions;
-  if (
-    context.includeWhiteDwarf &&
-    (host.list.faction_id === SPACE_MARINES_FACTION ||
-      faction?.parent_faction_id === SPACE_MARINES_FACTION)
-  ) {
-    nominees.push(...hostUnits.filter((unit) => isCharacter(catalogues, unit)));
-  }
+  const { nominees, rows } = commandOffer(catalogues, units, context);
 
   // BF-57
   if (nominees.length === 0) {
     return [];
   }
-  const unitKeys = distinct(
-    units.filter((unit) => nominees.includes(unit)).map((unit) => unit.key),
-  );
+  const unitKeys = nominees.map((unit) => unit.key);
   const nominated = units.find((unit) => unit.key === context.commanderUnitKey);
-  const breach = {
-    listId: context.hostListId,
-    rows: refs(opening.map((item) => item.row)),
-  };
+  const breach = { listId: context.hostListId, rows: refs(rows) };
   if (!nominated) {
     return [{ kind: "commander_missing", ...breach, unitKeys }];
   }

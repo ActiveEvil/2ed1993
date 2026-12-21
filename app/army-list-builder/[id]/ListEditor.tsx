@@ -43,6 +43,7 @@ import {
   type UnitHolder,
   bandGroups,
   blockGroups,
+  commanderOffer,
   cardKey,
   cardOffer,
   choiceName,
@@ -68,6 +69,7 @@ import {
   priceLabel,
   putDownWeapon,
   reconcileCards,
+  reconcileCommander,
   blockPrice,
   dropMounts,
   dropRide,
@@ -100,6 +102,7 @@ import {
   stepOption,
   stepVehicleCard,
   summaryLine,
+  unnominated,
   takeItem,
   takeBackWeapon,
   takeOption,
@@ -492,6 +495,8 @@ const UnitBlock: React.FC<{
   goneChoices: GoneChoice[];
   onChange: Change;
   onArmy: ChangeArmy;
+  commander: string | null;
+  onCommander: (key: string | null) => void;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
@@ -506,6 +511,8 @@ const UnitBlock: React.FC<{
   goneChoices,
   onChange,
   onArmy,
+  commander,
+  onCommander,
   onRemoveUnit,
   onRemoveGone,
 }): React.JSX.Element => {
@@ -551,16 +558,31 @@ const UnitBlock: React.FC<{
   const panel = optionPanel(catalogues, unit);
   const offer = cardOffer(catalogues, list, unit, army);
   const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
-  const groups = blockGroups(catalogues, list, unit, price, army, prices);
+  const groups = blockGroups(
+    catalogues,
+    list,
+    unit,
+    price,
+    army,
+    prices,
+    commander,
+  );
   const rides = rideOffer(catalogues, list, unit, army);
   const mounts = mountOffer(catalogues, list, unit, army, prices);
   const joins = joinOffer(catalogues, list, unit, army);
+  const command = commanderOffer(catalogues, list, unit, army, commander);
   const offers = Boolean(
-    panel || offer.length > 0 || vehicleOffer || rides || mounts || joins,
+    panel ||
+    offer.length > 0 ||
+    vehicleOffer ||
+    rides ||
+    mounts ||
+    joins ||
+    command,
   );
   const panelGroups = [
     ...(panel?.groups ?? []),
-    ...((rides || mounts || joins) &&
+    ...((rides || mounts || joins || command) &&
     !panel?.groups.some((group) => group.key === "special")
       ? [{ key: "special" as const, label: "Special", options: [] }]
       : []),
@@ -1324,6 +1346,26 @@ const UnitBlock: React.FC<{
     </div>
   );
 
+  // LB-287
+  const commanderRow = () =>
+    command && (
+      <li key="commander">
+        <div className={LINE_CLASS}>
+          <div className="min-w-0">Commander</div>
+          <span className="grow" />
+          <ChipButton
+            glyph={command.taken ? TIMES : "+"}
+            label={
+              command.taken
+                ? `Stand ${command.name} down as Commander`
+                : `Nominate ${command.name} as Commander`
+            }
+            onClick={() => onCommander(command.taken ? null : unit.key)}
+          />
+        </div>
+      </li>
+    );
+
   const blockLine = (each: BlockLine) => {
     const target = each.of ?? unit.key;
     if (each.kind === "plain") {
@@ -1737,7 +1779,7 @@ const UnitBlock: React.FC<{
           </h4>
           {panelGroups.map((group) => (
             <div key={group.key} className="flex flex-col gap-1">
-              <p className={FIELD_LABEL_CLASS}>{group.label}</p>
+              <p className={LABEL_CLASS}>{group.label}</p>
               <ul className="flex flex-col gap-1">
                 {group.key === "wargear" &&
                   panel?.sets.flatMap((profile) => [
@@ -2104,12 +2146,13 @@ const UnitBlock: React.FC<{
                 {group.key === "special" && rideRows()}
                 {group.key === "special" && mountRows()}
                 {group.key === "special" && joinRows()}
+                {group.key === "special" && commanderRow()}
               </ul>
             </div>
           ))}
           {vehicleOffer && (panel?.boughtBy ?? null) === null && (
             <div className="flex flex-col gap-1">
-              <p className={FIELD_LABEL_CLASS}>{vehicleOffer.label}</p>
+              <p className={LABEL_CLASS}>{vehicleOffer.label}</p>
               <ul className="flex flex-col gap-1">{own.vehicleDecks(0)}</ul>
             </div>
           )}
@@ -2119,7 +2162,7 @@ const UnitBlock: React.FC<{
               className="flex flex-col gap-1"
             >
               <div className="flex flex-wrap items-baseline gap-x-3">
-                <p className={FIELD_LABEL_CLASS}>{group.label}</p>
+                <p className={LABEL_CLASS}>{group.label}</p>
                 <span className="text-lg">{allowance(group.limit)}</span>
               </div>
               <ul className="flex flex-col gap-1">
@@ -2153,6 +2196,8 @@ const Band: React.FC<{
   onAdd: (entryId: number, grade?: number) => void;
   onChange: Change;
   onArmy: ChangeArmy;
+  commander: string | null;
+  onCommander: (key: string | null) => void;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
@@ -2167,6 +2212,8 @@ const Band: React.FC<{
   onAdd,
   onChange,
   onArmy,
+  commander,
+  onCommander,
   onRemoveUnit,
   onRemoveGone,
 }): React.JSX.Element => {
@@ -2201,6 +2248,8 @@ const Band: React.FC<{
         goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
         onChange={onChange}
         onArmy={onArmy}
+        commander={commander}
+        onCommander={onCommander}
         onRemoveUnit={onRemoveUnit}
         onRemoveGone={onRemoveGone}
       />
@@ -2370,6 +2419,9 @@ export const ListEditor: React.FC<{
     props.units.map((unit) => inPanelOrder(catalogues, unit)),
   );
   const [gone, setGone] = useState<GoneRow[]>(props.gone);
+  const [nominated, setNominated] = useState<string | null>(
+    list.commanderUnitKey,
+  );
   const [updated, setUpdated] = useState<ReadonlySet<string>>(
     () => new Set(props.updated),
   );
@@ -2400,6 +2452,7 @@ export const ListEditor: React.FC<{
     changes.current += 1;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft is browser-only, so it is read after hydration
     setUnits(draft.units);
+    setNominated(draft.commander ?? null);
     setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
     setUnsaved(true);
   }, [catalogues, list.id, loaded]);
@@ -2410,8 +2463,9 @@ export const ListEditor: React.FC<{
       base,
       units,
       gone: gone.map(goneId),
+      commander: nominated,
     });
-  }, [base, gone, list.id, units, unsaved]);
+  }, [base, gone, list.id, nominated, units, unsaved]);
 
   const prices = useMemo(
     () => priceList(catalogues, units),
@@ -2422,6 +2476,14 @@ export const ListEditor: React.FC<{
     [catalogues, list, prices, units, gone],
   );
   const army = useMemo(() => orderForSaving(groups), [groups]);
+  // LB-285
+  const commander = useMemo(
+    () => reconcileCommander(catalogues, list, army, nominated),
+    [army, catalogues, list, nominated],
+  );
+  if (commander !== nominated) {
+    setNominated(commander);
+  }
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -2527,6 +2589,11 @@ export const ListEditor: React.FC<{
     changed();
   };
 
+  const nominate = (key: string | null) => {
+    setNominated(key);
+    changed();
+  };
+
   const removeUnit = (key: string) => {
     setUnits((held) => withoutUnit(held, key));
     setGone((held) => held.filter((row) => row.unitId !== key));
@@ -2551,7 +2618,7 @@ export const ListEditor: React.FC<{
     setNote(null);
     const mark = changes.current;
     const document = toSaveDocument(
-      list,
+      { ...list, commanderUnitKey: commander },
       orderForSaving(groups),
       gone,
       prices,
@@ -2584,6 +2651,7 @@ export const ListEditor: React.FC<{
   const discard = () => {
     setUnits(props.units.map((unit) => inPanelOrder(catalogues, unit)));
     setGone(props.gone);
+    setNominated(list.commanderUnitKey);
     setUnsaved(false);
     setNote(null);
     removeDraft(draftStorage(), list.id);
@@ -2606,6 +2674,7 @@ export const ListEditor: React.FC<{
               prices,
               gone,
               listChoicesToMake(catalogues, units),
+              unnominated(catalogues, list, army, commander),
             )}
           </p>
         </div>
@@ -2657,6 +2726,8 @@ export const ListEditor: React.FC<{
           onAdd={add}
           onChange={change}
           onArmy={changeArmy}
+          commander={commander}
+          onCommander={nominate}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}
         />
