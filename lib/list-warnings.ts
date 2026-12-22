@@ -1,0 +1,272 @@
+import { allowances, capitalise, join } from "@/lib/allowance";
+import type { Catalogue } from "@/lib/catalogue";
+import { type AllowanceBreach, countAllowances } from "@/lib/counting";
+import {
+  type UnitHolder,
+  isGoneUnit,
+  listTotal,
+  shownName,
+} from "@/lib/list-editor";
+import type { ListPrice, RowRef, UnitTaken } from "@/lib/pricing";
+import type { GoneRow, SavedList } from "@/lib/saved-list";
+import { type TotalsBreach, checkTotals } from "@/lib/totals";
+
+type Catalogues = ReadonlyMap<number, Catalogue>;
+
+export type WarnedUnit = UnitHolder & { blockKey: string };
+
+export type Warning = { key: string; text: string; units: WarnedUnit[] };
+
+export type ListWarnings = {
+  over: number;
+  bands: ReadonlyMap<number, Warning[]>;
+  count: number;
+};
+
+const ENTRY = "army_list_entries";
+const SET = "army_list_allowance_sets";
+const BAND = "unit_categories";
+
+const NONE: ListWarnings = { over: 0, bands: new Map(), count: 0 };
+
+const figure = (value: number) => value.toLocaleString("en-GB");
+
+const warnings = (count: number, more = "") =>
+  `${count} ${more}${count === 1 ? "warning" : "warnings"}.`;
+
+export function warningsLine({ over, count }: ListWarnings): string | null {
+  const outside = count - (over > 0 ? 1 : 0);
+  const sentences = [
+    ...(over > 0
+      ? [`${figure(over)} ${over === 1 ? "point" : "points"} over.`]
+      : []),
+    ...(outside > 0 ? [warnings(outside, over > 0 ? "more " : "")] : []),
+  ];
+  return sentences.length > 0 ? sentences.join(" ") : null;
+}
+
+const isMinimum = (kind: AllowanceBreach["kind"] | TotalsBreach["kind"]) =>
+  kind.endsWith("_min");
+
+const membersOf = (catalogue: Catalogue, setId: number) =>
+  catalogue.allowanceSetEntries
+    .filter((row) => row.set_id === setId)
+    .map((row) => row.army_list_entry_id);
+
+// LB-290 · Later (4)
+function withoutCovered(
+  catalogue: Catalogue,
+  breaches: AllowanceBreach[],
+): AllowanceBreach[] {
+  const covered = new Set<AllowanceBreach>();
+  for (const shared of breaches) {
+    if (
+      shared.governs.table !== SET ||
+      (shared.kind !== "stand_in" && shared.kind !== "army_max")
+    ) {
+      continue;
+    }
+    const members = membersOf(catalogue, shared.governs.id);
+    const own = breaches.filter(
+      (each) =>
+        (each.kind === "entry_max" || each.kind === "rule_max") &&
+        each.governs.table === ENTRY &&
+        members.includes(each.governs.id),
+    );
+    const covering = own.some(
+      (each) =>
+        each.allowed <= shared.allowed &&
+        shared.unitKeys.every((key) => each.unitKeys.includes(key)),
+    );
+    if (covering) {
+      covered.add(shared);
+      continue;
+    }
+    for (const each of own) {
+      if (shared.allowed <= each.allowed) {
+        covered.add(each);
+      }
+    }
+  }
+  return breaches.filter((breach) => !covered.has(breach));
+}
+
+function wording(catalogue: Catalogue) {
+  const nameOf = (entryId: number) => {
+    const entry = catalogue.entries.find((row) => row.id === entryId);
+    return catalogue.units.find((row) => row.id === entry?.unit_id)?.name ?? "";
+  };
+  const rulesOn = (
+    column: "army_list_entry_id" | "set_id" | "unit_category_id",
+    id: number,
+  ) => catalogue.allowanceRules.filter((rule) => rule[column] === id);
+  const bands = catalogue.bands.map((band) => ({
+    id: band.id,
+    army_list_allowance_rules: rulesOn("unit_category_id", band.id),
+    army_list_entries: catalogue.entries
+      .filter((entry) => entry.unit_category_id === band.id)
+      .sort((a, b) => a.position - b.position)
+      .map((entry) => ({
+        id: entry.id,
+        allowance_max: entry.allowance_max,
+        units: { name: nameOf(entry.id) },
+        army_list_allowance_rules: rulesOn("army_list_entry_id", entry.id),
+      })),
+  }));
+  const sets = catalogue.allowanceSets.map((set) => ({
+    ...set,
+    army_list_allowance_set_entries: catalogue.allowanceSetEntries.filter(
+      (row) => row.set_id === set.id,
+    ),
+    army_list_allowance_rules: rulesOn("set_id", set.id),
+  }));
+  const listed = allowances(bands, sets);
+
+  const subject = ({ kind, governs }: AllowanceBreach): string | null => {
+    if (governs.table === ENTRY) {
+      return nameOf(governs.id);
+    }
+    if (kind !== "stand_in") {
+      return null;
+    }
+    const set = sets.find((row) => row.id === governs.id);
+    return set?.name
+      ? capitalise(set.name)
+      : join(membersOf(catalogue, governs.id).map(nameOf), "or");
+  };
+
+  const lines = ({ kind, governs }: AllowanceBreach): string[] => {
+    if (kind === "stand_in" || kind === "entry_max" || kind === "entry_min") {
+      return [];
+    }
+    if (governs.table === ENTRY) {
+      const entry = bands
+        .flatMap((band) => band.army_list_entries)
+        .find((row) => row.id === governs.id);
+      return entry ? listed.entry(entry) : [];
+    }
+    if (governs.table === SET) {
+      const set = sets.find((row) => row.id === governs.id);
+      return set ? listed.set(set) : [];
+    }
+    const band = bands.find((row) => row.id === governs.id);
+    return band ? listed.bandAlone(band) : [];
+  };
+
+  return (breach: AllowanceBreach): string => {
+    const lead = subject(breach);
+    const held = `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)}`;
+    return [lead ? `${lead}: ${held}` : held, ...lines(breach)]
+      .map((sentence) => `${sentence}.`)
+      .join(" ");
+  };
+}
+
+function placeOf(
+  catalogue: Catalogue,
+  governs: RowRef,
+): { bandId: number; order: number } | null {
+  if (governs.table === BAND) {
+    return { bandId: governs.id, order: -1 };
+  }
+  const ids =
+    governs.table === ENTRY ? [governs.id] : membersOf(catalogue, governs.id);
+  const [first] = catalogue.entries
+    .filter((entry) => ids.includes(entry.id))
+    .sort((a, b) => a.position - b.position);
+  return first
+    ? {
+        bandId: first.unit_category_id,
+        order: first.position + (governs.table === SET ? 0.5 : 0),
+      }
+    : null;
+}
+
+export function listWarnings(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  gone: GoneRow[],
+  prices: ListPrice,
+): ListWarnings {
+  const catalogue = catalogues.get(list.armyListId);
+  const lost = gone.filter(isGoneUnit);
+  if (!catalogue || (army.length === 0 && lost.length === 0)) {
+    return NONE;
+  }
+  const context = { hostListId: list.armyListId, variantId: list.variantId };
+  const total = listTotal(prices, gone);
+  const removed = {
+    total: total - prices.total,
+    bands: new Map(
+      catalogue.bands.map((band) => [
+        band.id,
+        lost
+          .filter((row) => row.snapshot.band === band.category)
+          .reduce((points, row) => points + row.snapshot.total, 0),
+      ]),
+    ),
+  };
+  const totals = checkTotals(catalogues, army, prices, {
+    ...context,
+    pointsLimit: list.pointsLimit,
+    removed,
+  }).breaches;
+  const counted = withoutCovered(
+    catalogue,
+    countAllowances(catalogues, army, context).filter(
+      (breach) => breach.listId === list.armyListId,
+    ),
+  );
+
+  const warned = (key: string): WarnedUnit[] => {
+    const unit = army.find((each) => each.key === key);
+    return unit
+      ? [
+          {
+            key,
+            name: shownName(catalogues, army, unit),
+            blockKey: unit.mountFor ?? unit.transportFor ?? key,
+          },
+        ]
+      : [];
+  };
+
+  const bands = new Map<number, Warning[]>();
+  const place = (bandId: number, warning: Warning) =>
+    bands.set(bandId, [...(bands.get(bandId) ?? []), warning]);
+
+  for (const breach of totals) {
+    if (breach.governs?.table === BAND) {
+      place(breach.governs.id, {
+        key: breach.kind,
+        text: `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)} points.`,
+        units: [],
+      });
+    }
+  }
+
+  const word = counted.length > 0 ? wording(catalogue) : null;
+  counted
+    .flatMap((breach) => {
+      const at = placeOf(catalogue, breach.governs);
+      return at ? [{ breach, at }] : [];
+    })
+    .sort((a, b) => a.at.order - b.at.order)
+    .forEach(({ breach, at }) =>
+      place(at.bandId, {
+        key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
+        text: word?.(breach) ?? "",
+        units: breach.unitKeys.flatMap(warned),
+      }),
+    );
+
+  const over = totals.some((breach) => breach.kind === "points_limit")
+    ? total - list.pointsLimit
+    : 0;
+  const inBands = [...bands.values()].reduce(
+    (count, each) => count + each.length,
+    0,
+  );
+  return { over, bands, count: inBands + (over > 0 ? 1 : 0) };
+}

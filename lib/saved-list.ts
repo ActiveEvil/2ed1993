@@ -115,7 +115,12 @@ export type SavedRows = {
   choices: SavedChoiceRow[];
 };
 
+export type Evaluation = { at: string; total: number; breaches: number };
+
 export type SaveDocument = SavedListRow & {
+  evaluated_at: string | null;
+  evaluated_total: number | null;
+  breach_count: number | null;
   units: SavedUnitRow[];
   choices: SavedChoiceRow[];
 };
@@ -431,6 +436,7 @@ export function toSaveDocument(
   prices: ListPrice,
   catalogues: ReadonlyMap<number, Catalogue>,
   nameOf: (ref: RowRef) => string,
+  evaluation: Evaluation | null = null,
 ): SaveDocument {
   const priceOf = new Map(prices.units.map((price) => [price.unitKey, price]));
   const goneRows = gone.flatMap((row) =>
@@ -488,6 +494,9 @@ export function toSaveDocument(
     include_citadel_journal: list.includeCitadelJournal,
     variant_id: list.variantId,
     commander_unit_id: list.commanderUnitKey,
+    evaluated_at: evaluation?.at ?? null,
+    evaluated_total: evaluation?.total ?? null,
+    breach_count: evaluation?.breaches ?? null,
     units: [
       ...units.map((unit, position): SavedUnitRow => ({
         id: unit.key,

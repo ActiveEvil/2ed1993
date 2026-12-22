@@ -521,6 +521,47 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-13",
+    label:
+      "a draft keeps the mute; one without it says nothing of it, and one that is not a yes or no is not read (LB-291)",
+    run: () => {
+      const problems: string[] = [];
+      const read = (muted?: unknown) =>
+        readDraft(
+          memory({
+            [KEY]: stored(
+              { gone: [], ...(muted === undefined ? {} : { muted }) },
+              [unit()],
+            ),
+          }),
+          "list",
+          SAVED_AT,
+          catalogues,
+          [],
+        );
+      expect(problems, "muted", read(true)?.muted, true);
+      expect(problems, "shown", read(false)?.muted, false);
+      expect(problems, "no field", read()?.units.length, 1);
+      expect(problems, "no field, muted", "muted" in (read() ?? {}), false);
+      expect(problems, "not a yes or no", read("yes"), null);
+      const storage = memory();
+      const units = [unit()];
+      writeDraft(storage, "list", {
+        base: SAVED_AT,
+        units,
+        gone: [],
+        muted: true,
+      });
+      expect(
+        problems,
+        "written",
+        readDraft(storage, "list", SAVED_AT, catalogues, [])?.muted,
+        true,
+      );
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;

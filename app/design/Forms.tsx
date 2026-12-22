@@ -10,6 +10,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   TEXT_BUTTON_CLASS,
+  WarningStrip,
 } from "@/components/Controls";
 import { useId } from "react";
 
@@ -124,6 +125,20 @@ export const Forms: React.FC = (): React.JSX.Element => (
     >
       <DualScheme>
         <Note note="That code did not match, or has expired." />
+      </DualScheme>
+    </Entry>
+
+    <Entry
+      title="Warning strip"
+      source="components/Controls.tsx &middot; WarningStrip, WARNING_CLASS"
+      note="A rule the army breaks, in the list editor. Black on dark yellow in a 4px frame, at the body size and the full width of its column, in both schemes. It stands where its subject does: the bar holds one strip for the list, and a band's strips stand under its head. A unit it names is an underlined link to that unit's block. The bar's strip is announced as it changes."
+    >
+      <DualScheme>
+        <WarningStrip>
+          Command HQ: 2 of max 1.{" "}
+          <span className="underline underline-offset-4">Command HQ 1</span>,{" "}
+          <span className="underline underline-offset-4">Command HQ 2</span>.
+        </WarningStrip>
       </DualScheme>
     </Entry>
   </Group>

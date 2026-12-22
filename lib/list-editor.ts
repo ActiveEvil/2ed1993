@@ -67,6 +67,7 @@ import {
   transportOption,
 } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
+import { bandShares } from "@/lib/totals";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;
 type Entry = Catalogue["entries"][number];
@@ -516,7 +517,7 @@ export function unitToAdd(
 
 export function bandNote(count: number, points: number, priced: boolean) {
   if (count === 0) {
-    return null;
+    return points > 0 && priced ? formatPoints(points) : null;
   }
   return `${count} ${count === 1 ? "unit" : "units"} · ${priced ? formatPoints(points) : "not priced"}`;
 }
@@ -544,6 +545,10 @@ export function bandGroups(
   const placeOf = (unit: UnitTaken) =>
     entryOf(catalogues, unit)?.position ?? Number.MAX_SAFE_INTEGER;
   const goneUnits = gone.filter(isGoneUnit);
+  const host = catalogues.get(list.armyListId);
+  const shares = host && bandShares(host, units, prices, list.variantId);
+  const shareOf = (unit: UnitTaken, bandId: number | null) =>
+    shares?.get(unit.key)?.get(bandId ?? undefined);
   const names = new Set(bands.map((band) => band.category));
   const strays = [
     ...new Set(
@@ -574,14 +579,13 @@ export function bandGroups(
       );
     const lost = goneUnits.filter((row) => row.snapshot.band === name);
     const count = live.length + lost.length;
-    const counted = units.filter((unit) => {
-      const rider = riderOf(units, unit);
-      return inBand(
-        rider && isCharacterEntry(catalogues, rider) ? rider : unit,
-      );
-    });
+    const counted = units.filter(
+      (unit) =>
+        shareOf(unit, bandId) !== undefined &&
+        (bandId !== null || inBand(unit)),
+    );
     const points =
-      sum(counted.map((unit) => priceOf.get(unit.key)?.total ?? 0)) +
+      sum(counted.map((unit) => shareOf(unit, bandId) ?? 0)) +
       sum(lost.map((row) => row.snapshot.total));
     const priced =
       lost.length > 0 ||
@@ -617,7 +621,9 @@ export function bandGroups(
             lines: offeredLines(catalogues, list, band.bandId, army),
           },
     )
-    .filter((band) => band.count > 0 || band.lines.length > 0);
+    .filter(
+      (band) => band.count > 0 || band.points > 0 || band.lines.length > 0,
+    );
 }
 
 export const orderForSaving = (groups: BandGroup[]): UnitTaken[] =>
@@ -838,6 +844,7 @@ export function summaryLine(
   gone: GoneRow[],
   toMake = 0,
   unnominated = false,
+  muted = 0,
 ): string {
   const unpriced = prices.units.filter((price) => !price.complete).length;
   const line = `${listTotal(prices, gone).toLocaleString("en-GB")} of ${list.pointsLimit.toLocaleString("en-GB")} points`;
@@ -848,6 +855,9 @@ export function summaryLine(
       : [`${unpriced} ${unpriced === 1 ? "unit" : "units"} not priced`]),
     ...(toMake === 0 ? [] : [choicesLine(toMake)]),
     ...(unnominated ? ["No Commander nominated"] : []),
+    ...(muted === 0
+      ? []
+      : [`${muted} ${muted === 1 ? "warning" : "warnings"} muted`]),
   ];
   return sentences.length === 1
     ? line

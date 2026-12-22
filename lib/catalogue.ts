@@ -73,7 +73,7 @@ const loadAllowanceSetEntries = (client: Client, listId: number) =>
     .order("position");
 
 const ALLOWANCE_RULE_COLUMNS =
-  "id, unit_category_id, army_list_entry_id, set_id, count, min_count, per_count, deduction, per_entry_id, per_category_id, per_set_id, per_rule_id, at_least_one";
+  "id, unit_category_id, army_list_entry_id, set_id, count, min_count, per_count, deduction, per_entry_id, per_category_id, per_set_id, per_rule_id, at_least_one, note, qualifier, label";
 
 const loadBandAllowanceRules = (client: Client, listId: number) =>
   client

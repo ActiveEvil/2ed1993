@@ -9,9 +9,9 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   TEXT_BUTTON_CLASS,
+  WarningStrip,
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
-import { HighlighterLink } from "@/components/Highlighter";
 import { ItemWords } from "@/components/ItemWords";
 import { DASH, OptionSentence, TIMES } from "@/components/OptionSentence";
 import { replaceLocation } from "@/components/RouterHistory";
@@ -56,6 +56,7 @@ import {
   isGoneChoice,
   itemKey,
   listChoicesToMake,
+  listTotal,
   loadDatafax,
   modelsLine,
   battlePackLines,
@@ -115,6 +116,7 @@ import {
   vehicleCardLines,
   vehicleCardOffer,
 } from "@/lib/list-editor";
+import { type Warning, listWarnings, warningsLine } from "@/lib/list-warnings";
 import { formatPoints } from "@/lib/points";
 import {
   type UnitPrice,
@@ -160,26 +162,64 @@ const joinAnd = (parts: React.ReactNode[]): React.ReactNode[] =>
     index === 0 ? [part] : [index === parts.length - 1 ? " and " : ", ", part],
   );
 
-const HolderLinks: React.FC<{ holders: UnitHolder[] }> = ({
-  holders,
+const BlockLink: React.FC<{ blockKey: string } & React.PropsWithChildren> = ({
+  blockKey,
+  children,
 }): React.JSX.Element => {
-  const path = usePathname();
+  const hash = `#unit-${blockKey}`;
   return (
-    <>
-      {joinAnd(
-        holders.map((holder) => (
-          <HighlighterLink
-            key={holder.key}
-            href={`${path}#unit-${holder.key}`}
-            className="underline underline-offset-4"
-          >
-            {holder.name}
-          </HighlighterLink>
-        )),
-      )}
-    </>
+    <a
+      href={`${usePathname()}${hash}`}
+      className="underline underline-offset-4"
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        event.preventDefault();
+        replaceLocation(hash);
+        const block = document.getElementById(hash.slice(1));
+        block?.scrollIntoView();
+        block?.focus({ preventScroll: true });
+      }}
+    >
+      {children}
+    </a>
   );
 };
+
+const HolderLinks: React.FC<{ holders: UnitHolder[] }> = ({
+  holders,
+}): React.JSX.Element => (
+  <>
+    {joinAnd(
+      holders.map((holder) => (
+        <BlockLink key={holder.key} blockKey={holder.key}>
+          {holder.name}
+        </BlockLink>
+      )),
+    )}
+  </>
+);
+
+const BandWarnings: React.FC<{ warnings: Warning[] }> = ({
+  warnings,
+}): React.JSX.Element | null =>
+  warnings.length > 0 ? (
+    <div className="flex flex-col gap-2 px-4 md:px-8 pt-4">
+      {warnings.map((warning) => (
+        <WarningStrip key={warning.key}>
+          {warning.text}
+          {warning.units.map((unit, index) => (
+            <Fragment key={unit.key}>
+              {index === 0 ? " " : ", "}
+              <BlockLink blockKey={unit.blockKey}>{unit.name}</BlockLink>
+            </Fragment>
+          ))}
+          {warning.units.length > 0 && "."}
+        </WarningStrip>
+      ))}
+    </div>
+  ) : null;
 
 const JoinedLine: React.FC<{
   held: { led: UnitHolder[]; joined: UnitHolder[] };
@@ -2186,6 +2226,7 @@ const UnitBlock: React.FC<{
 
 const Band: React.FC<{
   group: BandGroup;
+  warnings: Warning[];
   army: UnitTaken[];
   list: SavedList;
   catalogues: ReadonlyMap<number, Catalogue>;
@@ -2202,6 +2243,7 @@ const Band: React.FC<{
   onRemoveGone: (row: GoneRow) => void;
 }> = ({
   group,
+  warnings,
   army,
   list,
   catalogues,
@@ -2287,6 +2329,7 @@ const Band: React.FC<{
   return (
     <section className="border-t-4 border-frame">
       <SectionBar as="h2" title={group.name} note={group.note} />
+      <BandWarnings warnings={warnings} />
       {blocks.map((block, index) => {
         const live = index < group.units.length;
         return (
@@ -2422,6 +2465,7 @@ export const ListEditor: React.FC<{
   const [nominated, setNominated] = useState<string | null>(
     list.commanderUnitKey,
   );
+  const [muted, setMuted] = useState(list.warningsMuted);
   const [updated, setUpdated] = useState<ReadonlySet<string>>(
     () => new Set(props.updated),
   );
@@ -2453,6 +2497,7 @@ export const ListEditor: React.FC<{
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft is browser-only, so it is read after hydration
     setUnits(draft.units);
     setNominated(draft.commander ?? null);
+    if (draft.muted !== undefined) setMuted(draft.muted);
     setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
     setUnsaved(true);
   }, [catalogues, list.id, loaded]);
@@ -2464,8 +2509,9 @@ export const ListEditor: React.FC<{
       units,
       gone: gone.map(goneId),
       commander: nominated,
+      muted,
     });
-  }, [base, gone, list.id, nominated, units, unsaved]);
+  }, [base, gone, list.id, muted, nominated, units, unsaved]);
 
   const prices = useMemo(
     () => priceList(catalogues, units),
@@ -2484,6 +2530,11 @@ export const ListEditor: React.FC<{
   if (commander !== nominated) {
     setNominated(commander);
   }
+  const warnings = useMemo(
+    () => listWarnings(catalogues, list, army, gone, prices),
+    [army, catalogues, gone, list, prices],
+  );
+  const barWarning = muted ? null : warningsLine(warnings);
   const barRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -2594,6 +2645,11 @@ export const ListEditor: React.FC<{
     changed();
   };
 
+  const mute = () => {
+    setMuted((held) => !held);
+    changed();
+  };
+
   const removeUnit = (key: string) => {
     setUnits((held) => withoutUnit(held, key));
     setGone((held) => held.filter((row) => row.unitId !== key));
@@ -2618,12 +2674,17 @@ export const ListEditor: React.FC<{
     setNote(null);
     const mark = changes.current;
     const document = toSaveDocument(
-      { ...list, commanderUnitKey: commander },
+      { ...list, commanderUnitKey: commander, warningsMuted: muted },
       orderForSaving(groups),
       gone,
       prices,
       catalogues,
       (ref) => choiceName(catalogues, ref),
+      {
+        at: new Date().toISOString(),
+        total: listTotal(prices, gone),
+        breaches: warnings.count,
+      },
     );
     let savedAt: string;
     try {
@@ -2652,6 +2713,7 @@ export const ListEditor: React.FC<{
     setUnits(props.units.map((unit) => inPanelOrder(catalogues, unit)));
     setGone(props.gone);
     setNominated(list.commanderUnitKey);
+    setMuted(list.warningsMuted);
     setUnsaved(false);
     setNote(null);
     removeDraft(draftStorage(), list.id);
@@ -2675,6 +2737,7 @@ export const ListEditor: React.FC<{
               gone,
               listChoicesToMake(catalogues, units),
               unnominated(catalogues, list, army, commander),
+              muted ? warnings.count : 0,
             )}
           </p>
         </div>
@@ -2695,12 +2758,25 @@ export const ListEditor: React.FC<{
           <button
             type="button"
             disabled={pending}
+            onClick={mute}
+            className={TEXT_BUTTON_CLASS}
+          >
+            {muted ? "Show warnings" : "Mute warnings"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
             onClick={save}
             className={PRIMARY_BUTTON_CLASS}
           >
             {pending ? "Saving list" : "Save list"}
           </button>
         </div>
+        {barWarning && (
+          <div className="basis-full">
+            <WarningStrip live>{barWarning}</WarningStrip>
+          </div>
+        )}
         {note && (
           <div className="basis-full">
             <Note note={note} />
@@ -2716,6 +2792,11 @@ export const ListEditor: React.FC<{
         <Band
           key={group.key}
           group={group}
+          warnings={
+            muted || group.bandId === null
+              ? []
+              : (warnings.bands.get(group.bandId) ?? [])
+          }
           army={army}
           list={list}
           catalogues={catalogues}

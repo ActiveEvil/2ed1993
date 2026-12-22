@@ -22,6 +22,17 @@ export const CHOICE_LABEL_CLASS = "flex flex-1 items-center min-h-11 text-lg";
 export const NOTE_CLASS =
   "w-full max-w-md p-6 border-4 border-frame bg-2ed-light-green text-2ed-black text-lg";
 
+export const WARNING_CLASS =
+  "px-3 py-1 border-4 border-frame bg-2ed-dark-yellow text-2ed-black text-lg";
+
+export const WarningStrip: React.FC<
+  { live?: boolean } & React.PropsWithChildren
+> = ({ live = false, children }): React.JSX.Element => (
+  <p role={live ? "status" : undefined} className={WARNING_CLASS}>
+    {children}
+  </p>
+);
+
 export const Note: React.FC<{ note: string | null }> = ({
   note,
 }): React.JSX.Element | null =>

@@ -31,6 +31,7 @@ export type TotalsContext = {
   hostListId: number;
   pointsLimit: number;
   variantId?: number | null;
+  removed?: { total: number; bands: ReadonlyMap<number, number> };
 };
 
 // LB-110
@@ -100,6 +101,108 @@ function veteranShares(
   return shares;
 }
 
+const variantOf = (catalogue: Catalogue, variantId?: number | null) =>
+  catalogue.requirements.find(
+    (row) => row.kind === "army_variant" && row.id === variantId,
+  )?.id ?? null;
+
+export function bandShares(
+  catalogue: Catalogue,
+  units: UnitTaken[],
+  price: ListPrice,
+  variantId: number | null = null,
+): Map<string, Map<number | undefined, number>> {
+  const hostListId = catalogue.list.id;
+  const prices = new Map(
+    price.units.map((unitPrice) => [unitPrice.unitKey, unitPrice]),
+  );
+  const entries = new Map(catalogue.entries.map((entry) => [entry.id, entry]));
+  const unitTypes = new Map(
+    catalogue.units.map((catalogueUnit) => [
+      catalogueUnit.id,
+      catalogueUnit.unit_type_id,
+    ]),
+  );
+  const byKey = new Map(units.map((unit) => [unit.key, unit]));
+  const reassignments = catalogue.requirements.filter(
+    (row) =>
+      row.kind === "band_reassignment" &&
+      (row.mode === "rider" || row.mode === "carried") &&
+      (row.variant_id === null ||
+        (row.variant_id === variantId) === row.under_variant),
+  );
+
+  // b.11, LB-60, LB-63, LB-64: a unit of another list counts in the host's Support band only, or in none.
+  const support = catalogue.bands.find(
+    (band) => band.category === "Support",
+  )?.id;
+
+  // A14, A15, LB-65, LB-91: a mount's or a transport's points join its character's band.
+  const bandOf = (unit: UnitTaken) => {
+    if (unit.listId !== hostListId) {
+      return support;
+    }
+    const own = entries.get(unit.entryId)?.unit_category_id;
+    const linkedKey = unit.mountFor ?? unit.transportFor;
+    const mode = unit.mountFor !== undefined ? "rider" : "carried";
+    const rider = linkedKey === undefined ? undefined : byKey.get(linkedKey);
+    const riderEntry =
+      rider?.listId === hostListId ? entries.get(rider.entryId) : undefined;
+    if (!riderEntry || unitTypes.get(riderEntry.unit_id) !== 1) {
+      return own;
+    }
+    const target = riderEntry.unit_category_id;
+    return reassignments.some(
+      (row) =>
+        row.mode === mode &&
+        row.target_category_id === target &&
+        (row.entry_id === unit.entryId || row.unit_category_id === own),
+    )
+      ? target
+      : own;
+  };
+
+  // LB-110, LB-111: a unit's points go to the bands in shares.
+  const shares = new Map<string, Map<number | undefined, number>>();
+  for (const unit of units) {
+    const unitPrice = prices.get(unit.key);
+    const total = unitPrice?.total ?? 0;
+    const own = bandOf(unit);
+    const parts = new Map<number | undefined, number>();
+    let moved = 0;
+    const move = (band: number | undefined, amount: number) => {
+      parts.set(band, (parts.get(band) ?? 0) + amount);
+      moved += amount;
+    };
+    if (unitPrice && unit.listId === hostListId) {
+      for (const [band, amount] of veteranShares(catalogue, unit, unitPrice)) {
+        move(band, amount);
+      }
+      const leaders = units.filter(
+        (candidate) =>
+          candidate.attachedTo?.unitKey === unit.key &&
+          candidate.attachedTo.mode === "leads",
+      );
+      const rounded = SURCHARGE_ROUNDED_HALF_UP_LISTS.has(catalogue.list.id);
+      for (const line of unitPrice.lines) {
+        if (line.key !== "surcharge") {
+          continue;
+        }
+        for (const leader of leaders) {
+          const band = bandOf(leader);
+          if (band !== own) {
+            const raw = line.quantity * (prices.get(leader.key)?.total ?? 0);
+            move(band, rounded ? Math.round(raw) : raw);
+          }
+        }
+      }
+    }
+    parts.set(own, (parts.get(own) ?? 0) + total - moved);
+    shares.set(unit.key, parts);
+  }
+  return shares;
+}
+
 export function checkTotals(
   catalogues: ReadonlyMap<number, Catalogue>,
   units: UnitTaken[],
@@ -141,14 +244,15 @@ export function checkTotals(
     }
   };
 
+  const total = price.total + (context.removed?.total ?? 0);
   decide(
     "points_limit",
     null,
     units,
-    price.total,
+    total,
     100,
-    price.total > context.pointsLimit,
-    price.total > context.pointsLimit ||
+    total > context.pointsLimit,
+    total > context.pointsLimit ||
       (price.complete && incomplete(units).length === 0),
   );
 
@@ -174,100 +278,12 @@ export function checkTotals(
     return finish();
   }
 
-  const variantId =
-    catalogue.requirements.find(
-      (row) => row.kind === "army_variant" && row.id === context.variantId,
-    )?.id ?? null;
+  const variantId = variantOf(catalogue, context.variantId);
   if (variantId !== null) {
     return finish();
   }
 
-  const entries = new Map(catalogue.entries.map((entry) => [entry.id, entry]));
-  const unitTypes = new Map(
-    catalogue.units.map((catalogueUnit) => [
-      catalogueUnit.id,
-      catalogueUnit.unit_type_id,
-    ]),
-  );
-  const byKey = new Map(units.map((unit) => [unit.key, unit]));
-  const reassignments = catalogue.requirements.filter(
-    (row) =>
-      row.kind === "band_reassignment" &&
-      (row.mode === "rider" || row.mode === "carried") &&
-      (row.variant_id === null ||
-        (row.variant_id === variantId) === row.under_variant),
-  );
-
-  // b.11, LB-60, LB-63, LB-64: a unit of another list counts in the host's Support band only, or in none.
-  const support = catalogue.bands.find(
-    (band) => band.category === "Support",
-  )?.id;
-
-  // A14, A15, LB-65, LB-91: a mount's or a transport's points join its character's band.
-  const bandOf = (unit: UnitTaken) => {
-    if (unit.listId !== context.hostListId) {
-      return support;
-    }
-    const own = entries.get(unit.entryId)?.unit_category_id;
-    const linkedKey = unit.mountFor ?? unit.transportFor;
-    const mode = unit.mountFor !== undefined ? "rider" : "carried";
-    const rider = linkedKey === undefined ? undefined : byKey.get(linkedKey);
-    const riderEntry =
-      rider?.listId === context.hostListId
-        ? entries.get(rider.entryId)
-        : undefined;
-    if (!riderEntry || unitTypes.get(riderEntry.unit_id) !== 1) {
-      return own;
-    }
-    const target = riderEntry.unit_category_id;
-    return reassignments.some(
-      (row) =>
-        row.mode === mode &&
-        row.target_category_id === target &&
-        (row.entry_id === unit.entryId || row.unit_category_id === own),
-    )
-      ? target
-      : own;
-  };
-
-  // LB-110, LB-111: a unit's points go to the bands in shares.
-  const shares = new Map<string, Map<number | undefined, number>>();
-  for (const unit of units) {
-    const unitPrice = prices.get(unit.key);
-    const total = unitPrice?.total ?? 0;
-    const own = bandOf(unit);
-    const parts = new Map<number | undefined, number>();
-    let moved = 0;
-    const move = (band: number | undefined, amount: number) => {
-      parts.set(band, (parts.get(band) ?? 0) + amount);
-      moved += amount;
-    };
-    if (unitPrice && unit.listId === context.hostListId) {
-      for (const [band, amount] of veteranShares(catalogue, unit, unitPrice)) {
-        move(band, amount);
-      }
-      const leaders = units.filter(
-        (candidate) =>
-          candidate.attachedTo?.unitKey === unit.key &&
-          candidate.attachedTo.mode === "leads",
-      );
-      const rounded = SURCHARGE_ROUNDED_HALF_UP_LISTS.has(catalogue.list.id);
-      for (const line of unitPrice.lines) {
-        if (line.key !== "surcharge") {
-          continue;
-        }
-        for (const leader of leaders) {
-          const band = bandOf(leader);
-          if (band !== own) {
-            const raw = line.quantity * (prices.get(leader.key)?.total ?? 0);
-            move(band, rounded ? Math.round(raw) : raw);
-          }
-        }
-      }
-    }
-    parts.set(own, (parts.get(own) ?? 0) + total - moved);
-    shares.set(unit.key, parts);
-  }
+  const shares = bandShares(catalogue, units, price, variantId);
   const sum = (feeding: UnitTaken[], band: number) =>
     feeding.reduce(
       (total, unit) => total + (shares.get(unit.key)?.get(band) ?? 0),
@@ -282,7 +298,8 @@ export function checkTotals(
     }
     const governs: RowRef = { table: "unit_categories", id: band.id };
     const feeding = units.filter((unit) => shares.get(unit.key)?.has(band.id));
-    const taken = sum(feeding, band.id);
+    const taken =
+      sum(feeding, band.id) + (context.removed?.bands.get(band.id) ?? 0);
     const decided = incomplete(feeding).length === 0;
     if (band.max_percent !== null) {
       decide(

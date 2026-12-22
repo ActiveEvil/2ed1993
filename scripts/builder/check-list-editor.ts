@@ -1,7 +1,10 @@
 import { listEditorCases } from "@/scripts/builder/list-editor-cases";
+import { listWarningCases } from "@/scripts/builder/list-warning-cases";
+
+const cases = [...listEditorCases, ...listWarningCases];
 
 let failures = 0;
-for (const listEditorCase of listEditorCases) {
+for (const listEditorCase of cases) {
   let problems: string[];
   try {
     problems = listEditorCase.run();
@@ -18,5 +21,5 @@ for (const listEditorCase of listEditorCases) {
     failures += 1;
   }
 }
-console.log(`cases failed ${failures} of ${listEditorCases.length}`);
+console.log(`cases failed ${failures} of ${cases.length}`);
 process.exit(failures > 0 ? 1 : 0);

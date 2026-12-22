@@ -12,6 +12,7 @@ export type ListDraft = {
   units: UnitTaken[];
   gone: string[];
   commander?: string | null;
+  muted?: boolean;
 };
 
 const PREFIX = "2ed1993:list-draft:";
@@ -110,7 +111,8 @@ const isDraft = (value: unknown): value is ListDraft & { version: number } =>
   value.gone.every((id) => typeof id === "string") &&
   (value.commander === undefined ||
     value.commander === null ||
-    typeof value.commander === "string");
+    typeof value.commander === "string") &&
+  (value.muted === undefined || typeof value.muted === "boolean");
 
 const tied = (units: UnitTaken[], key: string | undefined) =>
   key === undefined || units.some((unit) => unit.key === key);
@@ -235,6 +237,7 @@ export const readDraft = (
         commander: draft.units.some((unit) => unit.key === commander)
           ? commander
           : null,
+        ...(draft.muted === undefined ? {} : { muted: draft.muted }),
       };
     }
   } catch {}

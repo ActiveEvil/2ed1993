@@ -1232,4 +1232,37 @@ export const savedListCases: SavedListCase[] = [
       ];
     },
   },
+  {
+    id: "sl-29",
+    label:
+      "the mute and the three fields of the evaluation are saved, and stay empty where none is given",
+    source: "LB-129, LB-291",
+    run: () => {
+      const units = pricingUnits("q-i");
+      const document = toSaveDocument(
+        { ...listOf(5), warningsMuted: true },
+        units,
+        [],
+        pricesOf(units),
+        stubCatalogues(units),
+        nameOf,
+        { at: "2026-12-22T11:00:00.000Z", total: 803, breaches: 3 },
+      );
+      const fields = (saved: SaveDocument) => [
+        saved.warnings_muted,
+        saved.evaluated_at,
+        saved.evaluated_total,
+        saved.breach_count,
+      ];
+      return [
+        ...differences(
+          fields(document),
+          [true, "2026-12-22T11:00:00.000Z", 803, 3],
+          "given",
+        ),
+        ...differences(read(document).list.warningsMuted, true, "read back"),
+        ...differences(fields(build(units)), [false, null, null, null], "none"),
+      ];
+    },
+  },
 ];

@@ -63,14 +63,17 @@ const WORDS = [
 
 export const number = (n: number): string => WORDS[n - 1] ?? String(n);
 
-const join = (items: readonly string[], conjunction: "and" | "or"): string =>
+export const join = (
+  items: readonly string[],
+  conjunction: "and" | "or",
+): string =>
   items.length > 1
     ? `${items.slice(0, -1).join(", ")} ${conjunction} ${items[items.length - 1]}`
     : (items[0] ?? "");
 
 export const plural = (name: string): string => `${name}s`;
 
-const capitalise = (text: string): string =>
+export const capitalise = (text: string): string =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
 const unique = (items: readonly string[]): string[] => [...new Set(items)];
@@ -384,7 +387,29 @@ export const allowances = (
     return out.sort((a, b) => a.id - b.id);
   };
 
+  const bandLines = (band: Band): Line[] =>
+    lines(band.army_list_allowance_rules, {
+      lead: "",
+      more: false,
+      army: false,
+      singular: null,
+      plural: null,
+    });
+
+  const setLines = (set: AllowanceSet): Line[] =>
+    lines(set.army_list_allowance_rules, {
+      lead: `${capitalise(setPlural(set, "and"))}: `,
+      more: false,
+      army: true,
+      singular: setSingular(set),
+      plural: setPlural(set, "or"),
+    });
+
+  const texts = (each: Line[]): string[] => each.map(({ text }) => text);
+
   return {
+    set: (set: AllowanceSet): string[] => texts(setLines(set)),
+    bandAlone: (band: Band): string[] => texts(bandLines(band)),
     entry: (entry: Entry): string[] =>
       lines(entry.army_list_allowance_rules, {
         lead: "",
@@ -396,24 +421,7 @@ export const allowances = (
     band: (band: Band): string[] => {
       const home = sets.filter((set) => homeBand(set) === band.id);
 
-      return [
-        ...lines(band.army_list_allowance_rules, {
-          lead: "",
-          more: false,
-          army: false,
-          singular: null,
-          plural: null,
-        }),
-        ...home.flatMap((set) =>
-          lines(set.army_list_allowance_rules, {
-            lead: `${capitalise(setPlural(set, "and"))}: `,
-            more: false,
-            army: true,
-            singular: setSingular(set),
-            plural: setPlural(set, "or"),
-          }),
-        ),
-      ]
+      return [...bandLines(band), ...home.flatMap(setLines)]
         .sort((a, b) => a.id - b.id)
         .map(({ text }) => text);
     },

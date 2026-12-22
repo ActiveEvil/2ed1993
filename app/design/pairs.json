@@ -155,6 +155,12 @@
     "size": 18
   },
   {
+    "where": "Warning strip",
+    "ink": "2ed-black",
+    "on": "2ed-dark-yellow",
+    "size": 18
+  },
+  {
     "where": "Randomiser panel",
     "ink": "2ed-white",
     "on": "2ed-dark-blue",

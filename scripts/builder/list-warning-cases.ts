@@ -1,0 +1,561 @@
+import type { Catalogue } from "@/lib/catalogue";
+import {
+  bandGroups,
+  bandNote,
+  summaryLine,
+  unitToAdd,
+} from "@/lib/list-editor";
+import { listWarnings, warningsLine } from "@/lib/list-warnings";
+import { type UnitTaken, priceList } from "@/lib/pricing";
+import type { GoneRow, SavedList } from "@/lib/saved-list";
+import {
+  type ListEditorCase,
+  entry,
+  expect,
+  goneUnit,
+  listOf,
+  offerCatalogue,
+  offeredOption,
+  profiles,
+  unitRow,
+} from "@/scripts/builder/list-editor-cases";
+
+const SOURCE = "LB-290 and its Laters, LB-292 and its Later";
+const PER_ENTRY = 1;
+const PER_MODEL_UPGRADE = 5;
+
+const rule = (id: number, rest: object) => ({
+  id,
+  unit_category_id: null,
+  army_list_entry_id: null,
+  set_id: null,
+  count: 1,
+  min_count: null,
+  per_count: 1,
+  deduction: 0,
+  per_entry_id: null,
+  per_category_id: null,
+  per_set_id: null,
+  per_rule_id: null,
+  at_least_one: false,
+  note: null,
+  qualifier: null,
+  label: null,
+  ...rest,
+});
+
+const set = (
+  id: number,
+  name: string | null,
+  singular: string | null,
+  shares_allowance = false,
+) => ({ id, name, singular, position: id, shares_allowance });
+
+const members = (set_id: number, ids: number[], heavy: number[] = []) =>
+  ids.map((army_list_entry_id, position) => ({
+    set_id,
+    army_list_entry_id,
+    position,
+    count_as: heavy.includes(army_list_entry_id) ? 2 : 1,
+  }));
+
+type Row = [
+  id: number,
+  band: number,
+  name: string,
+  points: number,
+  rest?: object,
+];
+
+const warned = (
+  listId: number,
+  bands: object[],
+  rows: Row[],
+  rest: object = {},
+): Catalogue =>
+  offerCatalogue(listId, 0, {
+    bands: bands.map((band, position) => ({
+      min_percent: null,
+      max_percent: null,
+      position,
+      ...band,
+    })),
+    entries: rows.map(([id, band, , points, more], position) =>
+      entry(id, band, position, PER_ENTRY, points, {
+        requires_rider: false,
+        ...more,
+      }),
+    ),
+    units: rows.map(([id, , name]) =>
+      unitRow(id, name, profiles([[id, name, 1, 1]]), { unit_type_id: 1 }),
+    ),
+    allowanceRules: [],
+    allowanceSets: [],
+    allowanceSetEntries: [],
+    ...rest,
+  });
+
+const ONE = { allowance_max: 1 };
+
+const most = warned(
+  70,
+  [
+    { id: 71, category: "Characters", max_percent: 50 },
+    { id: 72, category: "Squads" },
+    { id: 73, category: "Support" },
+    { id: 74, category: "Auxilia" },
+  ],
+  [
+    [701, 71, "Warlord", 100, ONE],
+    [702, 71, "Priest", 10, ONE],
+    [703, 71, "Old Tam", 10, ONE],
+    [704, 71, "Drillboss", 10],
+    [705, 71, "King", 10, ONE],
+    [706, 71, "Queen", 10, ONE],
+    [707, 71, "Herder", 10, ONE],
+    [708, 71, "Zod", 10, ONE],
+    [709, 71, "Kaptin", 10],
+    [710, 71, "Badruk", 10, ONE],
+    [711, 72, "Pack", 10],
+    [712, 72, "Korps", 10],
+    [713, 72, "Pirates", 10],
+    [714, 73, "Tank", 10],
+    [715, 73, "Great Tank", 10, ONE],
+    [716, 73, "Rhino", 10],
+    [717, 74, "Hounds", 10],
+    [718, 73, "Gun", 10],
+    [719, 71, "Regent", 10, { allowance_max: 2 }],
+  ],
+  {
+    unitOptions: [
+      offeredOption(790, 712, {
+        unit_profile_id: 712,
+        to_unit_profile_id: 704,
+      }),
+    ],
+    allowanceSets: [
+      set(1, "priests", "priest", true),
+      set(2, "monarchs", "monarch"),
+      set(3, null, null, true),
+      set(4, "Kaptins", "Kaptin", true),
+      set(5, "vehicles", "vehicle"),
+    ],
+    allowanceSetEntries: [
+      ...members(1, [702, 703]),
+      ...members(2, [705, 706, 719]),
+      ...members(3, [707, 708]),
+      ...members(4, [709, 710]),
+      ...members(5, [714, 715, 716], [715]),
+    ],
+    allowanceRules: [
+      rule(1, { army_list_entry_id: 702, per_entry_id: 711 }),
+      rule(2, { army_list_entry_id: 704, per_entry_id: 712 }),
+      rule(3, { set_id: 2, note: "The army takes at most one monarch" }),
+      rule(4, { army_list_entry_id: 709, per_entry_id: 713 }),
+      rule(5, { set_id: 5, per_entry_id: 711 }),
+      rule(6, { unit_category_id: 74, per_entry_id: 701 }),
+    ],
+  },
+);
+
+const least = warned(
+  80,
+  [
+    { id: 81, category: "Characters" },
+    { id: 82, category: "Squads", min_percent: 25 },
+  ],
+  [
+    [801, 81, "Warlord", 100, { allowance_min: 1 }],
+    [802, 81, "Captain", 10],
+    [803, 81, "Lord", 10],
+    [804, 81, "Lady", 10],
+    [805, 82, "Pirates", 10],
+  ],
+  {
+    allowanceSets: [set(6, null, null)],
+    allowanceSetEntries: members(6, [803, 804]),
+    allowanceRules: [
+      rule(7, { army_list_entry_id: 802, per_entry_id: 805, min_count: 1 }),
+      rule(8, { set_id: 6, count: null, min_count: 1 }),
+    ],
+  },
+);
+
+const SERGEANT = 9;
+
+const veteran = warned(
+  90,
+  [
+    { id: 91, category: "Characters", max_percent: 1 },
+    { id: 92, category: "Squads" },
+    { id: 93, category: "Support" },
+  ],
+  [
+    [
+      SERGEANT,
+      91,
+      "Veteran Sergeant",
+      10,
+      { points_basis_id: PER_MODEL_UPGRADE },
+    ],
+    [902, 92, "Squad", 300],
+    [903, 93, "Rhino", 50],
+  ],
+  {
+    unitOptions: [
+      offeredOption(990, 902, {
+        unit_profile_id: 902,
+        to_unit_profile_id: SERGEANT,
+      }),
+    ],
+  },
+);
+
+const catalogues = new Map([
+  [70, most],
+  [80, least],
+  [90, veteran],
+]);
+
+const taking = (listId: number, entryIds: number[]): UnitTaken[] =>
+  entryIds.map((entryId, index) => {
+    const unit = unitToAdd(
+      catalogues,
+      listOf({ armyListId: listId }),
+      entryId,
+      undefined,
+      `${entryId}-${index}`,
+    );
+    if (!unit) {
+      throw new Error(`entry ${entryId} gave no unit to add`);
+    }
+    return unit;
+  });
+
+const of = (
+  listId: number,
+  army: UnitTaken[],
+  rest: Partial<SavedList> = {},
+  gone: GoneRow[] = [],
+) =>
+  listWarnings(
+    catalogues,
+    listOf({ armyListId: listId, ...rest }),
+    army,
+    gone,
+    priceList(catalogues, army),
+  );
+
+const lines = (result: ReturnType<typeof listWarnings>) =>
+  [...result.bands].map(([band, held]) => [
+    band,
+    held.map(({ text, units }) => [text, units.map((unit) => unit.name)]),
+  ]);
+
+const upgraded = (unit: UnitTaken, unitOptionId: number): UnitTaken => ({
+  ...unit,
+  options: [...unit.options, { unitOptionId, models: 1 }],
+});
+
+export const listWarningCases: ListEditorCase[] = [
+  {
+    id: "LE-270",
+    label: "an entry over its own allowance, its units numbered and named",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [first, second] = taking(70, [701, 701]);
+      const result = of(70, [first, { ...second, givenName: "Yarrick" }]);
+      expect(problems, "lines", lines(result), [
+        [71, [["Warlord: 2 of max 1.", ["Warlord 1", "Yarrick"]]]],
+      ]);
+      expect(problems, "bar", warningsLine(result), "1 warning.");
+      return problems;
+    },
+  },
+  {
+    id: "LE-271",
+    label:
+      "where one limit covers another one warning shows, and otherwise both",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const priest = "Up to one more per Pack.";
+      expect(problems, "own covers", lines(of(70, taking(70, [702, 702]))), [
+        [71, [[`Priest: 2 of max 1. ${priest}`, ["Priest 1", "Priest 2"]]]],
+      ]);
+      expect(problems, "mixed", lines(of(70, taking(70, [702, 703]))), [
+        [71, [["Priests: 2 of max 1.", ["Priest", "Old Tam"]]]],
+      ]);
+      expect(
+        problems,
+        "shared covers",
+        lines(of(70, taking(70, [702, 702, 703]))),
+        [[71, [["Priests: 3 of max 1.", ["Priest 1", "Priest 2", "Old Tam"]]]]],
+      );
+      const neither = of(70, taking(70, [709, 709, 710]));
+      expect(problems, "neither covers", lines(neither), [
+        [
+          71,
+          [
+            [
+              "Kaptin: 2 of max 0. Up to one per Pirates.",
+              ["Kaptin 1", "Kaptin 2"],
+            ],
+            ["Kaptins: 3 of max 1.", ["Kaptin 1", "Kaptin 2", "Badruk"]],
+          ],
+        ],
+      ]);
+      expect(problems, "neither, bar", warningsLine(neither), "2 warnings.");
+      return problems;
+    },
+  },
+  {
+    id: "LE-272",
+    label:
+      "an army rule takes no subject, and one entry's excess shows as the entry's",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "mixed", lines(of(70, taking(70, [705, 706]))), [
+        [
+          71,
+          [
+            [
+              "2 of max 1. The army takes at most one monarch.",
+              ["King", "Queen"],
+            ],
+          ],
+        ],
+      ]);
+      expect(problems, "one entry", lines(of(70, taking(70, [705, 705]))), [
+        [71, [["King: 2 of max 1.", ["King 1", "King 2"]]]],
+      ]);
+      expect(
+        problems,
+        "the army's limit is the lower",
+        lines(of(70, taking(70, [719, 719, 719]))),
+        [
+          [
+            71,
+            [
+              [
+                "3 of max 1. The army takes at most one monarch.",
+                ["Regent 1", "Regent 2", "Regent 3"],
+              ],
+            ],
+          ],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-273",
+    label: "a stand-in set with no name takes its members' names",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "lines", lines(of(70, taking(70, [707, 708]))), [
+        [71, [["Herder or Zod: 2 of max 1.", ["Herder", "Zod"]]]],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-274",
+    label:
+      "a rule on a set or a band opens with the count, and a unit's own limit stands beside it",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const vehicles =
+        "Vehicles (Tank, Great Tank, which counts as two and Rhino): up to one per Pack.";
+      const lone = lines(of(70, taking(70, [711, 715])));
+      expect(problems, "counts as two", lone, [
+        [73, [[`2 of max 1. ${vehicles}`, ["Great Tank"]]]],
+      ]);
+      expect(problems, "both", lines(of(70, taking(70, [715, 715]))), [
+        [
+          73,
+          [
+            [`4 of max 0. ${vehicles}`, ["Great Tank 1", "Great Tank 2"]],
+            ["Great Tank: 2 of max 1.", ["Great Tank 1", "Great Tank 2"]],
+          ],
+        ],
+      ]);
+      expect(problems, "band", lines(of(70, taking(70, [717]))), [
+        [74, [["1 of max 0. Up to one per Warlord.", ["Hounds"]]]],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-275",
+    label:
+      "a unit counted through its upgrade is named under the limit's band, and a ride links to its rider's block",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [korps, boss] = taking(70, [712, 704]);
+      expect(problems, "upgrade", lines(of(70, [upgraded(korps, 790), boss])), [
+        [
+          71,
+          [
+            [
+              "Drillboss: 2 of max 1. Up to one per Korps.",
+              ["Korps", "Drillboss"],
+            ],
+          ],
+        ],
+      ]);
+      const [lord, rhino] = taking(70, [701, 716]);
+      const ride = of(70, [lord, { ...rhino, transportFor: lord.key }]);
+      expect(problems, "ride", ride.bands.get(73)?.[0].units, [
+        { key: rhino.key, name: "Rhino", blockKey: lord.key },
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-276",
+    label: "a band's points stand first, and the points line leads the bar's",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const army = taking(70, [701, 701]);
+      const both = of(70, army, { pointsLimit: 199 });
+      expect(problems, "lines", lines(both), [
+        [
+          71,
+          [
+            ["200 of max 99.5 points.", []],
+            ["Warlord: 2 of max 1.", ["Warlord 1", "Warlord 2"]],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "bar",
+        warningsLine(both),
+        "1 point over. 2 more warnings.",
+      );
+      expect(problems, "count", both.count, 3);
+      const [pack] = taking(70, [711]);
+      const alone = of(70, [pack], { pointsLimit: 5 });
+      expect(problems, "alone", warningsLine(alone), "5 points over.");
+      expect(
+        problems,
+        "at the limit",
+        of(70, [pack], { pointsLimit: 10 }).count,
+        0,
+      );
+      expect(problems, "nothing", warningsLine(of(70, [pack])), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-277",
+    label:
+      "every minimum warns from the first unit, naming none, and an empty list is silent",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "empty", of(80, []).count, 0);
+      expect(problems, "empty, lines", lines(of(80, [])), []);
+      expect(problems, "one unit", lines(of(80, taking(80, [805]))), [
+        [82, [["10 of min 150 points.", []]]],
+        [
+          81,
+          [
+            ["Warlord: 0 of min 1.", []],
+            ["Captain: 0 of min 1. Exactly one per Pirates.", []],
+            ["0 of min 1. The army takes at least one Lord or Lady.", []],
+          ],
+        ],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-278",
+    label:
+      "a unit no longer in the army list counts in the points limit and its band's",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const gone = [goneUnit("lost", "Characters", 250)];
+      const result = of(70, taking(70, [701]), { pointsLimit: 340 }, gone);
+      expect(problems, "lines", lines(result), [
+        [71, [["350 of max 170 points.", []]]],
+      ]);
+      expect(
+        problems,
+        "bar",
+        warningsLine(result),
+        "10 points over. 1 more warning.",
+      );
+      expect(
+        problems,
+        "alone",
+        warningsLine(of(80, [], {}, gone)),
+        "3 warnings.",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-279",
+    label:
+      "a band's head gives the points its limit is checked against, with or without a unit",
+    source: SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [squad, rhino] = taking(90, [902, 903]);
+      const army = [
+        upgraded(squad, 990),
+        { ...rhino, transportFor: squad.key },
+      ];
+      const list = listOf({ armyListId: 90 });
+      expect(
+        problems,
+        "heads",
+        bandGroups(catalogues, list, army, [], priceList(catalogues, army)).map(
+          (group) => [group.name, group.note],
+        ),
+        [
+          ["Characters", "10pts"],
+          ["Squads", "1 unit · 300pts"],
+          ["Support", "50pts"],
+        ],
+      );
+      expect(problems, "strip", lines(of(90, army)), [
+        [91, [["10 of max 6 points.", []]]],
+      ]);
+      expect(problems, "nothing held", bandNote(0, 0, false), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-280",
+    label: "a muted list's bar counts every warning, and says nothing of none",
+    source: "LB-291, LB-292",
+    run: () => {
+      const problems: string[] = [];
+      const army = taking(70, [711]);
+      const bar = (muted: number) =>
+        summaryLine(
+          listOf({ armyListId: 70 }),
+          priceList(catalogues, army),
+          [],
+          0,
+          false,
+          muted,
+        );
+      expect(problems, "none", bar(0), "10 of 600 points");
+      expect(problems, "one", bar(1), "10 of 600 points. 1 warning muted.");
+      expect(problems, "three", bar(3), "10 of 600 points. 3 warnings muted.");
+      return problems;
+    },
+  },
+];

@@ -143,7 +143,7 @@ type ProfileRow = [
   alternative?: number,
 ];
 
-const profiles = (rows: ProfileRow[]) =>
+export const profiles = (rows: ProfileRow[]) =>
   rows.map(([id, name, models_min, models_max, alternative = 0], position) => ({
     id,
     name,
@@ -159,7 +159,7 @@ const profiles = (rows: ProfileRow[]) =>
     unit_profile_vehicle_cards: [] as object[],
   }));
 
-const entry = (
+export const entry = (
   id: number,
   unit_category_id: number,
   position: number,
@@ -182,7 +182,7 @@ const entry = (
 
 const NAMED_CHARACTERS = new Set([187, 215, 216, 217, 219, 306]);
 
-const unitRow = (
+export const unitRow = (
   id: number,
   name: string,
   unit_profiles: ReturnType<typeof profiles>,
@@ -338,7 +338,7 @@ const madeUp = {
 const catalogues = new Map([[1, catalogue]]);
 const madeUpCatalogues = new Map([[99, madeUp]]);
 
-const listOf = (rest: Partial<SavedList> = {}): SavedList => ({
+export const listOf = (rest: Partial<SavedList> = {}): SavedList => ({
   id: "list",
   armyListId: 1,
   name: "Cadian 600",
@@ -354,7 +354,7 @@ const listOf = (rest: Partial<SavedList> = {}): SavedList => ({
 
 const list = listOf();
 
-const expect = (
+export const expect = (
   problems: string[],
   what: string,
   got: unknown,
@@ -379,7 +379,11 @@ const priceOf = (units: UnitTaken[], key: string, from = catalogues) =>
     priceList(from, units).units.find((price) => price.unitKey === key),
   );
 
-const goneUnit = (unitId: string, band: string, total: number): GoneRow =>
+export const goneUnit = (
+  unitId: string,
+  band: string,
+  total: number,
+): GoneRow =>
   ({
     unitId,
     snapshot: { name: "Griffon", band, total },
@@ -670,7 +674,11 @@ const BASES = [
   { id: PER_MASTERY_LEVEL, name: "Per Mastery Level" },
 ];
 
-const offeredOption = (id: number, unit_id: number, rest: object = {}) => ({
+export const offeredOption = (
+  id: number,
+  unit_id: number,
+  rest: object = {},
+) => ({
   id,
   unit_id,
   name: null,
@@ -719,7 +727,7 @@ const optionPrice = (
   points_basis_id,
 });
 
-const offerCatalogue = (listId: number, bandId: number, rest: object) =>
+export const offerCatalogue = (listId: number, bandId: number, rest: object) =>
   ({
     list: { id: listId },
     bands: [{ id: bandId, category: "Band", position: 1 }],
@@ -10299,6 +10307,8 @@ const rideCatalogues = new Map([
           entry_id: null,
           unit_category_id: 603,
           target_category_id: 601,
+          variant_id: null,
+          under_variant: false,
         },
         {
           id: 2,
@@ -10307,6 +10317,8 @@ const rideCatalogues = new Map([
           entry_id: null,
           unit_category_id: 603,
           target_category_id: 601,
+          variant_id: null,
+          under_variant: false,
         },
         {
           id: 3,
