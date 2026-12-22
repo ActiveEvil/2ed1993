@@ -25,12 +25,14 @@ export const NOTE_CLASS =
 export const WARNING_CLASS =
   "px-3 py-1 border-4 border-frame bg-2ed-dark-yellow text-2ed-black text-lg";
 
+export const WARNING_RULE_CLASS = "pt-0.5 pb-1 text-sm";
+
 export const WarningStrip: React.FC<
   { live?: boolean } & React.PropsWithChildren
 > = ({ live = false, children }): React.JSX.Element => (
-  <p role={live ? "status" : undefined} className={WARNING_CLASS}>
+  <div role={live ? "status" : undefined} className={WARNING_CLASS}>
     {children}
-  </p>
+  </div>
 );
 
 export const Note: React.FC<{ note: string | null }> = ({

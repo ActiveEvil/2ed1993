@@ -249,7 +249,10 @@ const of = (
 const lines = (result: ReturnType<typeof listWarnings>) =>
   [...result.bands].map(([band, held]) => [
     band,
-    held.map(({ text, units }) => [text, units.map((unit) => unit.name)]),
+    held.map(({ count, rule, units }) => [
+      rule ? `${count} ${rule}` : count,
+      units.map((unit) => unit.name),
+    ]),
   ]);
 
 const upgraded = (unit: UnitTaken, unitOptionId: number): UnitTaken => ({
@@ -555,6 +558,32 @@ export const listWarningCases: ListEditorCase[] = [
       expect(problems, "none", bar(0), "10 of 600 points");
       expect(problems, "one", bar(1), "10 of 600 points. 1 warning muted.");
       expect(problems, "three", bar(3), "10 of 600 points. 3 warnings muted.");
+      return problems;
+    },
+  },
+  {
+    id: "LE-281",
+    label: "a warning holds its count apart from its rule, and no rule as none",
+    source: "LB-292 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      const parts = (result: ReturnType<typeof listWarnings>) =>
+        [...result.bands.values()].flatMap((held) =>
+          held.map(({ count, rule }) => [count, rule]),
+        );
+      const [korps, boss] = taking(70, [712, 704]);
+      expect(problems, "rule", parts(of(70, [upgraded(korps, 790), boss])), [
+        ["Drillboss: 2 of max 1.", "Up to one per Korps."],
+      ]);
+      expect(
+        problems,
+        "none",
+        parts(of(70, taking(70, [701, 701]), { pointsLimit: 199 })),
+        [
+          ["200 of max 99.5 points.", null],
+          ["Warlord: 2 of max 1.", null],
+        ],
+      );
       return problems;
     },
   },

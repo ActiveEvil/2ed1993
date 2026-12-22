@@ -15,7 +15,12 @@ type Catalogues = ReadonlyMap<number, Catalogue>;
 
 export type WarnedUnit = UnitHolder & { blockKey: string };
 
-export type Warning = { key: string; text: string; units: WarnedUnit[] };
+export type Warning = {
+  key: string;
+  count: string;
+  rule: string | null;
+  units: WarnedUnit[];
+};
 
 export type ListWarnings = {
   over: number;
@@ -153,12 +158,16 @@ function wording(catalogue: Catalogue) {
     return band ? listed.bandAlone(band) : [];
   };
 
-  return (breach: AllowanceBreach): string => {
+  return (breach: AllowanceBreach): Pick<Warning, "count" | "rule"> => {
     const lead = subject(breach);
     const held = `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)}`;
-    return [lead ? `${lead}: ${held}` : held, ...lines(breach)]
+    const rule = lines(breach)
       .map((sentence) => `${sentence}.`)
       .join(" ");
+    return {
+      count: `${lead ? `${lead}: ${held}` : held}.`,
+      rule: rule === "" ? null : rule,
+    };
   };
 }
 
@@ -240,26 +249,29 @@ export function listWarnings(
     if (breach.governs?.table === BAND) {
       place(breach.governs.id, {
         key: breach.kind,
-        text: `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)} points.`,
+        count: `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)} points.`,
+        rule: null,
         units: [],
       });
     }
   }
 
-  const word = counted.length > 0 ? wording(catalogue) : null;
-  counted
-    .flatMap((breach) => {
-      const at = placeOf(catalogue, breach.governs);
-      return at ? [{ breach, at }] : [];
-    })
-    .sort((a, b) => a.at.order - b.at.order)
-    .forEach(({ breach, at }) =>
-      place(at.bandId, {
-        key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
-        text: word?.(breach) ?? "",
-        units: breach.unitKeys.flatMap(warned),
-      }),
-    );
+  if (counted.length > 0) {
+    const word = wording(catalogue);
+    counted
+      .flatMap((breach) => {
+        const at = placeOf(catalogue, breach.governs);
+        return at ? [{ breach, at }] : [];
+      })
+      .sort((a, b) => a.at.order - b.at.order)
+      .forEach(({ breach, at }) =>
+        place(at.bandId, {
+          key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
+          ...word(breach),
+          units: breach.unitKeys.flatMap(warned),
+        }),
+      );
+  }
 
   const over = totals.some((breach) => breach.kind === "points_limit")
     ? total - list.pointsLimit

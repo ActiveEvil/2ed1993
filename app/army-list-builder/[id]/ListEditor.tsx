@@ -9,6 +9,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
   TEXT_BUTTON_CLASS,
+  WARNING_RULE_CLASS,
   WarningStrip,
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
@@ -208,14 +209,19 @@ const BandWarnings: React.FC<{ warnings: Warning[] }> = ({
     <div className="flex flex-col gap-2 px-4 md:px-8 pt-4">
       {warnings.map((warning) => (
         <WarningStrip key={warning.key}>
-          {warning.text}
-          {warning.units.map((unit, index) => (
-            <Fragment key={unit.key}>
-              {index === 0 ? " " : ", "}
-              <BlockLink blockKey={unit.blockKey}>{unit.name}</BlockLink>
-            </Fragment>
-          ))}
-          {warning.units.length > 0 && "."}
+          <p>{warning.count}</p>
+          {warning.rule && <p className={WARNING_RULE_CLASS}>{warning.rule}</p>}
+          {warning.units.length > 0 && (
+            <p>
+              {warning.units.map((unit, index) => (
+                <Fragment key={unit.key}>
+                  {index > 0 && ", "}
+                  <BlockLink blockKey={unit.blockKey}>{unit.name}</BlockLink>
+                </Fragment>
+              ))}
+              .
+            </p>
+          )}
         </WarningStrip>
       ))}
     </div>
@@ -2774,7 +2780,9 @@ export const ListEditor: React.FC<{
         </div>
         {barWarning && (
           <div className="basis-full">
-            <WarningStrip live>{barWarning}</WarningStrip>
+            <WarningStrip live>
+              <p>{barWarning}</p>
+            </WarningStrip>
           </div>
         )}
         {note && (
