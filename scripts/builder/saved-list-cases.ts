@@ -14,6 +14,7 @@ import {
   type SavedChoiceRow,
   type SavedList,
   type SavedUnitRow,
+  alliedLists,
   checkAgainstCatalogue,
   choicePrices,
   fromSavedRows,
@@ -965,6 +966,40 @@ export const savedListCases: SavedListCase[] = [
             ["rhino", null, null, null, null, null],
           ],
           "removed",
+        ),
+      ];
+    },
+  },
+  {
+    id: "sl-33",
+    label: "the other lists a saved list's units name, held to its allies",
+    source: "army_list_allies",
+    run: () => {
+      const lists = [
+        { id: 11, faction_id: 1, parent_faction_id: null },
+        { id: 12, faction_id: 2, parent_faction_id: null },
+        { id: 13, faction_id: 3, parent_faction_id: 2 },
+        { id: 14, faction_id: 4, parent_faction_id: null },
+        { id: 15, faction_id: 5, parent_faction_id: null },
+        { id: 16, faction_id: 2, parent_faction_id: null },
+      ];
+      const allies = [
+        { ally_army_list_id: null, ally_faction_id: 2 },
+        { ally_army_list_id: 15, ally_faction_id: null },
+      ];
+      const naming = (...ids: number[]) =>
+        ids.map((army_list_id) => ({ army_list_id }));
+      return [
+        ...differences(
+          alliedLists(11, naming(11, 12, 12, 13, 14, 15, 99), allies, lists),
+          [12, 13, 15],
+          "named",
+        ),
+        ...differences(alliedLists(11, naming(11), allies, lists), [], "own"),
+        ...differences(
+          alliedLists(11, naming(12, 13, 15), [], lists),
+          [],
+          "no allies",
         ),
       ];
     },

@@ -6,6 +6,7 @@ import {
   type LoadedList,
   checkAgainstCatalogue,
   fromSavedRows,
+  loadAlliedLists,
   loadSavedList,
   loadSharedList,
 } from "@/lib/saved-list";
@@ -61,14 +62,18 @@ async function read(
   const resolved = fromSavedRows(saved.rows, saved.redirects);
   const name = resolved.list.name;
 
-  const listIds = [
-    ...new Set([
-      resolved.list.armyListId,
-      ...resolved.rows.units.map((unit) => unit.army_list_id),
-    ]),
-  ];
   const catalogues = new Map<number, Catalogue>();
+  let own: Catalogue | null;
   try {
+    own = await loadCatalogue(client, resolved.list.armyListId);
+    if (!own) return { state: "unreadable", name };
+    catalogues.set(resolved.list.armyListId, own);
+    const listIds = await loadAlliedLists(
+      client,
+      resolved.list.armyListId,
+      resolved.rows.units,
+      own.allies,
+    );
     const rows = await Promise.all(
       listIds.map((listId) => loadCatalogue(client, listId)),
     );
@@ -78,8 +83,6 @@ async function read(
   } catch {
     return { state: "unreadable", name };
   }
-  const own = catalogues.get(resolved.list.armyListId);
-  if (!own) return { state: "unreadable", name };
 
   const checked = checkAgainstCatalogue(resolved.rows, catalogues);
 
