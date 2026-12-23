@@ -9,6 +9,7 @@ import {
   shownName,
 } from "@/lib/list-editor";
 import type { ListPrice, RowRef, UnitTaken } from "@/lib/pricing";
+import { type RequirementBreach, checkRequirements } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 import { type TotalsBreach, checkTotals } from "@/lib/totals";
 
@@ -110,11 +111,13 @@ function withoutCovered(
   return breaches.filter((breach) => !covered.has(breach));
 }
 
+const entryName = (catalogue: Catalogue, entryId: number) => {
+  const entry = catalogue.entries.find((row) => row.id === entryId);
+  return catalogue.units.find((row) => row.id === entry?.unit_id)?.name ?? "";
+};
+
 function wording(catalogue: Catalogue) {
-  const nameOf = (entryId: number) => {
-    const entry = catalogue.entries.find((row) => row.id === entryId);
-    return catalogue.units.find((row) => row.id === entry?.unit_id)?.name ?? "";
-  };
+  const nameOf = (entryId: number) => entryName(catalogue, entryId);
   const rulesOn = (
     column: "army_list_entry_id" | "set_id" | "unit_category_id",
     id: number,
@@ -205,6 +208,142 @@ function placeOf(
     : null;
 }
 
+type Placed = { at: { bandId: number; order: number }; warning: Warning };
+
+const REPORTED: ReadonlySet<RequirementBreach["kind"]> = new Set([
+  "required_unit_missing",
+  "attachment_missing",
+  "leader_on_foot",
+  "bodyguard_short",
+  "subordinate_without_leader",
+  "leads_twice",
+]);
+
+function requirementWarnings(
+  catalogue: Catalogue,
+  army: UnitTaken[],
+  breaches: RequirementBreach[],
+  warned: (key: string) => WarnedUnit[],
+): Placed[] {
+  const nameOf = (entryId: number) => entryName(catalogue, entryId);
+  const setOf = (setId: number) =>
+    catalogue.allowanceSets.find((row) => row.id === setId);
+  const memberNames = (setId: number) =>
+    join(membersOf(catalogue, setId).map(nameOf), "or");
+  const rowsOf = (breach: RequirementBreach) =>
+    breach.rows.flatMap(
+      (ref) => catalogue.requirements.find((row) => row.id === ref.id) ?? [],
+    );
+  const targetOf = (row: Catalogue["requirements"][number]) => {
+    if (row.target_entry_id !== null) {
+      const name = nameOf(row.target_entry_id);
+      return {
+        governs: { table: ENTRY, id: row.target_entry_id },
+        heading: name,
+        named: name,
+      };
+    }
+    if (row.target_set_id !== null) {
+      const set = setOf(row.target_set_id);
+      const names = memberNames(row.target_set_id);
+      return {
+        governs: { table: SET, id: row.target_set_id },
+        heading: set?.name ? capitalise(set.name) : names,
+        named: set?.singular ?? set?.name ?? names,
+      };
+    }
+    return null;
+  };
+  const unitOf = (key: string | undefined) =>
+    army.find((each) => each.key === key);
+  const own = (unit: UnitTaken) =>
+    placeOf(catalogue, { table: ENTRY, id: unit.entryId });
+  const held = (breach: RequirementBreach, end: "min" | "max") =>
+    `${figure(breach.taken ?? 0)} of ${end} ${figure(breach.allowed ?? 0)}`;
+
+  const worded = (
+    breach: RequirementBreach,
+  ): { at: Placed["at"] | null; key: string; count: string } | null => {
+    const [first, second] = breach.unitKeys.map(unitOf);
+    if (breach.kind === "required_unit_missing") {
+      const [row] = rowsOf(breach);
+      const target = row && targetOf(row);
+      return target
+        ? {
+            at: placeOf(catalogue, target.governs),
+            key: `${target.governs.table}-${target.governs.id}`,
+            count: `${target.heading}: 0 of min 1.`,
+          }
+        : null;
+    }
+    if (!first) {
+      return null;
+    }
+    const name = nameOf(first.entryId);
+    if (breach.kind === "attachment_missing") {
+      const rows = rowsOf(breach);
+      const targets = [
+        ...new Set(rows.flatMap((row) => targetOf(row)?.named ?? [])),
+      ];
+      const verb = rows.some((row) => row.mode === "leads")
+        ? "leading"
+        : "attached to";
+      const count = `${name}: ${verb} no ${join(targets, "or")}.`;
+      return { at: own(first), key: count, count };
+    }
+    if (breach.kind === "leads_twice") {
+      return {
+        at: own(first),
+        key: breach.unitKeys.join("+"),
+        count: `${name}: ${held(breach, "max")} leaders.`,
+      };
+    }
+    if (!second) {
+      return null;
+    }
+    const other = nameOf(second.entryId);
+    const key = breach.unitKeys.join("+");
+    if (breach.kind === "bodyguard_short") {
+      return {
+        at: own(second),
+        key,
+        count: `${other}: ${held(breach, "min")}.`,
+      };
+    }
+    return {
+      at: own(first),
+      key,
+      count:
+        breach.kind === "leader_on_foot"
+          ? `${name}: on foot, leading a mounted ${other}.`
+          : `${name}: attached to ${other}, which has no leader.`,
+    };
+  };
+
+  const placed = new Map<string, Placed & { keys: string[] }>();
+  for (const breach of breaches) {
+    const word = worded(breach);
+    if (!word?.at) {
+      continue;
+    }
+    const key = `${breach.kind}-${word.key}`;
+    const keys = [
+      ...new Set([...(placed.get(key)?.keys ?? []), ...breach.unitKeys]),
+    ];
+    placed.set(key, {
+      at: word.at,
+      keys,
+      warning: {
+        key,
+        count: word.count,
+        rule: null,
+        units: keys.flatMap(warned),
+      },
+    });
+  }
+  return [...placed.values()];
+}
+
 export function listWarnings(
   catalogues: Catalogues,
   list: SavedList,
@@ -270,22 +409,35 @@ export function listWarnings(
     }
   }
 
-  if (counted.length > 0) {
-    const word = wording(catalogue);
-    counted
-      .flatMap((breach) => {
-        const at = placeOf(catalogue, breach.governs);
-        return at ? [{ breach, at }] : [];
-      })
-      .sort((a, b) => a.at.order - b.at.order)
-      .forEach(({ breach, at }) =>
-        place(at.bandId, {
-          key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
-          ...word(breach),
-          units: breach.unitKeys.flatMap(warned),
-        }),
-      );
-  }
+  const word = counted.length > 0 ? wording(catalogue) : null;
+  [
+    ...counted.flatMap((breach): Placed[] => {
+      const at = placeOf(catalogue, breach.governs);
+      return at && word
+        ? [
+            {
+              at,
+              warning: {
+                key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
+                ...word(breach),
+                units: breach.unitKeys.flatMap(warned),
+              },
+            },
+          ]
+        : [];
+    }),
+    ...requirementWarnings(
+      catalogue,
+      army,
+      checkRequirements(catalogues, army, context).filter(
+        (breach) =>
+          breach.listId === list.armyListId && REPORTED.has(breach.kind),
+      ),
+      warned,
+    ),
+  ]
+    .sort((a, b) => a.at.order - b.at.order)
+    .forEach(({ at, warning }) => place(at.bandId, warning));
 
   const over = totals.some((breach) => breach.kind === "points_limit")
     ? total - list.pointsLimit

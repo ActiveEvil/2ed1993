@@ -24,6 +24,7 @@ import {
 } from "@/scripts/builder/list-editor-cases";
 
 const SOURCE = "LB-290 and its Laters, LB-292 and its Later";
+const REQUIREMENT_SOURCE = "army_list_requirements";
 const PER_ENTRY = 1;
 const PER_MODEL_UPGRADE = 5;
 
@@ -95,6 +96,7 @@ const warned = (
     allowanceRules: [],
     allowanceSets: [],
     allowanceSetEntries: [],
+    allies: [],
     ...rest,
   });
 
@@ -214,10 +216,109 @@ const veteran = warned(
   },
 );
 
+const need = (
+  id: number,
+  kind: string,
+  mode: string | null,
+  entry_id: number,
+  rest: object = {},
+) => ({
+  id,
+  kind,
+  mode,
+  entry_id,
+  set_id: null,
+  unit_option_id: null,
+  target_entry_id: null,
+  target_set_id: null,
+  target_datafax_weapon_id: null,
+  count: null,
+  label: null,
+  subject_profile_id: null,
+  variant_id: null,
+  under_variant: false,
+  ...rest,
+});
+
+const CHARACTER = 1;
+const SQUAD = 2;
+const RIDING = 9590;
+
+const bound = warned(
+  95,
+  [
+    { id: 951, category: "Characters" },
+    { id: 952, category: "Squads" },
+    { id: 953, category: "Support" },
+  ],
+  [
+    [9501, 951, "Priest", 10],
+    [9502, 951, "Smith", 10],
+    [9503, 951, "Ranulf", 10],
+    [9504, 951, "Guard", 10],
+    [9505, 953, "Servitor", 10],
+    [9506, 953, "Dreadnought", 10],
+    [9507, 953, "Tank", 10],
+    [9508, 951, "Acolyte", 10],
+    [9509, 951, "Cub", 10],
+    [9511, 952, "Pack", 10],
+  ],
+  {
+    units: [
+      [9501, "Priest"],
+      [9502, "Smith"],
+      [9503, "Ranulf"],
+      [9504, "Guard"],
+      [9505, "Servitor"],
+      [9506, "Dreadnought"],
+      [9507, "Tank"],
+      [9508, "Acolyte"],
+      [9509, "Cub"],
+      [9511, "Pack"],
+    ].map(([id, name]) =>
+      unitRow(
+        Number(id),
+        String(name),
+        profiles([[Number(id), String(name), 1, 1]]),
+        {
+          unit_type_id: id === 9511 ? SQUAD : CHARACTER,
+        },
+      ),
+    ),
+    unitOptions: [
+      offeredOption(RIDING, 9511, {
+        whole_unit: true,
+        option_group: "support",
+        optional: false,
+      }),
+    ],
+    allowanceSets: [set(7, null, null), set(8, "priests", "priest")],
+    allowanceSetEntries: [
+      ...members(7, [9501, 9502]),
+      ...members(8, [9501, 9502]),
+    ],
+    requirements: [
+      need(1, "requires_unit", null, 9505, { target_entry_id: 9501 }),
+      need(2, "requires_unit", null, 9507, { target_entry_id: 9501 }),
+      need(3, "requires_unit", null, 9506, { target_set_id: 7 }),
+      need(4, "attachment", "leads", 9503, { target_entry_id: 9511 }),
+      need(5, "attachment", "must", 9504, { target_entry_id: 9501 }),
+      need(6, "attachment", "must", 9508, { target_set_id: 8 }),
+      need(7, "attachment", "may", 9505, { target_entry_id: 9501, count: 4 }),
+      need(8, "attachment", "must", 9509, { target_entry_id: 9511 }),
+      need(9, "attachment", "leads", 9509, { target_entry_id: 9511 }),
+      need(10, "unit_composition", "mounted_with", 9503, {
+        target_entry_id: 9511,
+      }),
+    ],
+  },
+);
+
 const catalogues = new Map([
   [70, most],
   [80, least],
   [90, veteran],
+  [95, bound],
 ]);
 
 const taking = (listId: number, entryIds: number[]): UnitTaken[] =>
@@ -257,6 +358,12 @@ const lines = (result: ReturnType<typeof listWarnings>) =>
       units.map((unit) => unit.name),
     ]),
   ]);
+
+const tied = (
+  unit: UnitTaken,
+  target: UnitTaken,
+  mode: NonNullable<UnitTaken["attachedTo"]>["mode"],
+): UnitTaken => ({ ...unit, attachedTo: { unitKey: target.key, mode } });
 
 const upgraded = (unit: UnitTaken, unitOptionId: number): UnitTaken => ({
   ...unit,
@@ -742,6 +849,138 @@ export const listWarningCases: ListEditorCase[] = [
         "Squads",
       ]);
       expect(problems, "no units", stated(80, []), []);
+      return problems;
+    },
+  },
+  {
+    id: "LE-286",
+    label:
+      "a unit the army needs and lacks warns once in its own band, naming the units that need it",
+    source: REQUIREMENT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lacking = of(95, taking(95, [9505, 9507, 9506]));
+      expect(problems, "lacking", lines(lacking), [
+        [
+          951,
+          [
+            ["Priest: 0 of min 1.", ["Servitor", "Tank"]],
+            ["Priest or Smith: 0 of min 1.", ["Dreadnought"]],
+          ],
+        ],
+      ]);
+      expect(problems, "bar", warningsLine(lacking), "2 warnings.");
+      expect(problems, "count", lacking.count, 2);
+      expect(
+        problems,
+        "one of the set",
+        lines(of(95, taking(95, [9506, 9502]))),
+        [],
+      );
+      expect(
+        problems,
+        "met",
+        lines(of(95, taking(95, [9505, 9507, 9506, 9501]))),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-287",
+    label:
+      "a unit that leads or joins another and does neither warns under its own name, like units together",
+    source: REQUIREMENT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "apart",
+        lines(of(95, taking(95, [9503, 9503, 9504, 9508, 9511, 9501]))),
+        [
+          [
+            951,
+            [
+              ["Ranulf: leading no Pack.", ["Ranulf 1", "Ranulf 2"]],
+              ["Guard: attached to no Priest.", ["Guard"]],
+              ["Acolyte: attached to no priest.", ["Acolyte"]],
+            ],
+          ],
+        ],
+      );
+      const [ranulf, pack] = taking(95, [9503, 9511]);
+      expect(
+        problems,
+        "leading",
+        lines(of(95, [tied(ranulf, pack, "leads"), pack])),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-288",
+    label:
+      "a short bodyguard, a unit joined to one with no leader, two leaders and a leader on foot each warn",
+    source: REQUIREMENT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [priest, servitor] = taking(95, [9501, 9505]);
+      expect(
+        problems,
+        "bodyguard",
+        lines(of(95, [priest, tied(servitor, priest, "may")])),
+        [[953, [["Servitor: 1 of min 4.", ["Priest", "Servitor"]]]]],
+      );
+      const [pack, cub, first, second] = taking(95, [9511, 9509, 9503, 9503]);
+      expect(
+        problems,
+        "no leader",
+        lines(of(95, [pack, tied(cub, pack, "must")])),
+        [
+          [
+            951,
+            [["Cub: attached to Pack, which has no leader.", ["Cub", "Pack"]]],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "led",
+        lines(
+          of(95, [pack, tied(cub, pack, "must"), tied(first, pack, "leads")]),
+        ),
+        [],
+      );
+      expect(
+        problems,
+        "two leaders",
+        lines(
+          of(95, [
+            pack,
+            tied(first, pack, "leads"),
+            tied(second, pack, "leads"),
+          ]),
+        ),
+        [
+          [
+            952,
+            [["Pack: 2 of max 1 leaders.", ["Pack", "Ranulf 1", "Ranulf 2"]]],
+          ],
+        ],
+      );
+      const riding = upgraded(pack, RIDING);
+      expect(
+        problems,
+        "on foot",
+        lines(of(95, [riding, tied(first, riding, "leads")])),
+        [
+          [
+            951,
+            [["Ranulf: on foot, leading a mounted Pack.", ["Ranulf", "Pack"]]],
+          ],
+        ],
+      );
       return problems;
     },
   },
