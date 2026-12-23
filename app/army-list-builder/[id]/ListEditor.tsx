@@ -1849,7 +1849,9 @@ const UnitBlock: React.FC<{
               pausing.current = setTimeout(() => commitName(typed), NAME_PAUSE);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter") rename(null);
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              rename(null);
             }}
             className={FIELD_CLASS}
           />
