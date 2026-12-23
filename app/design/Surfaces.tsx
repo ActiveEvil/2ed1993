@@ -151,7 +151,7 @@ export const Surfaces: React.FC = (): React.JSX.Element => (
     <Entry
       title="ImageWithCredit"
       source="components/ImageWithCredit.tsx &middot; 4 aspects, 4 widths"
-      note="The image component. The caption names the artist when known, otherwise the title; the alt text names both. Each figure is a button opening the plate in a lightbox, except the faction card, whose face is already a link. Below 16rem the caption drops to text-2xs in a thinner box. The four widths set sizes, not the box: full is 960px from lg; half 480px; half-from-md 480px from lg and half the viewport below; third 320px from lg, a third from md and half below."
+      note="The image component. The caption names the artist when known, otherwise the title; the alt text names both. Each figure is a button opening the plate in a lightbox, except the faction card, whose face is already a link. Below 16rem the caption drops to text-2xs in a thinner box. The six widths set sizes, not the box: full is 960px from lg; half 480px; half-from-md 480px from lg and half the viewport below; third 320px from lg, a third from md and half below; band 224px from lg and 160px below; side-from-md 224px from md and the full viewport below."
     >
       <div className="grid md:grid-cols-2 gap-4">
         {ASPECTS.map(({ aspect, label, image }) => (

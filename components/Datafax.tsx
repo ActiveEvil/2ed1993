@@ -718,7 +718,7 @@ export const Datafax: React.FC<{
                   artist={image.artist}
                   dimensions={dimensionsOf(image)}
                   aspect="aspect-retro"
-                  width="half"
+                  width="side-from-md"
                 />
               </div>
             )}

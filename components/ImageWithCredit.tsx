@@ -4,7 +4,8 @@ import NextImage from "next/image";
 export type Aspect =
   "aspect-video" | "aspect-portrait" | "aspect-retro" | "aspect-square";
 
-export type Width = "full" | "half" | "half-from-md" | "third";
+export type Width =
+  "full" | "half" | "half-from-md" | "third" | "band" | "side-from-md";
 
 export type Dimensions = { width: number; height: number };
 
@@ -16,6 +17,7 @@ export type Image = {
   width?: Width;
   dimensions?: Dimensions | null;
   openable?: boolean;
+  preload?: boolean;
   onOpen?: () => void;
 };
 
@@ -35,6 +37,8 @@ const SIZES: Record<Width, string> = {
   half: "(min-width: 1024px) 480px, 50vw",
   "half-from-md": "(min-width: 1024px) 480px, (min-width: 768px) 50vw, 100vw",
   third: "(min-width: 1024px) 320px, (min-width: 768px) 33vw, 50vw",
+  band: "(min-width: 1024px) 224px, 160px",
+  "side-from-md": "(min-width: 768px) 224px, 100vw",
 };
 
 export const ImageWithCredit: React.FC<Image> = ({
@@ -45,6 +49,7 @@ export const ImageWithCredit: React.FC<Image> = ({
   width = "full",
   dimensions = null,
   openable = true,
+  preload = false,
   onOpen,
 }): React.JSX.Element => {
   const figure = (
@@ -55,7 +60,8 @@ export const ImageWithCredit: React.FC<Image> = ({
         src={src}
         alt={artist ? `${title} by ${artist}` : title}
         quality={80}
-        loading="lazy"
+        loading={preload ? undefined : "lazy"}
+        preload={preload}
         sizes={SIZES[width]}
         placeholder="blur"
         blurDataURL={BLUR_DATA_URL}

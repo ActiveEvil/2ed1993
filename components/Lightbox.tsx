@@ -23,6 +23,12 @@ export type LightboxHandle = {
   open: (index: number) => void;
 };
 
+const ratioOf = (image?: LightboxImage) =>
+  image?.width && image?.height ? image.width / image.height : 1;
+
+const fitted = (ratio: number) =>
+  `(min-aspect-ratio: ${Math.round(ratio * 800)}/1000) ${Math.round(ratio * 80)}vh, 100vw`;
+
 const CONTROL =
   "flex items-center justify-center min-h-11 min-w-11 px-2 rounded-none bg-2ed-light-blue border-4 border-frame text-black font-subtitle shadow-lg";
 
@@ -37,7 +43,7 @@ export const Lightbox: React.FC<{
   const [zoomed, setZoomed] = useState(false);
 
   const image = images[index];
-  const ratio = image?.width && image?.height ? image.width / image.height : 1;
+  const ratio = ratioOf(image);
   const zoomable = Boolean(image?.width && image?.height);
   const stepping = images.length > 1;
   const neighbours = Array.from(
@@ -140,7 +146,7 @@ export const Lightbox: React.FC<{
                   src={image.src}
                   alt={image.title}
                   quality={80}
-                  sizes="(min-width: 768px) 80vh, 100vw"
+                  sizes={fitted(ratio)}
                   placeholder="blur"
                   blurDataURL={BLUR_DATA_URL}
                   className={`w-full h-auto object-cover object-center ${
@@ -156,7 +162,7 @@ export const Lightbox: React.FC<{
                     alt=""
                     aria-hidden="true"
                     quality={80}
-                    sizes="(min-width: 768px) 80vh, 100vw"
+                    sizes={fitted(ratioOf(images[at]))}
                     className="opacity-0 pointer-events-none"
                     fill
                   />

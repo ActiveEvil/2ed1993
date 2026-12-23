@@ -32,8 +32,9 @@ export const TitleBand: React.FC<
           title={image.title}
           artist={image.artist}
           aspect={image.aspect ?? "aspect-portrait"}
-          width="half"
+          width="band"
           dimensions={image.dimensions}
+          preload
         />
       </div>
     )}

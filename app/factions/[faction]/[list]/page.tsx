@@ -50,6 +50,7 @@ import { clsx } from "clsx";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Metadata } from "next/types";
+import { cache } from "react";
 
 export const revalidate = 3600;
 
@@ -61,6 +62,10 @@ const CONTEXT = "/factions/[faction]/[list]";
 
 const loadRuleCategories = () =>
   supabase.from("rule_categories").select("slug, factions!inner(slug)");
+
+const sharedList = cache(async (faction: string, list: string) =>
+  loadList(faction, list),
+);
 
 type List = NonNullable<Awaited<ReturnType<typeof loadList>>["data"]>;
 type RawEntry = List["unit_categories"][number]["army_list_entries"][number];
@@ -439,12 +444,10 @@ export async function generateMetadata(props: {
   params: Promise<{ faction: string; list: string }>;
 }): Promise<Metadata> {
   const params = await props.params;
-  const { data: list, error: listError } = await supabase
-    .from("army_lists")
-    .select("name, description, factions!inner(name, slug)")
-    .eq("slug", params.list)
-    .eq("factions.slug", params.faction)
-    .single();
+  const { data: list, error: listError } = await sharedList(
+    params.faction,
+    params.list,
+  );
 
   assertNoQueryErrors(CONTEXT, listError);
 
@@ -472,7 +475,7 @@ export default async function Page(props: {
     { data: list, error: listError },
     { data: ruleCategoryRows, error: ruleCategoriesError },
   ] = await Promise.all([
-    loadList(params.faction, params.list),
+    sharedList(params.faction, params.list),
     loadRuleCategories(),
   ]);
 

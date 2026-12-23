@@ -14,6 +14,7 @@ import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import { clsx } from "clsx";
 import { notFound } from "next/navigation";
 import { Metadata } from "next/types";
+import { cache } from "react";
 
 export const revalidate = 3600;
 
@@ -30,7 +31,7 @@ const escapeHtml = (text: string): string =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
-const loadFactionRules = (factionId: number) =>
+const loadFactionRules = cache(async (factionId: number) =>
   supabase
     .from("unit_special_rule_assignments")
     .select(
@@ -38,7 +39,19 @@ const loadFactionRules = (factionId: number) =>
     )
     .eq("units.faction_id", factionId)
     .is("army_list_entry_id", null)
-    .order("id", { referencedTable: "units.army_list_entries" });
+    .order("id", { referencedTable: "units.army_list_entries" }),
+);
+
+const loadCategory = cache(async (slug: string) =>
+  supabase
+    .from("rule_categories")
+    .select(
+      "name, faction_id, position, factions(name), rule_sections(name, numbered), images(file_name, artist, title, width, height), rules(name, rule, source, position)",
+    )
+    .eq("slug", slug)
+    .order("position", { referencedTable: "rules" })
+    .single(),
+);
 
 type AssignmentRow = NonNullable<
   Awaited<ReturnType<typeof loadFactionRules>>["data"]
@@ -149,12 +162,9 @@ export async function generateMetadata(props: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const params = await props.params;
-  const { data: category, error: categoryError } = await supabase
-    .from("rule_categories")
-    .select("name, faction_id, factions(name), rules(name, position)")
-    .eq("slug", params.slug)
-    .order("position", { referencedTable: "rules" })
-    .single();
+  const { data: category, error: categoryError } = await loadCategory(
+    params.slug,
+  );
 
   assertNoQueryErrors(CONTEXT, categoryError);
 
@@ -206,14 +216,9 @@ export default async function Page(props: {
   params: Promise<{ slug: string }>;
 }) {
   const params = await props.params;
-  const { data: category, error: categoryError } = await supabase
-    .from("rule_categories")
-    .select(
-      "name, faction_id, position, rule_sections(name, numbered), images(file_name, artist, title, width, height), rules(name, rule, source, position)",
-    )
-    .eq("slug", params.slug)
-    .order("position", { referencedTable: "rules" })
-    .single();
+  const { data: category, error: categoryError } = await loadCategory(
+    params.slug,
+  );
 
   assertNoQueryErrors(CONTEXT, categoryError);
 

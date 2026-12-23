@@ -39,7 +39,7 @@ export const FactionCard: React.FC<{
         title={image.title}
         artist={image.artist}
         aspect="aspect-portrait"
-        width="half"
+        width="half-from-md"
         openable={false}
       />
     )}

@@ -1,4 +1,3 @@
-import { generateAnchorId } from "@/lib/anchors";
 import { clsx } from "clsx";
 import Link from "next/link";
 
@@ -10,12 +9,10 @@ export const Breadcrumbs: React.FC<{
 }> = ({ crumbs }): React.JSX.Element => {
   const parent = crumbs.length - 2;
   const list = crumbs.map((crumb, index) => {
-    const key = generateAnchorId(crumb.anchor);
-
     if (!crumb.href) {
       return (
         <li
-          key={key}
+          key={crumb.anchor}
           aria-current="page"
           className="min-w-0 font-subtitle truncate"
         >
@@ -26,7 +23,7 @@ export const Breadcrumbs: React.FC<{
 
     return (
       <li
-        key={key}
+        key={crumb.anchor}
         className={clsx(
           "shrink-0 font-subtitle after:content-['/'] after:ml-2",
           index !== parent && "hidden md:block",

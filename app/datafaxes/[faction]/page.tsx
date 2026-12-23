@@ -12,6 +12,7 @@ import { joinWithinBudget } from "@/lib/metadata";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import { notFound } from "next/navigation";
 import { Metadata } from "next/types";
+import { cache } from "react";
 
 export const revalidate = 3600;
 
@@ -21,84 +22,24 @@ export async function generateStaticParams() {
 
 const CONTEXT = "/datafaxes/[faction]";
 
-const loadFactions = () =>
-  supabase
+const loadDatafaxes = cache(async (slug: string) => {
+  const { data: factionRows, error: factionsError } = await supabase
     .from("factions")
     .select(
       "id, slug, name, parent_faction_id, images(file_name, artist, title, width, height)",
     )
     .order("name");
 
-export async function generateMetadata(props: {
-  params: Promise<{ faction: string }>;
-}): Promise<Metadata> {
-  const params = await props.params;
-  const { data: faction, error: factionError } = await supabase
-    .from("factions")
-    .select("id, name")
-    .eq("slug", params.faction)
-    .is("parent_faction_id", null)
-    .maybeSingle();
-
-  assertNoQueryErrors(CONTEXT, factionError);
-
-  if (faction) {
-    const { data: children, error: childrenError } = await supabase
-      .from("factions")
-      .select("id")
-      .eq("parent_faction_id", faction.id);
-
-    assertNoQueryErrors(CONTEXT, childrenError);
-
-    const factionIds = [faction.id, ...(children ?? []).map(({ id }) => id)];
-
-    const { data: unitRows, error: unitsError } = await supabase
-      .from("units")
-      .select("name, datafaxes!inner(id), unit_types!inner(name, position)")
-      .in("faction_id", factionIds)
-      .neq("unit_types.name", "Fortification")
-      .order("unit_types(position)")
-      .order("name")
-      .limit(6);
-
-    assertNoQueryErrors(CONTEXT, unitsError);
-
-    const title = `${faction.name} Datafaxes in 40k 2nd Edition`;
-
-    if (!unitRows || unitRows.length === 0) {
-      notFound();
-    }
-
-    return {
-      title,
-      description: joinWithinBudget(
-        unitRows.map(({ name }) => name),
-        `${faction.name} vehicle datafaxes for Warhammer 40,000 2nd Edition, including the `,
-        ", with armour values and damage charts.",
-      ),
-    };
-  }
-
-  notFound();
-}
-
-export default async function Page(props: {
-  params: Promise<{ faction: string }>;
-}) {
-  const params = await props.params;
-  const { data: factionRows, error: factionsError } = await loadFactions();
-
   assertNoQueryErrors(CONTEXT, factionsError);
 
   const factions = factionRows ?? [];
   const faction =
     factions.find(
-      ({ slug, parent_faction_id }) =>
-        slug === params.faction && parent_faction_id === null,
+      (each) => each.slug === slug && each.parent_faction_id === null,
     ) ?? null;
 
   if (!faction) {
-    notFound();
+    return null;
   }
 
   const factionIds = factions
@@ -106,8 +47,6 @@ export default async function Page(props: {
       ({ id, parent_faction_id }) => (parent_faction_id ?? id) === faction.id,
     )
     .map(({ id }) => id);
-
-  const hero = faction.images[0] ?? null;
 
   const { data: unitRows, error: unitsError } = await supabase
     .from("units")
@@ -134,7 +73,46 @@ export default async function Page(props: {
 
   assertNoQueryErrors(CONTEXT, unitsError);
 
-  const units = unitRows ?? [];
+  return { faction, units: unitRows ?? [] };
+});
+
+export async function generateMetadata(props: {
+  params: Promise<{ faction: string }>;
+}): Promise<Metadata> {
+  const params = await props.params;
+  const loaded = await loadDatafaxes(params.faction);
+
+  if (!loaded || loaded.units.length === 0) {
+    notFound();
+  }
+
+  const { faction, units } = loaded;
+
+  return {
+    title: `${faction.name} Datafaxes in 40k 2nd Edition`,
+    description: joinWithinBudget(
+      [...units]
+        .sort((a, b) => a.unit_types.position - b.unit_types.position)
+        .slice(0, 6)
+        .map(({ name }) => name),
+      `${faction.name} vehicle datafaxes for Warhammer 40,000 2nd Edition, including the `,
+      ", with armour values and damage charts.",
+    ),
+  };
+}
+
+export default async function Page(props: {
+  params: Promise<{ faction: string }>;
+}) {
+  const params = await props.params;
+  const loaded = await loadDatafaxes(params.faction);
+
+  if (!loaded) {
+    notFound();
+  }
+
+  const { faction, units } = loaded;
+  const hero = faction.images[0] ?? null;
 
   const buckets = new Map<
     string,

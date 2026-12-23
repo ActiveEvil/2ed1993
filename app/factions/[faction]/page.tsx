@@ -13,6 +13,7 @@ import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Metadata } from "next/types";
+import { cache } from "react";
 
 export const revalidate = 3600;
 
@@ -22,36 +23,43 @@ export async function generateStaticParams() {
 
 const CONTEXT = "/factions/[faction]";
 
+const loadFaction = cache(async (slug: string) =>
+  supabase
+    .from("factions")
+    .select(
+      `id, slug, name, description, parent:parent_faction_id(name), army_lists(id, name, slug, published_year, published_month, unit_categories(category), wargear_categories(category, wargear_items(id)))`,
+    )
+    .eq("slug", slug)
+    .order("published_year", {
+      referencedTable: "army_lists",
+      ascending: false,
+      nullsFirst: false,
+    })
+    .order("published_month", {
+      referencedTable: "army_lists",
+      ascending: false,
+      nullsFirst: false,
+    })
+    .order("name", { referencedTable: "army_lists" })
+    .order("position", { referencedTable: "army_lists.unit_categories" })
+    .order("position", { referencedTable: "army_lists.wargear_categories" })
+    .single(),
+);
+
 export async function generateMetadata(props: {
   params: Promise<{ faction: string }>;
 }): Promise<Metadata> {
   const params = await props.params;
-  const { data: faction, error: factionError } = await supabase
-    .from("factions")
-    .select("id, name, parent_faction_id")
-    .eq("slug", params.faction)
-    .single();
+  const { data: faction, error: factionError } = await loadFaction(
+    params.faction,
+  );
 
   assertNoQueryErrors(CONTEXT, factionError);
 
   if (faction) {
     const title = pageTitle(faction.name);
 
-    const { data: parent, error: parentError } =
-      faction.parent_faction_id === null
-        ? { data: null, error: null }
-        : await supabase
-            .from("factions")
-            .select("name")
-            .eq("id", faction.parent_faction_id)
-            .single();
-
-    assertNoQueryErrors(CONTEXT, parentError);
-
-    if (
-      faction.parent_faction_id !== null &&
-      parent?.name === "Space Marines"
-    ) {
+    if (faction.parent?.name === "Space Marines") {
       return {
         title,
         description: `The ${faction.name}, a Space Marine Chapter in Warhammer 40,000 2nd Edition, with unit profiles, points values, wargear and the Chapter's special rules.`,
@@ -71,26 +79,9 @@ export default async function Page(props: {
   params: Promise<{ faction: string }>;
 }) {
   const params = await props.params;
-  const { data: faction, error: factionError } = await supabase
-    .from("factions")
-    .select(
-      `id, slug, name, description, army_lists(id, name, slug, published_year, published_month, unit_categories(category), wargear_categories(category, wargear_items(id)))`,
-    )
-    .eq("slug", params.faction)
-    .order("published_year", {
-      referencedTable: "army_lists",
-      ascending: false,
-      nullsFirst: false,
-    })
-    .order("published_month", {
-      referencedTable: "army_lists",
-      ascending: false,
-      nullsFirst: false,
-    })
-    .order("name", { referencedTable: "army_lists" })
-    .order("position", { referencedTable: "army_lists.unit_categories" })
-    .order("position", { referencedTable: "army_lists.wargear_categories" })
-    .single();
+  const { data: faction, error: factionError } = await loadFaction(
+    params.faction,
+  );
 
   assertNoQueryErrors(CONTEXT, factionError);
 
