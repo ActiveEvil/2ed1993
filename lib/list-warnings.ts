@@ -2,6 +2,7 @@ import { allowances, capitalise, join } from "@/lib/allowance";
 import type { Catalogue } from "@/lib/catalogue";
 import { type AllowanceBreach, countAllowances } from "@/lib/counting";
 import {
+  type BandGroup,
   type UnitHolder,
   isGoneUnit,
   listTotal,
@@ -49,6 +50,19 @@ export function warningsLine({ over, count }: ListWarnings): string | null {
   ];
   return sentences.length > 0 ? sentences.join(" ") : null;
 }
+
+// LB-294
+export const statedBands = (
+  groups: BandGroup[],
+  { bands }: ListWarnings,
+  muted: boolean,
+): BandGroup[] =>
+  groups.filter(
+    (group) =>
+      group.count > 0 ||
+      group.points > 0 ||
+      (!muted && group.bandId !== null && bands.has(group.bandId)),
+  );
 
 const isMinimum = (kind: AllowanceBreach["kind"] | TotalsBreach["kind"]) =>
   kind.endsWith("_min");

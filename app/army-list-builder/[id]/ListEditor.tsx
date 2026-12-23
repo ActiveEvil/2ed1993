@@ -118,7 +118,12 @@ import {
   vehicleCardLines,
   vehicleCardOffer,
 } from "@/lib/list-editor";
-import { type Warning, listWarnings, warningsLine } from "@/lib/list-warnings";
+import {
+  type Warning,
+  listWarnings,
+  statedBands,
+  warningsLine,
+} from "@/lib/list-warnings";
 import { formatPoints } from "@/lib/points";
 import {
   type UnitPrice,
@@ -3002,7 +3007,7 @@ export const ListView: React.FC<
           <p className={NOTE_CLASS}>No units.</p>
         </div>
       )}
-      {groups.map((group) => (
+      {statedBands(groups, warnings, muted).map((group) => (
         <Band
           key={group.key}
           group={group}

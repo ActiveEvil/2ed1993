@@ -6,7 +6,7 @@ import {
   summaryLine,
   unitToAdd,
 } from "@/lib/list-editor";
-import { listWarnings, warningsLine } from "@/lib/list-warnings";
+import { listWarnings, statedBands, warningsLine } from "@/lib/list-warnings";
 import { type UnitTaken, priceList } from "@/lib/pricing";
 import { commanderRating } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
@@ -707,6 +707,41 @@ export const listWarningCases: ListEditorCase[] = [
       expect(problems, "unsaved", somethingToSave(true, 0, 0), true);
       expect(problems, "a price", somethingToSave(false, 1, 0), true);
       expect(problems, "a row", somethingToSave(false, 0, 2), true);
+      return problems;
+    },
+  },
+  {
+    id: "LE-285",
+    label:
+      "the page leaves out a band with no units, no points and no warning to show",
+    source: "LB-294",
+    run: () => {
+      const problems: string[] = [];
+      const stated = (listId: number, army: UnitTaken[], muted = false) => {
+        const list = listOf({ armyListId: listId });
+        const prices = priceList(catalogues, army);
+        return statedBands(
+          bandGroups(catalogues, list, army, [], prices),
+          listWarnings(catalogues, list, army, [], prices),
+          muted,
+        ).map((group) => group.name);
+      };
+      const warlord = taking(80, [801]);
+      expect(problems, "empty", stated(70, taking(70, [701, 711])), [
+        "Characters",
+        "Squads",
+      ]);
+      expect(problems, "a warning", stated(80, warlord), [
+        "Characters",
+        "Squads",
+      ]);
+      expect(problems, "muted", stated(80, warlord, true), ["Characters"]);
+      const [squad] = taking(90, [902]);
+      expect(problems, "points", stated(90, [upgraded(squad, 990)], true), [
+        "Characters",
+        "Squads",
+      ]);
+      expect(problems, "no units", stated(80, []), []);
       return problems;
     },
   },
