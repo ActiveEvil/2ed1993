@@ -114,19 +114,21 @@ const isDraft = (value: unknown): value is ListDraft & { version: number } =>
     typeof value.commander === "string") &&
   (value.muted === undefined || typeof value.muted === "boolean");
 
-const tied = (units: UnitTaken[], key: string | undefined) =>
-  key === undefined || units.some((unit) => unit.key === key);
-
 export const fitsCatalogue = (
   catalogues: ReadonlyMap<number, Catalogue>,
   units: UnitTaken[],
+  kept: ReadonlySet<string> = new Set(),
 ): boolean =>
   units.every((unit) => {
     const catalogue = catalogues.get(unit.listId);
+    const tied = (key: string | undefined) =>
+      key === undefined ||
+      kept.has(key) ||
+      units.some((each) => each.key === key);
     if (
-      !tied(units, unit.mountFor) ||
-      !tied(units, unit.transportFor) ||
-      !tied(units, unit.attachedTo?.unitKey) ||
+      !tied(unit.mountFor) ||
+      !tied(unit.transportFor) ||
+      !tied(unit.attachedTo?.unitKey) ||
       !catalogue ||
       !catalogue.entries.some((entry) => entry.id === unit.entryId)
     ) {
@@ -227,7 +229,18 @@ export const readDraft = (
       isDraft(draft) &&
       sameInstant(draft.base, savedAt) &&
       draft.gone.every((id) => held.has(id)) &&
-      fitsCatalogue(catalogues, draft.units)
+      fitsCatalogue(
+        catalogues,
+        draft.units,
+        new Set(
+          gone
+            .filter(
+              (row) =>
+                row.choiceId === undefined && draft.gone.includes(goneId(row)),
+            )
+            .map((row) => row.unitId),
+        ),
+      )
     ) {
       const commander = draft.commander ?? null;
       return {

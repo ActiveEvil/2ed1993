@@ -562,6 +562,40 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-14",
+    label:
+      "a draft's tie to a gone unit it keeps is read; to one it has removed, or one not gone, drops the draft",
+    run: () => {
+      const problems: string[] = [];
+      const units = [
+        unit({
+          key: "leader",
+          attachedTo: { unitKey: "griffon", mode: "leads" },
+        }),
+        unit({ key: "bike", mountFor: "griffon" }),
+        unit({ key: "rhino", transportFor: "griffon" }),
+      ];
+      const read = (kept: string[], rows: GoneRow[] = gone) =>
+        readDraft(
+          memory({ [KEY]: stored({ gone: kept }, units) }),
+          "list",
+          SAVED_AT,
+          catalogues,
+          rows,
+        );
+      expect(problems, "kept", read(["unit:griffon"])?.units, units);
+      expect(problems, "removed", read([]), null);
+      expect(
+        problems,
+        "only a gone choice kept",
+        read(["choice:flamer"]),
+        null,
+      );
+      expect(problems, "no longer gone", read(["unit:griffon"], []), null);
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;

@@ -924,6 +924,52 @@ export const savedListCases: SavedListCase[] = [
     },
   },
   {
+    id: "sl-32",
+    label: "a unit's ties to a gone unit since removed",
+    source: "saved_list_units foreign keys",
+    run: () => {
+      const leader = unit("leader", 11, 106, {
+        attachedTo: { unitKey: "removed", mode: "leads", half: "a" },
+      });
+      const bike = unit("bike", 11, 107, { mountFor: "removed" });
+      const rhino = unit("rhino", 11, 109, { transportFor: "removed" });
+      const result = read(
+        build([unit("removed", 11, 108), leader, bike, rhino]),
+        [redirect("army_list_entries", 108, null, "deleted")],
+      );
+      const rows = (gone: GoneRow[]) =>
+        build(result.units, gone).units.map((saved) => [
+          saved.id,
+          saved.attached_to,
+          saved.attach_mode,
+          saved.attach_half,
+          saved.mount_for,
+          saved.transport_for,
+        ]);
+      return [
+        ...differences(
+          rows(result.gone),
+          [
+            ["leader", "removed", "leads", "a", null, null],
+            ["bike", null, null, null, "removed", null],
+            ["rhino", null, null, null, null, "removed"],
+            ["removed", null, null, null, null, null],
+          ],
+          "kept",
+        ),
+        ...differences(
+          rows([]),
+          [
+            ["leader", null, null, null, null, null],
+            ["bike", null, null, null, null, null],
+            ["rhino", null, null, null, null, null],
+          ],
+          "removed",
+        ),
+      ];
+    },
+  },
+  {
     id: "sl-19",
     label:
       "a profile's models saved by set, the default included, and read back",

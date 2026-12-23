@@ -81,6 +81,7 @@ import {
   reconcileAffiliations,
   reconcileRides,
   rideOffer,
+  ridesOf,
   setMountApart,
   stepMount,
   takeMounts,
@@ -2729,13 +2730,20 @@ export const ListEditor: React.FC<{
   };
 
   const removeGone = (row: GoneRow) => {
-    setGone((held) =>
-      held.filter((candidate) =>
-        row.choiceId === undefined
-          ? candidate.unitId !== row.unitId
-          : candidate.choiceId !== row.choiceId,
-      ),
-    );
+    if (row.choiceId === undefined) {
+      const lost = new Set([
+        row.unitId,
+        ...ridesOf(units, row.unitId).map((ride) => ride.key),
+      ]);
+      setUnits((held) => withoutUnit(held, row.unitId));
+      setGone((held) =>
+        held.filter((candidate) => !lost.has(candidate.unitId)),
+      );
+    } else {
+      setGone((held) =>
+        held.filter((candidate) => candidate.choiceId !== row.choiceId),
+      );
+    }
     changed();
   };
 
