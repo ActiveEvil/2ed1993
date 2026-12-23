@@ -18,8 +18,10 @@ import {
   choicePrices,
   fromSavedRows,
   priceNotes,
+  rowsFromShared,
   toSaveDocument,
 } from "@/lib/saved-list";
+import { isShareToken, newShareToken } from "@/lib/share-link";
 import { pricingCases } from "@/scripts/builder/pricing-cases";
 
 export type SavedListCase = {
@@ -1262,6 +1264,64 @@ export const savedListCases: SavedListCase[] = [
         ),
         ...differences(read(document).list.warningsMuted, true, "read back"),
         ...differences(fields(build(units)), [false, null, null, null], "none"),
+      ];
+    },
+  },
+  {
+    id: "sl-30",
+    label:
+      "a shared list reads as its owner's does, with the token for its id; no list reads as none",
+    source: "LB-125, LB-295",
+    run: () => {
+      const units = pricingUnits("q-i");
+      const document = build(units, [], listOf(5, units[0]?.key ?? null));
+      const { id, units: rows, choices, ...list } = document;
+      const token = newShareToken();
+      const shared = rowsFromShared(
+        JSON.parse(
+          JSON.stringify({
+            list,
+            units: rows,
+            choices,
+            saved_at: "2026-12-22T16:58:50.280707+00:00",
+          }),
+        ),
+        token,
+      );
+      if (!shared) return ["the shared list was not read"];
+      const own = read(document);
+      const visitor = fromSavedRows(shared.rows, []);
+      return [
+        ...differences(visitor.units, own.units, "units"),
+        ...differences(visitor.list, { ...own.list, id: token }, "list"),
+        ...differences(id === visitor.list.id, false, "the list's id"),
+        ...differences(
+          shared.savedAt,
+          "2026-12-22T16:58:50.280707+00:00",
+          "saved",
+        ),
+        ...differences(rowsFromShared(null, token), null, "none"),
+      ];
+    },
+  },
+  {
+    id: "sl-31",
+    label: "a token is 22 characters of base64url, and no two are alike",
+    source: "LB-295",
+    run: () => {
+      const tokens = Array.from({ length: 500 }, newShareToken);
+      return [
+        ...differences(tokens.every(isShareToken), true, "form"),
+        ...differences(new Set(tokens).size, 500, "alike"),
+        ...[
+          "",
+          "short",
+          `${tokens[0]}x`,
+          `${tokens[0]}\n`,
+          "+".repeat(22),
+        ].flatMap((text) =>
+          differences(isShareToken(text), false, JSON.stringify(text)),
+        ),
       ];
     },
   },

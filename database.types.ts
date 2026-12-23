@@ -4142,6 +4142,7 @@ export type Database = {
         Returns: undefined
       }
       save_list: { Args: { p_list: Json }; Returns: string }
+      shared_list: { Args: { p_token: string }; Returns: Json }
     }
     Enums: {
       psychic_power_decks:

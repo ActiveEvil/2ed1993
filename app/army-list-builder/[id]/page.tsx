@@ -42,7 +42,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
           <ListView
             {...read.editor}
             listRating={read.strategyRating}
-            editHref={`/army-list-builder/${id}/edit`}
+            owner={{ shareToken: read.shareToken }}
           />
         ) : (
           <div className={SECTION_CLASS}>

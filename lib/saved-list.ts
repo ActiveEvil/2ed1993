@@ -1,4 +1,4 @@
-import type { Database } from "@/database.types";
+import type { Database, Json } from "@/database.types";
 import { type Catalogue, setCounts, setsOf } from "@/lib/catalogue";
 import type {
   ListPrice,
@@ -949,19 +949,27 @@ const UNIT_COLUMNS =
 const CHOICE_COLUMNS =
   "id, unit_id, parent_id, kind, unit_profile_id, unit_option_id, via_unit_option_id, wargear_item_id, datafax_weapon_id, datafax_weapon_ammunition_id, datafax_location_id, wargear_card_id, vehicle_card_id, models, vehicles, levels, half, holder, holders, fitted, fitted_count, weapons, alternative, unit_profile_weapon_id, snapshot";
 
-export async function loadSavedList(
-  client: Client,
-  id: string,
-): Promise<{
+const loadRedirects = (client: Client) =>
+  client
+    .from("catalogue_redirects")
+    .select("table_name, old_id, new_id, reason");
+
+export type LoadedList = {
   rows: SavedRows;
   redirects: Redirect[];
   savedAt: string;
-} | null> {
+  shareToken?: string | null;
+};
+
+export async function loadSavedList(
+  client: Client,
+  id: string,
+): Promise<LoadedList | null> {
   const [list, units, redirects] = await Promise.all([
     client
       .from("saved_lists")
       .select(
-        "id, army_list_id, name, points_limit, mode, warnings_muted, include_white_dwarf, include_citadel_journal, variant_id, commander_unit_id, created_at, updated_at",
+        "id, army_list_id, name, points_limit, mode, warnings_muted, include_white_dwarf, include_citadel_journal, variant_id, commander_unit_id, share_token, created_at, updated_at",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -970,9 +978,7 @@ export async function loadSavedList(
       .select(UNIT_COLUMNS)
       .eq("list_id", id)
       .order("position"),
-    client
-      .from("catalogue_redirects")
-      .select("table_name, old_id, new_id, reason"),
+    loadRedirects(client),
   ]);
 
   assertNoQueryErrors(CONTEXT, list.error, units.error, redirects.error);
@@ -992,7 +998,7 @@ export async function loadSavedList(
 
   assertNoQueryErrors(CONTEXT, choices.error);
 
-  const { created_at, updated_at, ...listRow } = list.data;
+  const { created_at, updated_at, share_token, ...listRow } = list.data;
 
   return {
     rows: {
@@ -1002,7 +1008,44 @@ export async function loadSavedList(
     },
     redirects: redirects.data ?? [],
     savedAt: updated_at ?? created_at,
+    shareToken: share_token,
   };
+}
+
+// The function gives no list id, so the token stands in for it.
+export function rowsFromShared(
+  shared: Json,
+  token: string,
+): Pick<LoadedList, "rows" | "savedAt"> | null {
+  if (shared === null) return null;
+
+  const { list, units, choices, saved_at } = shared as unknown as {
+    list: Omit<SavedListRow, "id">;
+    units: SavedUnitRow[];
+    choices: SavedChoiceRow[];
+    saved_at: string;
+  };
+
+  return {
+    rows: { list: { ...list, id: token }, units, choices },
+    savedAt: saved_at,
+  };
+}
+
+export async function loadSharedList(
+  client: Client,
+  token: string,
+): Promise<LoadedList | null> {
+  const [shared, redirects] = await Promise.all([
+    client.rpc("shared_list", { p_token: token }),
+    loadRedirects(client),
+  ]);
+
+  assertNoQueryErrors(CONTEXT, shared.error, redirects.error);
+
+  const read = rowsFromShared(shared.data, token);
+
+  return read && { ...read, redirects: redirects.data ?? [] };
 }
 
 export async function saveList(

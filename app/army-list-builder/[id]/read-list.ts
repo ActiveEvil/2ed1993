@@ -3,10 +3,13 @@ import { dimensionsOf } from "@/components/ImageWithCredit";
 import type { Image } from "@/components/ImageWithCredit";
 import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
 import {
+  type LoadedList,
   checkAgainstCatalogue,
   fromSavedRows,
   loadSavedList,
+  loadSharedList,
 } from "@/lib/saved-list";
+import { isShareToken } from "@/lib/share-link";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export type Read =
@@ -17,6 +20,7 @@ export type Read =
       name: string;
       image: Image | null;
       strategyRating: number | null;
+      shareToken: string | null;
       editor: React.ComponentProps<typeof ListEditor>;
     };
 
@@ -29,26 +33,38 @@ export const NOTES: Record<Exclude<Read["state"], "ready">, string> = {
   unreadable: "The army list could not be read.",
 };
 
-export async function readList(id: string): Promise<Read> {
-  if (!UUID.test(id)) return { state: "missing" };
+type Client = Awaited<ReturnType<typeof supabaseServer>>;
 
+export const readList = async (id: string): Promise<Read> =>
+  UUID.test(id)
+    ? read((client) => loadSavedList(client, id))
+    : { state: "missing" };
+
+export const readSharedList = async (token: string): Promise<Read> =>
+  isShareToken(token)
+    ? read((client) => loadSharedList(client, token))
+    : { state: "missing" };
+
+async function read(
+  load: (client: Client) => Promise<LoadedList | null>,
+): Promise<Read> {
   const client = await supabaseServer();
 
-  let saved: Awaited<ReturnType<typeof loadSavedList>>;
+  let saved: LoadedList | null;
   try {
-    saved = await loadSavedList(client, id);
+    saved = await load(client);
   } catch {
     return { state: "failed" };
   }
   if (!saved) return { state: "missing" };
 
-  const read = fromSavedRows(saved.rows, saved.redirects);
-  const name = read.list.name;
+  const resolved = fromSavedRows(saved.rows, saved.redirects);
+  const name = resolved.list.name;
 
   const listIds = [
     ...new Set([
-      read.list.armyListId,
-      ...read.rows.units.map((unit) => unit.army_list_id),
+      resolved.list.armyListId,
+      ...resolved.rows.units.map((unit) => unit.army_list_id),
     ]),
   ];
   const catalogues = new Map<number, Catalogue>();
@@ -62,10 +78,10 @@ export async function readList(id: string): Promise<Read> {
   } catch {
     return { state: "unreadable", name };
   }
-  const own = catalogues.get(read.list.armyListId);
+  const own = catalogues.get(resolved.list.armyListId);
   if (!own) return { state: "unreadable", name };
 
-  const checked = checkAgainstCatalogue(read.rows, catalogues);
+  const checked = checkAgainstCatalogue(resolved.rows, catalogues);
 
   const { data: faction } = await client
     .from("factions")
@@ -81,6 +97,7 @@ export async function readList(id: string): Promise<Read> {
     name,
     strategyRating:
       faction?.strategy_rating ?? faction?.parent?.strategy_rating ?? null,
+    shareToken: saved.shareToken ?? null,
     image: art
       ? {
           src: `images/${art.file_name}`,
@@ -90,12 +107,12 @@ export async function readList(id: string): Promise<Read> {
         }
       : null,
     editor: {
-      list: read.list,
+      list: resolved.list,
       savedAt: saved.savedAt,
       units: checked.units,
-      gone: [...read.gone, ...checked.gone],
-      updated: [...new Set([...read.updated, ...checked.updated])],
-      snapshots: read.rows.units.map((unit) => [unit.id, unit.snapshot]),
+      gone: [...resolved.gone, ...checked.gone],
+      updated: [...new Set([...resolved.updated, ...checked.updated])],
+      snapshots: resolved.rows.units.map((unit) => [unit.id, unit.snapshot]),
       catalogues: [...catalogues],
     },
   };

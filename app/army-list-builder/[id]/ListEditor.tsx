@@ -1,5 +1,6 @@
 "use client";
 
+import { useSharing } from "./useSharing";
 import { ChipButton, MINUS } from "@/components/ChipButton";
 import {
   FIELD_CLASS,
@@ -2907,7 +2908,7 @@ const NOTHING = () => undefined;
 export const ListView: React.FC<
   React.ComponentProps<typeof ListEditor> & {
     listRating: number | null;
-    editHref: string;
+    owner?: { shareToken: string | null };
   }
 > = (props): React.JSX.Element => {
   const { list, gone } = props;
@@ -2956,6 +2957,7 @@ export const ListView: React.FC<
   const barWarning = muted ? null : warningsLine(warnings);
   const rating =
     commanderRating(catalogues, army, commander) ?? props.listRating;
+  const sharing = useSharing(list.id, props.owner?.shareToken ?? null);
 
   return (
     <>
@@ -2987,12 +2989,17 @@ export const ListView: React.FC<
               <span>{rating}</span>
             </div>
           )}
-          <Link
-            href={props.editHref}
-            className="inline-flex items-center min-h-11 underline underline-offset-4"
-          >
-            Edit
-          </Link>
+          {props.owner && (
+            <>
+              <Link
+                href={`/army-list-builder/${list.id}/edit`}
+                className="inline-flex items-center min-h-11 underline underline-offset-4"
+              >
+                Edit
+              </Link>
+              {sharing.control}
+            </>
+          )}
         </div>
         {barWarning && (
           <div className="basis-full">
@@ -3001,6 +3008,7 @@ export const ListView: React.FC<
             </WarningStrip>
           </div>
         )}
+        {props.owner && sharing.panel}
       </div>
       {groups.every((group) => group.count === 0) && (
         <div className={SECTION_CLASS}>
