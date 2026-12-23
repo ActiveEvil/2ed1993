@@ -137,6 +137,7 @@ import { commanderRating } from "@/lib/requirements";
 import {
   type GoneRow,
   type SavedList,
+  SavedSinceError,
   priceNotes,
   saveList,
   toSaveDocument,
@@ -2540,6 +2541,7 @@ export const ListEditor: React.FC<{
   const [unsaved, setUnsaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [savedSince, setSavedSince] = useState(false);
   const [loaded] = useState(() => ({
     savedAt: props.savedAt,
     gone: props.gone,
@@ -2747,11 +2749,12 @@ export const ListEditor: React.FC<{
     changed();
   };
 
-  const save = async () => {
+  const save = async (over = false) => {
     if (busy.current) return;
     busy.current = true;
     setPending(true);
     setNote(null);
+    setSavedSince(false);
     const mark = changes.current;
     const document = toSaveDocument(
       { ...list, commanderUnitKey: commander, warningsMuted: muted },
@@ -2768,11 +2771,19 @@ export const ListEditor: React.FC<{
     );
     let savedAt: string;
     try {
-      savedAt = await saveList(supabaseBrowser, document);
-    } catch {
+      savedAt = await saveList(
+        supabaseBrowser,
+        document,
+        over ? undefined : base,
+      );
+    } catch (error) {
       busy.current = false;
       setPending(false);
-      setNote("The list could not be saved.");
+      if (error instanceof SavedSinceError) {
+        setSavedSince(true);
+      } else {
+        setNote("The list could not be saved.");
+      }
       return;
     }
     setSnapshots(
@@ -2797,7 +2808,13 @@ export const ListEditor: React.FC<{
     setMuted(list.warningsMuted);
     setUnsaved(false);
     setNote(null);
+    setSavedSince(false);
     removeDraft(draftStorage(), list.id);
+  };
+
+  const reload = () => {
+    removeDraft(draftStorage(), list.id);
+    window.location.reload();
   };
 
   return (
@@ -2848,7 +2865,7 @@ export const ListEditor: React.FC<{
             <button
               type="button"
               disabled={pending}
-              onClick={save}
+              onClick={() => save()}
               className={PRIMARY_BUTTON_CLASS}
             >
               {pending ? "Saving list" : "Save list"}
@@ -2873,6 +2890,27 @@ export const ListEditor: React.FC<{
         {note && (
           <div className="basis-full">
             <Note note={note} />
+          </div>
+        )}
+        {savedSince && (
+          <div className="basis-full flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Note note="The list has been saved elsewhere since it was opened here." />
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => save(true)}
+              className={TEXT_BUTTON_CLASS}
+            >
+              Save anyway
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={reload}
+              className={TEXT_BUTTON_CLASS}
+            >
+              Discard changes and reload
+            </button>
           </div>
         )}
       </div>

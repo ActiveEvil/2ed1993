@@ -1051,11 +1051,22 @@ export async function loadSharedList(
   return read && { ...read, redirects: redirects.data ?? [] };
 }
 
+const SAVED_SINCE = "SL001";
+
+export class SavedSinceError extends Error {}
+
 export async function saveList(
   client: Client,
   document: SaveDocument,
+  base?: string,
 ): Promise<string> {
-  const { data, error } = await client.rpc("save_list", { p_list: document });
+  const { data, error } = await client.rpc("save_list", {
+    p_list: base === undefined ? document : { ...document, base },
+  });
+
+  if (error?.code === SAVED_SINCE) {
+    throw new SavedSinceError(`${CONTEXT}: ${error.message}`, { cause: error });
+  }
 
   assertNoQueryErrors(CONTEXT, error);
 
