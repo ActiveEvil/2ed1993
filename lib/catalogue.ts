@@ -263,6 +263,8 @@ export async function loadCatalogue(client: Client, listId: number) {
     listDecks,
     availabilities,
     vehicleCardEligibility,
+    wargearCards,
+    vehicleCards,
   ] = await Promise.all([
     loadList(client, listId),
     loadBands(client, listId),
@@ -287,6 +289,8 @@ export async function loadCatalogue(client: Client, listId: number) {
     loadListDecks(client, listId),
     loadAvailabilities(client),
     loadVehicleCardEligibility(client),
+    loadWargearCards(client),
+    loadVehicleCards(client),
   ]);
 
   assertNoQueryErrors(
@@ -314,6 +318,8 @@ export async function loadCatalogue(client: Client, listId: number) {
     listDecks.error,
     availabilities.error,
     vehicleCardEligibility.error,
+    wargearCards.error,
+    vehicleCards.error,
   );
 
   if (!list.data) {
@@ -354,22 +360,12 @@ export async function loadCatalogue(client: Client, listId: number) {
     (items.data ?? []).map((item) => item.special_rule_id),
   );
 
-  const [weapons, specialRules, wargearCards, vehicleCards] = await Promise.all(
-    [
-      loadWeapons(client, weaponIds),
-      loadSpecialRules(client, ruleIds),
-      loadWargearCards(client),
-      loadVehicleCards(client),
-    ],
-  );
+  const [weapons, specialRules] = await Promise.all([
+    loadWeapons(client, weaponIds),
+    loadSpecialRules(client, ruleIds),
+  ]);
 
-  assertNoQueryErrors(
-    CONTEXT,
-    weapons.error,
-    specialRules.error,
-    wargearCards.error,
-    vehicleCards.error,
-  );
+  assertNoQueryErrors(CONTEXT, weapons.error, specialRules.error);
 
   return {
     list: list.data,

@@ -168,6 +168,7 @@ const LABEL_CLASS = "font-subtitle text-xs uppercase tracking-widest";
 const INDENTS = ["", "pl-6", "pl-12", "pl-18", "pl-24"];
 const GONE_NOTE = "No longer in the army list.";
 const KEPT = "carried as well as the";
+const NAME_PAUSE = 200;
 
 const whyOff = (line: OfferedLine) =>
   line.disabled && `${line.disabled.option} is off.`;
@@ -608,7 +609,18 @@ const UnitBlock: React.FC<{
     (named ? renameRef.current : nameRef.current)?.focus();
   }, [named]);
 
+  const pausing = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(pausing.current), []);
+
+  const commitName = (typed: string) => {
+    clearTimeout(pausing.current);
+    if (withGivenName(unit, typed).givenName === unit.givenName) return;
+    onChange(unit.key, (held) => withGivenName(held, typed));
+  };
+
   const rename = (next: string | null) => {
+    if (next === null && naming !== null) commitName(naming);
     renamed.current = true;
     setNaming(next);
   };
@@ -619,9 +631,6 @@ const UnitBlock: React.FC<{
   const models = modelsLine(catalogues, unit);
   const packs = battlePackLines(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
-  const panel = optionPanel(catalogues, unit);
-  const offer = cardOffer(catalogues, list, unit, army);
-  const vehicleOffer = vehicleCardOffer(catalogues, list, unit);
   const groups = blockGroups(
     catalogues,
     list,
@@ -631,19 +640,43 @@ const UnitBlock: React.FC<{
     prices,
     commander,
   );
-  const rides = rideOffer(catalogues, list, unit, army);
-  const mounts = mountOffer(catalogues, list, unit, army, prices);
-  const joins = joinOffer(catalogues, list, unit, army);
-  const command = commanderOffer(catalogues, list, unit, army, commander);
-  const offers = Boolean(
-    panel ||
-    offer.length > 0 ||
-    vehicleOffer ||
-    rides ||
-    mounts ||
-    joins ||
-    command,
-  );
+  const offering = {
+    panel: () => optionPanel(catalogues, unit),
+    cards: () => cardOffer(catalogues, list, unit, army),
+    vehicle: () => vehicleCardOffer(catalogues, list, unit),
+    rides: () => rideOffer(catalogues, list, unit, army),
+    mounts: () => mountOffer(catalogues, list, unit, army, prices),
+    joins: () => joinOffer(catalogues, list, unit, army),
+    command: () => commanderOffer(catalogues, list, unit, army, commander),
+  };
+  const shown = !stated && open;
+  const panel = shown ? offering.panel() : null;
+  const offer = shown ? offering.cards() : [];
+  const vehicleOffer = shown ? offering.vehicle() : null;
+  const rides = shown ? offering.rides() : null;
+  const mounts = shown ? offering.mounts() : null;
+  const joins = shown ? offering.joins() : null;
+  const command = shown ? offering.command() : null;
+  const offers = shown
+    ? Boolean(
+        panel ||
+        offer.length > 0 ||
+        vehicleOffer ||
+        rides ||
+        mounts ||
+        joins ||
+        command,
+      )
+    : !stated &&
+      Boolean(
+        offering.panel() ||
+        offering.cards().length > 0 ||
+        offering.vehicle() ||
+        offering.rides() ||
+        offering.mounts() ||
+        offering.joins() ||
+        offering.command(),
+      );
   const panelGroups = [
     ...(panel?.groups ?? []),
     ...((rides || mounts || joins || command) &&
@@ -651,11 +684,11 @@ const UnitBlock: React.FC<{
       ? [{ key: "special" as const, label: "Special", options: [] }]
       : []),
   ];
-  const pairs = panelPairs(catalogues, list, unit, army);
+  const pairs = shown ? panelPairs(catalogues, list, unit, army) : null;
 
   const cardRow = (group: OfferedCardGroup, card: OfferedCard, at: number) => {
     const reasonId = `reason-${unit.key}-${group.profileId}-${card.cardId}`;
-    const pair = pairs.cards.get(cardKey(group.profileId, card.cardId));
+    const pair = pairs?.cards.get(cardKey(group.profileId, card.cardId));
     return (
       <CardRow
         key={`card-${group.profileId}-${card.cardId}`}
@@ -715,10 +748,15 @@ const UnitBlock: React.FC<{
     );
   };
 
-  const vehicleRows = (of: UnitTaken) => {
-    const ofPanel = optionPanel(catalogues, of);
-    const ofOffer = vehicleCardOffer(catalogues, list, of);
-    const ofPairs = panelPairs(catalogues, list, of, army);
+  const vehicleRows = (
+    of: UnitTaken,
+    held = {
+      panel: optionPanel(catalogues, of),
+      offer: vehicleCardOffer(catalogues, list, of),
+      pairs: panelPairs(catalogues, list, of, army),
+    },
+  ) => {
+    const { panel: ofPanel, offer: ofOffer, pairs: ofPairs } = held;
     const vehicleCardRow = (card: OfferedVehicleCard, at: number) => {
       const pair = ofPairs.vehicleCards.get(card.cardId);
       const reasonId = `reason-${of.key}-vehicle-${card.cardId}`;
@@ -945,7 +983,7 @@ const UnitBlock: React.FC<{
 
     return { datafaxParts, vehicleDecks, broughtRows };
   };
-  const own = vehicleRows(unit);
+  const own = pairs && vehicleRows(unit, { panel, offer: vehicleOffer, pairs });
 
   const rideRows = () => {
     const at = rides?.head ? 1 : 0;
@@ -1807,7 +1845,8 @@ const UnitBlock: React.FC<{
             onChange={(event) => {
               const typed = event.target.value;
               setNaming(typed);
-              onChange(unit.key, (held) => withGivenName(held, typed));
+              clearTimeout(pausing.current);
+              pausing.current = setTimeout(() => commitName(typed), NAME_PAUSE);
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter") rename(null);
@@ -1927,7 +1966,7 @@ const UnitBlock: React.FC<{
                   ])}
                 {group.key === "wargear" &&
                   panel?.boughtBy === null &&
-                  own.datafaxParts(0)}
+                  own?.datafaxParts(0)}
                 {group.options.flatMap((offered) => {
                   const sentence = {
                     option: offered.option,
@@ -1984,7 +2023,7 @@ const UnitBlock: React.FC<{
                           <span className={FIGURE_CLASS}>{item.price}</span>
                         </>
                       )}
-                      {pairs.items.has(itemKey(item.slot)) ? (
+                      {pairs?.items.has(itemKey(item.slot)) ? (
                         <StepPair
                           line={pairs.items.get(itemKey(item.slot))!}
                           onStep={(by, holding) =>
@@ -2194,7 +2233,7 @@ const UnitBlock: React.FC<{
                           <span className={FIGURE_CLASS}>{offered.cost}</span>
                         </>
                       )}
-                      {pairs.options.has(offered.id) ? (
+                      {pairs?.options.has(offered.id) ? (
                         <StepPair
                           line={pairs.options.get(offered.id)!}
                           onStep={(by, holding) =>
@@ -2239,7 +2278,7 @@ const UnitBlock: React.FC<{
                       )}
                     </li>,
                     ...(offered.id === panel?.boughtBy
-                      ? own.broughtRows(1)
+                      ? (own?.broughtRows(1) ?? [])
                       : []),
                   ];
                 })}
@@ -2253,7 +2292,7 @@ const UnitBlock: React.FC<{
           {vehicleOffer && (panel?.boughtBy ?? null) === null && (
             <div className="flex flex-col gap-1">
               <p className={LABEL_CLASS}>{vehicleOffer.label}</p>
-              <ul className="flex flex-col gap-1">{own.vehicleDecks(0)}</ul>
+              <ul className="flex flex-col gap-1">{own?.vehicleDecks(0)}</ul>
             </div>
           )}
           {offer.map((group) => (

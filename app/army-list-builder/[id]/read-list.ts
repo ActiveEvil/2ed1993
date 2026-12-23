@@ -11,7 +11,9 @@ import {
   loadSharedList,
 } from "@/lib/saved-list";
 import { isShareToken } from "@/lib/share-link";
+import { supabase } from "@/lib/supabase";
 import { supabaseServer } from "@/lib/supabase-server";
+import { unstable_cache } from "next/cache";
 
 export type Read =
   | { state: "missing" | "failed" }
@@ -35,6 +37,13 @@ export const NOTES: Record<Exclude<Read["state"], "ready">, string> = {
 };
 
 type Client = Awaited<ReturnType<typeof supabaseServer>>;
+
+const cachedCatalogue = (listId: number, redirects: number) =>
+  unstable_cache(
+    () => loadCatalogue(supabase, listId),
+    ["catalogue", String(listId), String(redirects)],
+    { revalidate: 3600 },
+  )();
 
 export const readList = async (id: string): Promise<Read> =>
   UUID.test(id)
@@ -65,7 +74,10 @@ async function read(
   const catalogues = new Map<number, Catalogue>();
   let own: Catalogue | null;
   try {
-    own = await loadCatalogue(client, resolved.list.armyListId);
+    own = await cachedCatalogue(
+      resolved.list.armyListId,
+      saved.redirects.length,
+    );
     if (!own) return { state: "unreadable", name };
     catalogues.set(resolved.list.armyListId, own);
     const listIds = await loadAlliedLists(
@@ -75,7 +87,7 @@ async function read(
       own.allies,
     );
     const rows = await Promise.all(
-      listIds.map((listId) => loadCatalogue(client, listId)),
+      listIds.map((listId) => cachedCatalogue(listId, saved.redirects.length)),
     );
     rows.forEach((catalogue, index) => {
       if (catalogue) catalogues.set(listIds[index], catalogue);

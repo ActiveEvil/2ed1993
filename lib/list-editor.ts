@@ -1101,6 +1101,9 @@ function itemOffered(
   );
 }
 
+const opensNothing = (option: CatalogueOption) =>
+  !opensSection(option) || option.option_group === "support" || option.per_half;
+
 function openingOf(
   catalogue: Catalogue,
   unit: UnitTaken,
@@ -1110,11 +1113,7 @@ function openingOf(
   character: Character | null,
   excluded: ReadonlySet<number> = new Set(),
 ): Opening | null {
-  if (
-    !opensSection(option) ||
-    option.option_group === "support" ||
-    option.per_half
-  ) {
+  if (opensNothing(option)) {
     return null;
   }
   const sections = sectionsOf(catalogue, option)
@@ -1142,6 +1141,9 @@ function ownOpening(
   unit: UnitTaken,
   option: CatalogueOption,
 ): Opening | null {
+  if (opensNothing(option)) {
+    return null;
+  }
   const models = openerModels(held, unit, option);
   const opening =
     option.whole_unit || models > 0
@@ -4084,10 +4086,14 @@ function heldCards(
   if (!held) {
     return [];
   }
+  const grants = cardGrants(held);
+  if (grants.length === 0) {
+    return [];
+  }
   const counts = cardsHeld(catalogues, army);
   const name = holderName(catalogues, army, unit);
   const subject = name.charAt(0).toUpperCase() + name.slice(1);
-  return cardGrants(held).flatMap((option) => {
+  return grants.flatMap((option) => {
     const card = held.catalogue.wargearCards.find(
       (each) => each.id === option.wargear_card_id,
     );
