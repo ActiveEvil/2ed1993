@@ -1828,8 +1828,8 @@ export function reconcileItems(
   });
 }
 
-function locate(held: Held, unit: UnitTaken, slot: ItemSlot) {
-  for (const opening of openingsOf(held, unit)) {
+function locate(openings: Opening[], unit: UnitTaken, slot: ItemSlot) {
+  for (const opening of openings) {
     const part =
       opening.option.id === slot.viaOptionId &&
       opening.profileId === slot.profileId
@@ -1842,24 +1842,24 @@ function locate(held: Held, unit: UnitTaken, slot: ItemSlot) {
   return null;
 }
 
-export function stepItem(
-  catalogues: Catalogues,
+function itemStep(
+  held: Held,
+  openings: Opening[],
   unit: UnitTaken,
   slot: ItemSlot,
   by: 1 | -1,
-  holding = false,
-): UnitTaken {
-  const held = heldOf(catalogues, unit);
-  const found = held && locate(held, unit, slot);
-  if (!held || !found) {
-    return unit;
+  holding: boolean,
+): UnitTaken | null {
+  const found = locate(openings, unit, slot);
+  if (!found) {
+    return null;
   }
   const { opening, rule } = found;
   const taken = unit.items.find((each) => isSlot(each, slot));
   const count = taken?.holders ?? 0;
   if (by < 0) {
     return taken && !(holding && count <= 1)
-      ? reconcileItems(catalogues, {
+      ? {
           ...unit,
           items: withHolders(
             unit.items,
@@ -1867,8 +1867,8 @@ export function stepItem(
             rule.holder,
             rule.mode === "uniform" ? 0 : count - 1,
           ),
-        })
-      : unit;
+        }
+      : null;
   }
   const next = rule.mode === "uniform" ? rule.holders : count + 1;
   if (
@@ -1881,20 +1881,18 @@ export function stepItem(
         ?.affiliation_id ?? null,
     )
   ) {
-    return unit;
+    return null;
   }
   const start =
     taken || opening.character
       ? unit
       : clearBeside(held, unit, opening.option, false);
   const items = withHolders(start.items, slot, rule.holder, next);
-  const settle = (chosen: ItemTaken[]) =>
-    reconcileItems(catalogues, { ...start, items: chosen });
   if (allowed(held.catalogue, unit, opening, items)) {
-    return settle(items);
+    return { ...start, items };
   }
   if (holding || rule.mode === "pooled") {
-    return unit;
+    return null;
   }
   for (const donor of [...start.items].reverse()) {
     const part = inSlot(donor, opening)
@@ -1911,10 +1909,23 @@ export function stepItem(
       donorRule.mode === "uniform" ? 0 : donor.holders - 1,
     );
     if (allowed(held.catalogue, unit, opening, moved)) {
-      return settle(moved);
+      return { ...start, items: moved };
     }
   }
-  return unit;
+  return null;
+}
+
+export function stepItem(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  slot: ItemSlot,
+  by: 1 | -1,
+  holding = false,
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const next =
+    held && itemStep(held, openingsOf(held, unit), unit, slot, by, holding);
+  return next ? reconcileItems(catalogues, next) : unit;
 }
 
 export const takeItem = (
@@ -2636,7 +2647,7 @@ export function optionPanel(
                   : wordedItem(catalogue, item),
                 price: item.points === null ? null : formatPoints(item.points),
                 taken: unit.items.some((taken) => isSlot(taken, slot)),
-                open: stepItem(catalogues, unit, slot, 1) !== unit,
+                open: itemStep(held, openings, unit, slot, 1, false) !== null,
               };
             }),
         }))
@@ -2842,6 +2853,25 @@ export function optionPanel(
         boughtBy,
         groups: shown,
       };
+}
+
+export function hasOptionPanel(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+): boolean {
+  const held = heldOf(catalogues, unit);
+  if (!held) {
+    return false;
+  }
+  const byGroup = offeredByGroup(held, unit);
+  return (
+    PANEL_GROUPS.some(([key]) =>
+      byGroup[key].some((option) => optionIn(held, option.id) !== undefined),
+    ) ||
+    offeredSets(catalogues, unit).length > 0 ||
+    ((held.vehicle?.viaOptionId ?? null) === null &&
+      datafaxOffer(catalogues, held, unit).length > 0)
+  );
 }
 
 export function inPanelOrder(catalogues: Catalogues, unit: UnitTaken) {
@@ -3180,7 +3210,8 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
   if (!held) {
     return [];
   }
-  return openingsOf(held, unit).flatMap((opening) =>
+  const openings = openingsOf(held, unit);
+  return openings.flatMap((opening) =>
     opening.sections.flatMap(({ section, items }) =>
       items.flatMap((item): ItemLine[] => {
         const slot = slotOf(opening, item.id);
@@ -3209,10 +3240,12 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
                 ? NO_PRICE
                 : formatPoints(item.points * taken.holders),
             stepped,
-            more: stepped && stepItem(catalogues, unit, slot, 1) !== unit,
+            more:
+              stepped &&
+              itemStep(held, openings, unit, slot, 1, false) !== null,
             holdFewer: stepped && taken.holders > 1,
             holdMore:
-              stepped && stepItem(catalogues, unit, slot, 1, true) !== unit,
+              stepped && itemStep(held, openings, unit, slot, 1, true) !== null,
           },
         ];
       }),

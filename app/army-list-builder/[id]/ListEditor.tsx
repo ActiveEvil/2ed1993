@@ -54,6 +54,7 @@ import {
   dropDatafax,
   dropOption,
   fitDatafax,
+  hasOptionPanel,
   inPanelOrder,
   isGoneChoice,
   itemKey,
@@ -669,7 +670,7 @@ const UnitBlock: React.FC<{
       )
     : !stated &&
       Boolean(
-        offering.panel() ||
+        hasOptionPanel(catalogues, unit) ||
         offering.cards().length > 0 ||
         offering.vehicle() ||
         offering.rides() ||
