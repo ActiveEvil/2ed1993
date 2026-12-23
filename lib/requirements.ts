@@ -415,6 +415,24 @@ const commandingModels = (
   return [...fielded, ...upgraded];
 };
 
+// LB-122 · Later
+export function commanderRating(
+  catalogues: ReadonlyMap<number, Catalogue>,
+  units: UnitTaken[],
+  commanderKey: string | null,
+): number | null {
+  const unit = units.find((each) => each.key === commanderKey);
+  const catalogue = unit && catalogues.get(unit.listId);
+  if (!unit || !catalogue) {
+    return null;
+  }
+  return (
+    commandingModels(catalogue, unit, true).find(
+      (profile) => typeof profile.strategy_rating === "number",
+    )?.strategy_rating ?? null
+  );
+}
+
 const highest = (candidates: Candidate[]) => {
   const top = Math.max(...candidates.map((candidate) => candidate.leadership));
   return candidates.filter((candidate) => candidate.leadership === top);

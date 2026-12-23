@@ -23,6 +23,8 @@ export type SavedList = {
 };
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
+const LINK_CLASS =
+  "inline-flex items-center min-h-11 underline underline-offset-4";
 
 const pointsLabel = (points: number): string =>
   points === 1 ? "1 point" : `${points.toLocaleString("en-GB")} points`;
@@ -113,12 +115,7 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
               <div className="flex flex-col md:flex-row items-start md:items-center gap-2 md:gap-8">
                 <div className="flex flex-col gap-1 min-w-0 grow">
                   <h2 className="font-subtitle text-lg leading-tight">
-                    <Link
-                      className="hover:underline underline-offset-4"
-                      href={`/army-list-builder/${list.id}`}
-                    >
-                      {list.name}
-                    </Link>
+                    {list.name}
                   </h2>
                   <p>{list.armyList}</p>
                 </div>
@@ -126,23 +123,39 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
                   <p>{pointsLabel(list.points)}</p>
                   <p className={EYEBROW_CLASS}>{savedLabel(list.saved)}</p>
                 </div>
-                {confirming !== list.id && (
-                  <button
-                    ref={(element) => {
-                      if (element) {
-                        deleteRefs.current.set(list.id, element);
-                      } else {
-                        deleteRefs.current.delete(list.id);
-                      }
-                    }}
-                    type="button"
-                    disabled={pending}
-                    onClick={() => confirmDelete(list.id)}
-                    className={clsx(TEXT_BUTTON_CLASS, "shrink-0")}
+                <div className="flex shrink-0 gap-x-6">
+                  <Link
+                    href={`/army-list-builder/${list.id}`}
+                    aria-label={`View ${list.name}`}
+                    className={LINK_CLASS}
                   >
-                    Delete
-                  </button>
-                )}
+                    View
+                  </Link>
+                  <Link
+                    href={`/army-list-builder/${list.id}/edit`}
+                    aria-label={`Edit ${list.name}`}
+                    className={LINK_CLASS}
+                  >
+                    Edit
+                  </Link>
+                  {confirming !== list.id && (
+                    <button
+                      ref={(element) => {
+                        if (element) {
+                          deleteRefs.current.set(list.id, element);
+                        } else {
+                          deleteRefs.current.delete(list.id);
+                        }
+                      }}
+                      type="button"
+                      disabled={pending}
+                      onClick={() => confirmDelete(list.id)}
+                      className={TEXT_BUTTON_CLASS}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
               {confirming === list.id && (
                 <div
@@ -178,10 +191,7 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
         </ul>
       )}
       <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
-        <Link
-          href="/account"
-          className="inline-flex items-center min-h-11 underline underline-offset-4"
-        >
+        <Link href="/account" className={LINK_CLASS}>
           Account
         </Link>
       </div>

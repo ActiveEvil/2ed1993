@@ -67,7 +67,7 @@ import {
   transportOption,
 } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
-import { bandShares } from "@/lib/totals";
+import { type BandLimit, bandLimit, bandShares } from "@/lib/totals";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;
 type Entry = Catalogue["entries"][number];
@@ -515,11 +515,21 @@ export function unitToAdd(
   };
 }
 
-export function bandNote(count: number, points: number, priced: boolean) {
+const figure = (value: number) => value.toLocaleString("en-GB");
+
+export function bandNote(
+  count: number,
+  points: number,
+  priced: boolean,
+  limit: BandLimit | null = null,
+) {
+  const held = limit
+    ? `${figure(points)} of ${limit.kind} ${figure(limit.points)} points`
+    : formatPoints(points);
   if (count === 0) {
-    return points > 0 && priced ? formatPoints(points) : null;
+    return points > 0 && priced ? held : null;
   }
-  return `${count} ${count === 1 ? "unit" : "units"} · ${priced ? formatPoints(points) : "not priced"}`;
+  return `${count} ${count === 1 ? "unit" : "units"} · ${priced ? held : "not priced"}`;
 }
 
 export function bandGroups(
@@ -602,7 +612,14 @@ export function bandGroups(
       gone: lost,
       count,
       points,
-      note: bandNote(count, points, priced),
+      note: bandNote(
+        count,
+        points,
+        priced,
+        host && bandId !== null
+          ? bandLimit(host, bandId, list.pointsLimit, list.variantId)
+          : null,
+      ),
       lines: [],
     };
   };
@@ -837,6 +854,13 @@ export function listTotal(prices: ListPrice, gone: GoneRow[]): number {
 
 const choicesLine = (count: number) =>
   `${count} ${count === 1 ? "choice" : "choices"} not yet made`;
+
+// LB-127 · Later (3)
+export const somethingToSave = (
+  unsaved: boolean,
+  priceChanges: number,
+  moved: number,
+): boolean => unsaved || priceChanges > 0 || moved > 0;
 
 export function summaryLine(
   list: SavedList,

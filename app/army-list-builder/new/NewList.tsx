@@ -63,7 +63,7 @@ export const NewList: React.FC<{
       return;
     }
 
-    router.replace(`/army-list-builder/${data.id}`);
+    router.replace(`/army-list-builder/${data.id}/edit`);
     router.refresh();
   };
 

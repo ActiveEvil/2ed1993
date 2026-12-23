@@ -106,6 +106,28 @@ const variantOf = (catalogue: Catalogue, variantId?: number | null) =>
     (row) => row.kind === "army_variant" && row.id === variantId,
   )?.id ?? null;
 
+export type BandLimit = { kind: "min" | "max"; points: number };
+
+// LB-290 · Later (7)
+export function bandLimit(
+  catalogue: Catalogue,
+  bandId: number,
+  pointsLimit: number,
+  variantId: number | null = null,
+): BandLimit | null {
+  const band = catalogue.bands.find((row) => row.id === bandId);
+  if (!band || variantOf(catalogue, variantId) !== null) {
+    return null;
+  }
+  const percent = band.max_percent ?? band.min_percent ?? null;
+  return percent === null
+    ? null
+    : {
+        kind: percent === band.max_percent ? "max" : "min",
+        points: (pointsLimit * percent) / 100,
+      };
+}
+
 export function bandShares(
   catalogue: Catalogue,
   units: UnitTaken[],

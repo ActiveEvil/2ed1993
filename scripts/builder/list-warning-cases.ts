@@ -2,12 +2,15 @@ import type { Catalogue } from "@/lib/catalogue";
 import {
   bandGroups,
   bandNote,
+  somethingToSave,
   summaryLine,
   unitToAdd,
 } from "@/lib/list-editor";
 import { listWarnings, warningsLine } from "@/lib/list-warnings";
 import { type UnitTaken, priceList } from "@/lib/pricing";
+import { commanderRating } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
+import { bandLimit } from "@/lib/totals";
 import {
   type ListEditorCase,
   entry,
@@ -527,7 +530,7 @@ export const listWarningCases: ListEditorCase[] = [
           (group) => [group.name, group.note],
         ),
         [
-          ["Characters", "10pts"],
+          ["Characters", "10 of max 6 points"],
           ["Squads", "1 unit · 300pts"],
           ["Support", "50pts"],
         ],
@@ -584,6 +587,126 @@ export const listWarningCases: ListEditorCase[] = [
           ["Warlord: 2 of max 1.", null],
         ],
       );
+      return problems;
+    },
+  },
+  {
+    id: "LE-282",
+    label:
+      "a band's head sets its points against its limit, and a band with no limit stays as built",
+    source: "LB-290 · Later (7)",
+    run: () => {
+      const problems: string[] = [];
+      const heads = (listId: number, army: UnitTaken[], rest = {}) =>
+        bandGroups(
+          catalogues,
+          listOf({ armyListId: listId, ...rest }),
+          army,
+          [],
+          priceList(catalogues, army),
+        ).map((group) => [group.name, group.note]);
+      expect(problems, "max", heads(70, taking(70, [701, 702, 711])), [
+        ["Characters", "2 units · 110 of max 300 points"],
+        ["Squads", "1 unit · 10pts"],
+        ["Support", null],
+        ["Auxilia", null],
+      ]);
+      expect(
+        problems,
+        "min",
+        heads(80, taking(80, [801, 805]), { pointsLimit: 2000 }),
+        [
+          ["Characters", "1 unit · 100pts"],
+          ["Squads", "1 unit · 10 of min 500 points"],
+        ],
+      );
+      expect(problems, "nothing held", heads(80, taking(80, [801]))[1], [
+        "Squads",
+        null,
+      ]);
+      const variant = {
+        ...least,
+        requirements: [{ kind: "army_variant", id: 5 }],
+      } as unknown as Catalogue;
+      expect(problems, "limit", bandLimit(least, 82, 600), {
+        kind: "min",
+        points: 150,
+      });
+      expect(problems, "variant", bandLimit(variant, 82, 600, 5), null);
+      expect(problems, "no band", bandLimit(least, 81, 600), null);
+      const limit = { kind: "max" as const, points: 150 };
+      expect(
+        problems,
+        "points and no unit",
+        bandNote(0, 50, true, limit),
+        "50 of max 150 points",
+      );
+      expect(problems, "no points", bandNote(0, 0, true, limit), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-283",
+    label:
+      "the page's Strategy Rating is the commander's own where their profile holds one",
+    source: "LB-122 · Later",
+    run: () => {
+      const problems: string[] = [];
+      const rated = new Map([
+        [
+          80,
+          {
+            ...least,
+            units: least.units.map((unit) =>
+              unit.id === 801
+                ? {
+                    ...unit,
+                    unit_profiles: unit.unit_profiles.map((profile) => ({
+                      ...profile,
+                      strategy_rating: 5,
+                    })),
+                  }
+                : unit,
+            ),
+          } as unknown as Catalogue,
+        ],
+      ]);
+      const army = taking(80, [801, 802, 805]);
+      const [warlord, captain, pirates] = army.map((unit) => unit.key);
+      expect(problems, "own", commanderRating(rated, army, warlord), 5);
+      expect(
+        problems,
+        "none held",
+        commanderRating(rated, army, captain),
+        null,
+      );
+      expect(problems, "a squad", commanderRating(rated, army, pirates), null);
+      expect(
+        problems,
+        "no commander",
+        commanderRating(rated, army, null),
+        null,
+      );
+      expect(
+        problems,
+        "not in the army",
+        commanderRating(rated, [army[1]], warlord),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-284",
+    label:
+      "a list holds something to save while it has unsaved changes, a moved price or a moved row",
+    source: "LB-127 · Later (3)",
+    run: () => {
+      const problems: string[] = [];
+      expect(problems, "nothing", somethingToSave(false, 0, 0), false);
+      expect(problems, "unsaved", somethingToSave(true, 0, 0), true);
+      expect(problems, "a price", somethingToSave(false, 1, 0), true);
+      expect(problems, "a row", somethingToSave(false, 0, 2), true);
       return problems;
     },
   },

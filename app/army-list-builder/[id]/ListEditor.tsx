@@ -112,6 +112,7 @@ import {
   defaultName,
   GIVEN_NAME_MAX,
   shownName,
+  somethingToSave,
   withGivenName,
   unitToAdd,
   vehicleCardLines,
@@ -125,6 +126,7 @@ import {
   VEHICLE_CARD,
   priceList,
 } from "@/lib/pricing";
+import { commanderRating } from "@/lib/requirements";
 import {
   type GoneRow,
   type SavedList,
@@ -134,6 +136,7 @@ import {
 } from "@/lib/saved-list";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
@@ -148,7 +151,10 @@ const LEADER_CLASS =
   "grow shrink-0 basis-8 border-b-2 border-dotted border-leader-ink";
 const FIGURE_CLASS = "shrink-0 whitespace-nowrap";
 const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
-const PLAIN_CLASS = "py-2 text-lg";
+const ROW_CLASS = "py-2 text-lg";
+// LB-293
+const PLAIN_CLASS = "text-lg";
+const PLAIN_LINE_CLASS = "flex items-baseline gap-x-3 text-lg";
 const REASON_CLASS = "-mt-1 pb-2 text-sm";
 const LABEL_CLASS = "font-subtitle text-xs uppercase tracking-widest";
 const INDENTS = ["", "pl-6", "pl-12", "pl-18", "pl-24"];
@@ -368,7 +374,7 @@ const CardRow: React.FC<
   const off = !card.taken && !card.open;
   return (
     <li className={clsx("flex flex-col gap-1", indent)}>
-      <div className={LINE_CLASS}>
+      <div className={bare ? PLAIN_LINE_CLASS : LINE_CLASS}>
         <div className={clsx("min-w-0", off && "opacity-60")}>
           {card.name}
           <MagazineMark source={card.source} />
@@ -483,14 +489,15 @@ const figure = (price: string | null) =>
 const Labelled: React.FC<{
   label: string;
   repeated: boolean;
+  close: boolean;
   children: React.ReactNode;
-}> = ({ label, repeated, children }): React.JSX.Element => (
+}> = ({ label, repeated, close, children }): React.JSX.Element => (
   <div className="flex flex-col md:flex-row md:items-baseline md:gap-x-3">
     <dt
       className={clsx(
         LABEL_CLASS,
         "md:shrink-0 md:w-24",
-        !repeated && "pt-2 md:pt-0",
+        !repeated && (close ? "pt-1 md:pt-0" : "pt-2 md:pt-0"),
       )}
     >
       <span className={clsx(repeated && "sr-only")}>{label}</span>
@@ -545,6 +552,7 @@ const UnitBlock: React.FC<{
   onCommander: (key: string | null) => void;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
+  stated?: boolean;
 }> = ({
   unit,
   army,
@@ -561,6 +569,7 @@ const UnitBlock: React.FC<{
   onCommander,
   onRemoveUnit,
   onRemoveGone,
+  stated = false,
 }): React.JSX.Element => {
   const [open, setOpen] = useState(false);
   const moved = useRef(false);
@@ -596,6 +605,7 @@ const UnitBlock: React.FC<{
     setNaming(next);
   };
 
+  const plain = stated ? PLAIN_CLASS : ROW_CLASS;
   const name = shownName(catalogues, army, unit);
   const counts = countLines(catalogues, unit);
   const models = modelsLine(catalogues, unit);
@@ -1039,7 +1049,7 @@ const UnitBlock: React.FC<{
             const why = off && row.heldBy;
             const pack = row.half === "a" && (
               <li key={`join-${row.unitKey}`} className={INDENTS[1]}>
-                <div className={LINE_CLASS}>
+                <div className={PLAIN_LINE_CLASS}>
                   <HolderLinks
                     holders={[{ key: row.unitKey, name: row.name }]}
                   />
@@ -1209,7 +1219,13 @@ const UnitBlock: React.FC<{
   );
 
   const countedRow = (row: CountedRow, at: number) => [
-    <li key={`counted-${row.rowId}`} className={clsx(LINE_CLASS, INDENTS[at])}>
+    <li
+      key={`counted-${row.rowId}`}
+      className={clsx(
+        row.free || row.loads.length > 0 ? PLAIN_LINE_CLASS : LINE_CLASS,
+        INDENTS[at],
+      )}
+    >
       <div className="min-w-0">{row.name}</div>
       {figure(row.price)}
       {row.free || row.loads.length > 0
@@ -1303,7 +1319,13 @@ const UnitBlock: React.FC<{
             </li>,
           ]),
           ...mounts.mounts.map((line) => (
-            <li key={line.key} className={clsx(LINE_CLASS, INDENTS[1])}>
+            <li
+              key={line.key}
+              className={clsx(
+                line.stepped ? LINE_CLASS : PLAIN_LINE_CLASS,
+                INDENTS[1],
+              )}
+            >
               <div className="min-w-0">{line.label}</div>
               {figure(line.price)}
               {line.stepped && (
@@ -1415,11 +1437,11 @@ const UnitBlock: React.FC<{
   const blockLine = (each: BlockLine) => {
     const target = each.of ?? unit.key;
     if (each.kind === "plain") {
-      return <p className={PLAIN_CLASS}>{each.label}</p>;
+      return <p className={plain}>{each.label}</p>;
     }
     if (each.kind === "joins") {
       return (
-        <p className={PLAIN_CLASS}>
+        <p className={plain}>
           {each.line.verb}{" "}
           {each.line.battlePack && `the ${each.line.battlePack} of `}
           <HolderLinks holders={[each.line.target]} />
@@ -1429,16 +1451,27 @@ const UnitBlock: React.FC<{
     }
     if (each.kind === "joined") {
       return (
-        <p className={PLAIN_CLASS}>
+        <p className={plain}>
           <JoinedLine held={each.line} label={each.line.label} />
         </p>
+      );
+    }
+    // LB-293
+    if (stated) {
+      return each.kind === "starting" ? (
+        <p className={PLAIN_CLASS}>{each.line.label}</p>
+      ) : (
+        <div className={PLAIN_LINE_CLASS}>
+          <span className="min-w-0">{each.line.label}</span>
+          {figure(each.line.price)}
+        </div>
       );
     }
     if (each.kind === "starting") {
       const { line } = each;
       const set = line.set;
       if (!set) {
-        return <p className={PLAIN_CLASS}>{line.label}</p>;
+        return <p className={plain}>{line.label}</p>;
       }
       return (
         <div className={LINE_CLASS}>
@@ -1624,7 +1657,7 @@ const UnitBlock: React.FC<{
     if (each.kind === "mountApart") {
       const { line } = each;
       return (
-        <div className={LINE_CLASS}>
+        <div className={stated ? PLAIN_LINE_CLASS : LINE_CLASS}>
           <span className="min-w-0">{line.label}</span>
           {figure(line.price)}
         </div>
@@ -1698,21 +1731,30 @@ const UnitBlock: React.FC<{
         <span className={FIGURE_CLASS}>{priceLabel(price)}</span>
       </div>
       {packs
-        ? packs.map((line) => (
-            <p key={line} className={PLAIN_CLASS}>
+        ? packs.map((line, index) => (
+            <p
+              key={line}
+              className={clsx(
+                plain,
+                stated && index === packs.length - 1 && "pb-1",
+              )}
+            >
               {line}
             </p>
           ))
-        : models && <p className={PLAIN_CLASS}>{models}</p>}
-      {counts.map(countLine)}
-      {updated && (
-        <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
-      )}
+        : models && <p className={clsx(plain, stated && "pb-1")}>{models}</p>}
+      {!stated && counts.map(countLine)}
+      {updated && <p className={plain}>Updated since the list was saved.</p>}
       {groups.length > 0 && (
         <dl className="flex flex-col gap-1">
           {groups.map((group) =>
             group.lines.map((each, index) => (
-              <Labelled key={each.key} label={group.label} repeated={index > 0}>
+              <Labelled
+                key={each.key}
+                label={group.label}
+                repeated={index > 0}
+                close={stated}
+              >
                 {each.indent ? (
                   <div className={INDENTS[each.indent]}>{blockLine(each)}</div>
                 ) : (
@@ -1723,7 +1765,7 @@ const UnitBlock: React.FC<{
           )}
         </dl>
       )}
-      {toMake && <p className={PLAIN_CLASS}>{toMake}</p>}
+      {toMake && <p className={plain}>{toMake}</p>}
       {goneChoices.map((row) => (
         <div key={row.choiceId} className="flex flex-col gap-1">
           <div className={clsx(HEAD_CLASS, "py-2")}>
@@ -1732,13 +1774,15 @@ const UnitBlock: React.FC<{
             <span className={FIGURE_CLASS}>
               {formatPoints(row.snapshot.price)}
             </span>
-            <ChipButton
-              glyph={TIMES}
-              label={`Remove ${row.snapshot.name}`}
-              onClick={() => onRemoveGone(row)}
-            />
+            {!stated && (
+              <ChipButton
+                glyph={TIMES}
+                label={`Remove ${row.snapshot.name}`}
+                onClick={() => onRemoveGone(row)}
+              />
+            )}
           </div>
-          <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
+          <p className={plain}>{GONE_NOTE}</p>
         </div>
       ))}
       {naming !== null && (
@@ -1764,57 +1808,59 @@ const UnitBlock: React.FC<{
           />
         </div>
       )}
-      <div className={FOOT_CLASS}>
-        {offers &&
-          (open ? (
+      {!stated && (
+        <div className={FOOT_CLASS}>
+          {offers &&
+            (open ? (
+              <button
+                type="button"
+                onClick={() => toggle(false)}
+                className={TEXT_BUTTON_CLASS}
+              >
+                Close
+              </button>
+            ) : (
+              <button
+                ref={optionsRef}
+                type="button"
+                aria-label={`Options for ${name}`}
+                onClick={() => toggle(true)}
+                className={TEXT_BUTTON_CLASS}
+              >
+                Options
+              </button>
+            ))}
+          {naming === null ? (
             <button
+              ref={renameRef}
               type="button"
-              onClick={() => toggle(false)}
+              aria-label={`Rename ${name}`}
+              onClick={() => rename(unit.givenName ?? "")}
               className={TEXT_BUTTON_CLASS}
             >
-              Close
+              Rename
             </button>
           ) : (
             <button
-              ref={optionsRef}
               type="button"
-              aria-label={`Options for ${name}`}
-              onClick={() => toggle(true)}
+              onClick={() => rename(null)}
               className={TEXT_BUTTON_CLASS}
             >
-              Options
+              Done
             </button>
-          ))}
-        {naming === null ? (
-          <button
-            ref={renameRef}
-            type="button"
-            aria-label={`Rename ${name}`}
-            onClick={() => rename(unit.givenName ?? "")}
-            className={TEXT_BUTTON_CLASS}
-          >
-            Rename
-          </button>
-        ) : (
+          )}
+          <span className="grow" />
           <button
             type="button"
-            onClick={() => rename(null)}
+            aria-label={`Remove ${name}`}
+            onClick={() => onRemoveUnit(unit.key)}
             className={TEXT_BUTTON_CLASS}
           >
-            Done
+            Remove
           </button>
-        )}
-        <span className="grow" />
-        <button
-          type="button"
-          aria-label={`Remove ${name}`}
-          onClick={() => onRemoveUnit(unit.key)}
-          className={TEXT_BUTTON_CLASS}
-        >
-          Remove
-        </button>
-      </div>
-      {offers && open && (
+        </div>
+      )}
+      {!stated && offers && open && (
         <div className={PANEL_CLASS}>
           <h4
             ref={headingRef}
@@ -2083,7 +2129,7 @@ const UnitBlock: React.FC<{
                         : [
                             <li
                               key={offered.key}
-                              className={clsx(LINE_CLASS, INDENTS[level])}
+                              className={clsx(PLAIN_LINE_CLASS, INDENTS[level])}
                             >
                               <div className="min-w-0">
                                 <OptionSentence {...sentence} />
@@ -2247,6 +2293,7 @@ const Band: React.FC<{
   onCommander: (key: string | null) => void;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
+  stated?: boolean;
 }> = ({
   group,
   warnings,
@@ -2264,6 +2311,7 @@ const Band: React.FC<{
   onCommander,
   onRemoveUnit,
   onRemoveGone,
+  stated = false,
 }): React.JSX.Element => {
   const [open, setOpen] = useState(false);
   const moved = useRef(false);
@@ -2300,6 +2348,7 @@ const Band: React.FC<{
         onCommander={onCommander}
         onRemoveUnit={onRemoveUnit}
         onRemoveGone={onRemoveGone}
+        stated={stated}
       />
     )),
     ...group.gone.map((row) => (
@@ -2313,17 +2362,19 @@ const Band: React.FC<{
             {formatPoints(row.snapshot.total)}
           </span>
         </div>
-        <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
-        <div className={FOOT_CLASS}>
-          <span className="grow" />
-          <button
-            type="button"
-            onClick={() => onRemoveGone(row)}
-            className={TEXT_BUTTON_CLASS}
-          >
-            Remove
-          </button>
-        </div>
+        <p className={stated ? PLAIN_CLASS : ROW_CLASS}>{GONE_NOTE}</p>
+        {!stated && (
+          <div className={FOOT_CLASS}>
+            <span className="grow" />
+            <button
+              type="button"
+              onClick={() => onRemoveGone(row)}
+              className={TEXT_BUTTON_CLASS}
+            >
+              Remove
+            </button>
+          </div>
+        )}
       </>
     )),
   ];
@@ -2354,7 +2405,8 @@ const Band: React.FC<{
           </article>
         );
       })}
-      {group.lines.length > 0 &&
+      {!stated &&
+        group.lines.length > 0 &&
         (open ? (
           <div
             className={clsx(
@@ -2575,6 +2627,14 @@ export const ListEditor: React.FC<{
     [prices, units, snapshots],
   );
   const goneChoices = useMemo(() => gone.filter(isGoneChoice), [gone]);
+  const toSave = somethingToSave(unsaved || pending, was.size, updated.size);
+  const viewRef = useRef<HTMLAnchorElement>(null);
+  const saved = useRef(false);
+  useEffect(() => {
+    if (!saved.current || toSave) return;
+    saved.current = false;
+    viewRef.current?.focus();
+  }, [toSave]);
 
   const changed = () => {
     changes.current += 1;
@@ -2710,6 +2770,7 @@ export const ListEditor: React.FC<{
       setUnsaved(false);
       removeDraft(draftStorage(), list.id);
     }
+    saved.current = true;
     busy.current = false;
     setPending(false);
     router.refresh();
@@ -2769,14 +2830,24 @@ export const ListEditor: React.FC<{
           >
             {muted ? "Show warnings" : "Mute warnings"}
           </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={save}
-            className={PRIMARY_BUTTON_CLASS}
-          >
-            {pending ? "Saving list" : "Save list"}
-          </button>
+          {toSave ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={save}
+              className={PRIMARY_BUTTON_CLASS}
+            >
+              {pending ? "Saving list" : "Save list"}
+            </button>
+          ) : (
+            <Link
+              ref={viewRef}
+              href={`/army-list-builder/${list.id}`}
+              className={clsx(PRIMARY_BUTTON_CLASS, "inline-flex items-center")}
+            >
+              View list
+            </Link>
+          )}
         </div>
         {barWarning && (
           <div className="basis-full">
@@ -2819,6 +2890,142 @@ export const ListEditor: React.FC<{
           onCommander={nominate}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}
+        />
+      ))}
+    </>
+  );
+};
+
+const NOTHING = () => undefined;
+
+// LB-122 and its Laters, LB-293
+export const ListView: React.FC<
+  React.ComponentProps<typeof ListEditor> & {
+    listRating: number | null;
+    editHref: string;
+  }
+> = (props): React.JSX.Element => {
+  const { list, gone } = props;
+  const catalogues = useMemo<ReadonlyMap<number, Catalogue>>(
+    () => new Map(props.catalogues),
+    [props.catalogues],
+  );
+  const units = useMemo(
+    () => props.units.map((unit) => inPanelOrder(catalogues, unit)),
+    [catalogues, props.units],
+  );
+  const prices = useMemo(
+    () => priceList(catalogues, units),
+    [catalogues, units],
+  );
+  const groups = useMemo(
+    () => bandGroups(catalogues, list, units, gone, prices),
+    [catalogues, list, prices, units, gone],
+  );
+  const army = useMemo(() => orderForSaving(groups), [groups]);
+  const commander = useMemo(
+    () => reconcileCommander(catalogues, list, army, list.commanderUnitKey),
+    [army, catalogues, list],
+  );
+  const warnings = useMemo(
+    () => listWarnings(catalogues, list, army, gone, prices),
+    [army, catalogues, gone, list, prices],
+  );
+  const priceOf = useMemo(
+    () => new Map(prices.units.map((price) => [price.unitKey, price])),
+    [prices],
+  );
+  const was = useMemo(
+    () =>
+      new Map(
+        priceNotes(units, prices, new Map(props.snapshots)).map((priceNote) => [
+          priceNote.unitKey,
+          priceNote.was,
+        ]),
+      ),
+    [prices, units, props.snapshots],
+  );
+  const updated = useMemo(() => new Set(props.updated), [props.updated]);
+  const goneChoices = useMemo(() => gone.filter(isGoneChoice), [gone]);
+  const muted = list.warningsMuted;
+  const barWarning = muted ? null : warningsLine(warnings);
+  const rating =
+    commanderRating(catalogues, army, commander) ?? props.listRating;
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-4 md:px-8 py-4 border-b-4 border-frame -mb-1">
+        <div className="flex flex-col flex-1 basis-64 gap-1 min-w-0">
+          <p className={EYEBROW_CLASS}>
+            {catalogues.get(list.armyListId)?.list.name}
+          </p>
+          <p className="text-lg">
+            {summaryLine(
+              list,
+              prices,
+              gone,
+              listChoicesToMake(catalogues, units),
+              unnominated(catalogues, list, army, commander),
+              muted ? warnings.count : 0,
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {rating !== null && (
+            <div className="flex items-baseline gap-3">
+              <Link
+                href="/rules/how-to-play#Default_Strategy_Ratings"
+                className={clsx(LABEL_CLASS, "underline underline-offset-4")}
+              >
+                Strategy Rating
+              </Link>
+              <span>{rating}</span>
+            </div>
+          )}
+          <Link
+            href={props.editHref}
+            className="inline-flex items-center min-h-11 underline underline-offset-4"
+          >
+            Edit
+          </Link>
+        </div>
+        {barWarning && (
+          <div className="basis-full">
+            <WarningStrip>
+              <p>{barWarning}</p>
+            </WarningStrip>
+          </div>
+        )}
+      </div>
+      {groups.every((group) => group.count === 0) && (
+        <div className={SECTION_CLASS}>
+          <p className={NOTE_CLASS}>No units.</p>
+        </div>
+      )}
+      {groups.map((group) => (
+        <Band
+          key={group.key}
+          group={group}
+          warnings={
+            muted || group.bandId === null
+              ? []
+              : (warnings.bands.get(group.bandId) ?? [])
+          }
+          army={army}
+          list={list}
+          catalogues={catalogues}
+          prices={priceOf}
+          was={was}
+          updated={updated}
+          goneChoices={goneChoices}
+          onAdd={NOTHING}
+          onChange={NOTHING}
+          onArmy={NOTHING}
+          commander={commander}
+          onCommander={NOTHING}
+          onRemoveUnit={NOTHING}
+          onRemoveGone={NOTHING}
+          stated
         />
       ))}
     </>
