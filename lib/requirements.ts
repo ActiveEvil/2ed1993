@@ -105,6 +105,17 @@ const byVariant = (
     ? (variantId === row.variant_id) === row.under_variant
     : !row.under_variant);
 
+export const reassigns = (
+  row: Requirement,
+  mode: "rider" | "carried",
+  entry: { id: number; unit_category_id: number | null },
+) =>
+  row.kind === "band_reassignment" &&
+  row.mode === mode &&
+  (row.entry_id === entry.id ||
+    (row.unit_category_id !== null &&
+      row.unit_category_id === entry.unit_category_id));
+
 const attachmentRows = (
   catalogue: Catalogue,
   entryId: number,
@@ -692,13 +703,8 @@ const mountNotAllowed = (
     return refs(sideRows);
   }
   if (character) {
-    const bandRows = catalogue.requirements.filter(
-      (row) =>
-        row.kind === "band_reassignment" &&
-        row.mode === "rider" &&
-        (row.entry_id === entry.id ||
-          (row.unit_category_id !== null &&
-            row.unit_category_id === entry.unit_category_id)),
+    const bandRows = catalogue.requirements.filter((row) =>
+      reassigns(row, "rider", entry),
     );
     const band = entryOf(catalogues, rider)?.unit_category_id;
     if (!bandRows.some((row) => row.target_category_id === band)) {
@@ -966,13 +972,8 @@ const transportNotAllowed = (
     return [entryRef(unit.entryId)];
   }
   if (character) {
-    const carriedRows = catalogue.requirements.filter(
-      (row) =>
-        row.kind === "band_reassignment" &&
-        row.mode === "carried" &&
-        (row.entry_id === entry.id ||
-          (row.unit_category_id !== null &&
-            row.unit_category_id === entry.unit_category_id)),
+    const carriedRows = catalogue.requirements.filter((row) =>
+      reassigns(row, "carried", entry),
     );
     const band = entryOf(catalogues, carried)?.unit_category_id;
     return carriedRows.some((row) => row.target_category_id === band)

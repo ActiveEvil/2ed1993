@@ -111,7 +111,7 @@ const OPTION_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
   "surcharge",
 ]);
 
-export const NO_PRICE = "No price held";
+const NO_PRICE = "No price held";
 export const MUST_TAKE_ONE_OF = "Must take one of";
 
 export type GoneUnit = Extract<GoneRow, { choiceId?: undefined }>;
@@ -417,7 +417,7 @@ export const isGoneChoice = (row: GoneRow): row is GoneChoice =>
 export const priceLabel = (price: UnitPrice | undefined): string =>
   price?.complete ? formatPoints(price.total) : NO_PRICE;
 
-export function magazineOff(
+function magazineOff(
   list: SavedList,
   source: string | null,
 ): { initials: string; option: string } | null {
@@ -737,8 +737,8 @@ function onFoot(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
       );
 }
 
-export const FIRST_BATTLE_PACK = "First battle pack";
-export const SECOND_BATTLE_PACK = "Second battle pack";
+const FIRST_BATTLE_PACK = "First battle pack";
+const SECOND_BATTLE_PACK = "Second battle pack";
 
 const HALVES: Half[] = ["a", "b"];
 
@@ -888,7 +888,7 @@ export function summaryLine(
     : sentences.map((sentence) => `${sentence}.`).join(" ");
 }
 
-export function profileName(catalogues: Catalogues, profileId: number): string {
+function profileName(catalogues: Catalogues, profileId: number): string {
   for (const catalogue of catalogues.values()) {
     for (const unit of catalogue.units) {
       const profile = unit.unit_profiles.find((row) => row.id === profileId);
@@ -1773,7 +1773,7 @@ function movedItems(
   return items;
 }
 
-export function reconcileItems(
+function reconcileItems(
   catalogues: Catalogues,
   unit: UnitTaken,
   full: ItemTaken[] = [],
@@ -3350,10 +3350,7 @@ function withSets(unit: UnitTaken, sets: SetTaken[]): UnitTaken {
   return next;
 }
 
-export function reconcileSets(
-  catalogues: Catalogues,
-  unit: UnitTaken,
-): UnitTaken {
+function reconcileSets(catalogues: Catalogues, unit: UnitTaken): UnitTaken {
   if (!unit.sets) {
     return unit;
   }
@@ -3586,10 +3583,7 @@ function setControl(
 const setLabel = (kit: Kit) =>
   kit.weapons.map((piece) => piece.text).join(", ");
 
-export function offeredSets(
-  catalogues: Catalogues,
-  unit: UnitTaken,
-): OfferedSets[] {
+function offeredSets(catalogues: Catalogues, unit: UnitTaken): OfferedSets[] {
   const catalogue = catalogues.get(unit.listId);
   if (!catalogue) {
     return [];
@@ -5505,9 +5499,9 @@ const detached = (unit: UnitTaken): UnitTaken => {
   return rest;
 };
 
-export const LEADS_ONE_OF = "Leads one of";
+const LEADS_ONE_OF = "Leads one of";
 
-export const JOINS_ONE_OF = "Joins one of";
+const JOINS_ONE_OF = "Joins one of";
 
 type JoinMode = NonNullable<UnitTaken["attachedTo"]>["mode"];
 
@@ -5530,7 +5524,7 @@ export type JoinOffer = {
 };
 
 // LB-285
-export const commanders = (
+const commanders = (
   catalogues: Catalogues,
   list: SavedList,
   army: UnitTaken[],

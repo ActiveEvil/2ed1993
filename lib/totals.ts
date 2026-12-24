@@ -8,6 +8,7 @@ import {
   type UnitPrice,
   type UnitTaken,
 } from "@/lib/pricing";
+import { reassigns } from "@/lib/requirements";
 
 export type TotalsBreach = {
   kind: "points_limit" | "band_max" | "band_min" | "no_ally_row";
@@ -146,12 +147,10 @@ export function bandShares(
     ]),
   );
   const byKey = new Map(units.map((unit) => [unit.key, unit]));
-  const reassignments = catalogue.requirements.filter(
+  const underVariant = catalogue.requirements.filter(
     (row) =>
-      row.kind === "band_reassignment" &&
-      (row.mode === "rider" || row.mode === "carried") &&
-      (row.variant_id === null ||
-        (row.variant_id === variantId) === row.under_variant),
+      row.variant_id === null ||
+      (row.variant_id === variantId) === row.under_variant,
   );
 
   // b.11, LB-60, LB-63, LB-64: a unit of another list counts in the host's Support band only, or in none.
@@ -174,11 +173,13 @@ export function bandShares(
       return own;
     }
     const target = riderEntry.unit_category_id;
-    return reassignments.some(
+    return underVariant.some(
       (row) =>
-        row.mode === mode &&
         row.target_category_id === target &&
-        (row.entry_id === unit.entryId || row.unit_category_id === own),
+        reassigns(row, mode, {
+          id: unit.entryId,
+          unit_category_id: own ?? null,
+        }),
     )
       ? target
       : own;

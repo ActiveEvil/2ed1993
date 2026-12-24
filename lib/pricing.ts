@@ -267,7 +267,7 @@ export function upgradeTarget(
   );
 }
 
-export function substitutionCredit(
+function substitutionCredit(
   catalogue: Catalogue,
   unit: UnitTaken,
   reached: Entry,
@@ -1027,10 +1027,7 @@ function applyVehiclePercent(
   );
 }
 
-export function priceUnitBase(
-  catalogue: Catalogue,
-  unit: UnitTaken,
-): UnitPrice {
+function priceUnitBase(catalogue: Catalogue, unit: UnitTaken): UnitPrice {
   const draft: Draft = { lines: [], unpriced: [], pending: [] };
   const entry = catalogue.entries.find(
     (candidate) => candidate.id === unit.entryId,
@@ -1069,7 +1066,7 @@ const ENTRY_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
   "grade",
 ]);
 
-export function applyRideReplacement(
+function applyRideReplacement(
   catalogue: Catalogue,
   ride: UnitPrice,
   squad: UnitTaken,
@@ -1126,7 +1123,7 @@ function percentRows(catalogue: Catalogue, unit: UnitTaken): EntryOption[] {
   );
 }
 
-export function applySurcharge(
+function applySurcharge(
   catalogue: Catalogue,
   unit: UnitTaken,
   price: UnitPrice,

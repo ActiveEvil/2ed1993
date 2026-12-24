@@ -22,13 +22,6 @@ const loadBands = (client: Client, listId: number) =>
     .eq("army_list_id", listId)
     .order("position");
 
-const loadEntryGroups = (client: Client, listId: number) =>
-  client
-    .from("army_list_entry_groups")
-    .select("id, name, position")
-    .eq("army_list_id", listId)
-    .order("position");
-
 const loadEntries = (client: Client, listId: number) =>
   client
     .from("army_list_entries")
@@ -242,7 +235,6 @@ export async function loadCatalogue(client: Client, listId: number) {
   const [
     list,
     bands,
-    entryGroups,
     entries,
     entryOptions,
     requirements,
@@ -268,7 +260,6 @@ export async function loadCatalogue(client: Client, listId: number) {
   ] = await Promise.all([
     loadList(client, listId),
     loadBands(client, listId),
-    loadEntryGroups(client, listId),
     loadEntries(client, listId),
     loadEntryOptions(client, listId),
     loadRequirements(client, listId),
@@ -297,7 +288,6 @@ export async function loadCatalogue(client: Client, listId: number) {
     CONTEXT,
     list.error,
     bands.error,
-    entryGroups.error,
     entries.error,
     entryOptions.error,
     requirements.error,
@@ -370,7 +360,6 @@ export async function loadCatalogue(client: Client, listId: number) {
   return {
     list: list.data,
     bands: bands.data ?? [],
-    entryGroups: entryGroups.data ?? [],
     entries: entries.data ?? [],
     entryOptions: entryOptions.data ?? [],
     requirements: requirements.data ?? [],
