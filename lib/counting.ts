@@ -1,5 +1,5 @@
 import type { Catalogue } from "@/lib/catalogue";
-import { type RowRef, type UnitTaken, upgradeTarget } from "@/lib/pricing";
+import { type RowRef, type UnitTaken, sum, upgradeTarget } from "@/lib/pricing";
 
 type Rule = Catalogue["allowanceRules"][number];
 
@@ -51,9 +51,6 @@ const KIND_ORDER: AllowanceBreach["kind"][] = [
 const ref = (table: string, id: number): RowRef => ({ table, id });
 
 const refKey = (row: RowRef) => `${row.table}:${row.id}`;
-
-const sum = (values: number[]) =>
-  values.reduce((total, value) => total + value, 0);
 
 const distinctRefs = (rows: RowRef[]) => [
   ...new Map(rows.map((row) => [refKey(row), row])).values(),

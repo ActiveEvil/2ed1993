@@ -40,6 +40,7 @@ import {
   type VehicleCardTaken,
   type WargearCardTaken,
   type WeaponPutDown,
+  BASIS,
   VEHICLE_CARD,
   WEAPON,
   cardPoints,
@@ -50,6 +51,7 @@ import {
   pricedPerLocation,
   pricedPerWeapon,
   smallestSelection,
+  sum,
   upgradeTarget,
   vehicleCardRate,
   vehicleUnitOf,
@@ -73,23 +75,16 @@ type Catalogues = ReadonlyMap<number, Catalogue>;
 type Entry = Catalogue["entries"][number];
 type Section = Catalogue["sections"][number];
 
-const BASIS_PER_ENTRY = 1;
-const BASIS_PER_MODEL = 2;
-const BASIS_PER_BASE = 3;
-const BASIS_SEE_DATAFAX = 4;
-const BASIS_PER_MODEL_UPGRADE = 5;
-const BASIS_PER_MASTERY_LEVEL = 6;
-
 const UPGRADE_BASES: ReadonlySet<number | null> = new Set([
-  BASIS_PER_ENTRY,
-  BASIS_PER_MODEL,
-  BASIS_PER_BASE,
-  BASIS_PER_MODEL_UPGRADE,
+  BASIS.perEntry,
+  BASIS.perModel,
+  BASIS.perBase,
+  BASIS.perModelUpgrade,
 ]);
 
 const ONE_MODEL_BASES: ReadonlySet<number | null> = new Set([
-  BASIS_PER_MODEL,
-  BASIS_PER_MODEL_UPGRADE,
+  BASIS.perModel,
+  BASIS.perModelUpgrade,
 ]);
 
 const PANEL_GROUPS: [OptionGroup, string][] = [
@@ -324,9 +319,6 @@ export type ItemLine = {
   holdMore: boolean;
 };
 
-const sum = (values: number[]) =>
-  values.reduce((total, value) => total + value, 0);
-
 const entryOf = (catalogues: Catalogues, unit: UnitTaken) =>
   catalogues
     .get(unit.listId)
@@ -453,7 +445,7 @@ export function offeredLines(
     .filter(
       (entry) =>
         entry.unit_category_id === bandId &&
-        entry.points_basis_id !== BASIS_PER_MODEL_UPGRADE &&
+        entry.points_basis_id !== BASIS.perModelUpgrade &&
         !entry.profile_reference_only &&
         !entry.requires_rider,
     )
@@ -781,7 +773,7 @@ export function modelsLine(
   unit: UnitTaken,
 ): string | null {
   const entry = entryOf(catalogues, unit);
-  if (entry?.points_basis_id === BASIS_SEE_DATAFAX) {
+  if (entry?.points_basis_id === BASIS.seeDatafax) {
     return null;
   }
   const stepped = new Set(
@@ -1316,7 +1308,7 @@ function openingsOf(held: Held, unit: UnitTaken): Opening[] {
 
 function kindOf(held: Held, option: CatalogueOption): OptionKind {
   const row = priceRow(held.catalogue, held.entry.id, option.id);
-  if (row?.points_basis_id === BASIS_PER_MASTERY_LEVEL) {
+  if (row?.points_basis_id === BASIS.perMasteryLevel) {
     return "levels";
   }
   return option.whole_unit || (row?.points_percent ?? null) !== null
@@ -2021,6 +2013,22 @@ function trimPutDown(unit: UnitTaken): UnitTaken {
   return kept.length === putDown.length ? unit : withPutDown(unit, kept);
 }
 
+const putDown = (
+  held: Held,
+  unit: UnitTaken,
+  option: CatalogueOption,
+  rowId: number,
+): UnitTaken | null =>
+  putsDown(option) &&
+  startingRows(held.catalogue, option).some((row) => row.id === rowId) &&
+  !(unit.putDown ?? []).some((each) => each.rowId === rowId) &&
+  putDownVia(unit, option.id).length < standIns(unit, option.id)
+    ? withPutDown(unit, [
+        ...(unit.putDown ?? []),
+        { rowId, viaOptionId: option.id },
+      ])
+    : null;
+
 export function putDownWeapon(
   catalogues: Catalogues,
   unit: UnitTaken,
@@ -2029,20 +2037,7 @@ export function putDownWeapon(
 ): UnitTaken {
   const held = heldOf(catalogues, unit);
   const option = optionIn(held, optionId);
-  if (
-    !held ||
-    !option ||
-    !putsDown(option) ||
-    !startingRows(held.catalogue, option).some((row) => row.id === rowId) ||
-    (unit.putDown ?? []).some((each) => each.rowId === rowId) ||
-    putDownVia(unit, optionId).length >= standIns(unit, optionId)
-  ) {
-    return unit;
-  }
-  return withPutDown(unit, [
-    ...(unit.putDown ?? []),
-    { rowId, viaOptionId: optionId },
-  ]);
+  return (held && option && putDown(held, unit, option, rowId)) || unit;
 }
 
 export const takeBackWeapon = (unit: UnitTaken, rowId: number): UnitTaken =>
@@ -2054,18 +2049,47 @@ export const takeBackWeapon = (unit: UnitTaken, rowId: number): UnitTaken =>
     : unit;
 
 function pairedItem(
-  held: Held,
-  unit: UnitTaken,
+  openings: Opening[],
   option: CatalogueOption,
   weaponId: number,
 ): ItemSlot | null {
-  const opening = openingsOf(held, unit).find(
+  const opening = openings.find(
     (each) => each.character === null && each.option.id === option.id,
   );
   const item = opening?.sections
     .flatMap((part) => part.items)
     .find((each) => each.weapon_id === weaponId && each.armour_id === null);
   return opening && item ? slotOf(opening, item.id) : null;
+}
+
+function startingStep(
+  held: Held,
+  openings: Opening[],
+  unit: UnitTaken,
+  option: CatalogueOption,
+  rowId: number,
+  by: 1 | -1,
+): { next: UnitTaken; settles: boolean } | null {
+  const row = putsDown(option)
+    ? startingRows(held.catalogue, option).find((each) => each.id === rowId)
+    : undefined;
+  const slot = row && pairedItem(openings, option, row.weapon_id);
+  if (!slot) {
+    return null;
+  }
+  const down = (unit.putDown ?? []).some((each) => each.rowId === rowId);
+  const taken = unit.items.some((each) => isSlot(each, slot));
+  if (by > 0 ? !down : taken) {
+    const next = itemStep(held, openings, unit, slot, by, false);
+    return next && { next, settles: true };
+  }
+  const next =
+    by > 0
+      ? takeBackWeapon(unit, rowId)
+      : down
+        ? null
+        : putDown(held, unit, option, rowId);
+  return next && { next, settles: false };
 }
 
 export function stepStarting(
@@ -2077,27 +2101,14 @@ export function stepStarting(
 ): UnitTaken {
   const held = heldOf(catalogues, unit);
   const option = optionIn(held, optionId);
-  const row =
-    held && option && putsDown(option)
-      ? startingRows(held.catalogue, option).find((each) => each.id === rowId)
-      : undefined;
-  const slot =
-    held && option && row && pairedItem(held, unit, option, row.weapon_id);
-  if (!slot) {
+  const step =
+    held &&
+    option &&
+    startingStep(held, openingsOf(held, unit), unit, option, rowId, by);
+  if (!step) {
     return unit;
   }
-  const down = (unit.putDown ?? []).some((each) => each.rowId === rowId);
-  const taken = unit.items.some((each) => isSlot(each, slot));
-  if (by > 0) {
-    return down
-      ? takeBackWeapon(unit, rowId)
-      : stepItem(catalogues, unit, slot, 1);
-  }
-  return taken
-    ? stepItem(catalogues, unit, slot, -1)
-    : down
-      ? unit
-      : putDownWeapon(catalogues, unit, optionId, rowId);
+  return step.settles ? reconcileItems(catalogues, step.next) : step.next;
 }
 
 function inRuns(
@@ -2256,29 +2267,29 @@ function datafaxHeld(catalogues: Catalogues, unit: UnitTaken) {
 const picksOf = (picks: DatafaxPick[], rowId: number) =>
   picks.filter((pick) => pick.rowId === rowId).length;
 
-export function stepDatafax(
-  catalogues: Catalogues,
+function datafaxStep(
+  rows: DatafaxRow[],
+  picks: DatafaxPick[],
   unit: UnitTaken,
   rowId: number,
   by: 1 | -1,
-): UnitTaken {
-  const { rows, picks } = datafaxHeld(catalogues, unit);
+): UnitTaken | null {
   const row = rows.find((each) => each.id === rowId);
   if (!row || isFixed(row)) {
-    return unit;
+    return null;
   }
   const mine = picksOf(picks, rowId);
   if (by === -1) {
     const at = picks.map((pick) => pick.rowId).lastIndexOf(rowId);
     return mine === 0 || row === freeOf(rows, row)
-      ? unit
-      : withFittings(catalogues, {
+      ? null
+      : {
           ...unit,
           datafaxWeapons: settled(
             rows,
             picks.filter((_, index) => index !== at),
           ),
-        });
+        };
   }
   const members = groupOf(rows, row);
   const inGroup = (pick: DatafaxPick) =>
@@ -2286,21 +2297,29 @@ export function stepDatafax(
   const cap = groupCap(row);
   if (cap === 1) {
     return mine > 0
-      ? unit
-      : withFittings(catalogues, {
+      ? null
+      : {
           ...unit,
           datafaxWeapons: [
             ...picks.filter((pick) => !inGroup(pick)),
             newPick(row),
           ],
-        });
+        };
   }
   return picks.filter(inGroup).length < cap
-    ? withFittings(catalogues, {
-        ...unit,
-        datafaxWeapons: [...picks, newPick(row)],
-      })
-    : unit;
+    ? { ...unit, datafaxWeapons: [...picks, newPick(row)] }
+    : null;
+}
+
+export function stepDatafax(
+  catalogues: Catalogues,
+  unit: UnitTaken,
+  rowId: number,
+  by: 1 | -1,
+): UnitTaken {
+  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const next = datafaxStep(rows, picks, unit, rowId, by);
+  return next ? withFittings(catalogues, next) : unit;
 }
 
 export function dropDatafax(
@@ -2432,7 +2451,7 @@ function datafaxOffer(
     count: picksOf(picks, row.id),
     fixed: isFixed(row),
     stepped: groupCap(row) > 1,
-    open: stepDatafax(catalogues, unit, row.id, 1) !== unit,
+    open: datafaxStep(rows, picks, unit, row.id, 1) !== null,
     removable:
       !isFixed(row) && picksOf(picks, row.id) > 0 && row !== freeOf(rows, row),
     loads: loadsOf(row),
@@ -2596,7 +2615,7 @@ export function datafaxLines(
           : {
               swapped: 0,
               stepped: groupCap(row) > 1,
-              more: stepDatafax(catalogues, unit, row.id, 1) !== unit,
+              more: datafaxStep(rows, picks, unit, row.id, 1) !== null,
               holdFewer: false,
               holdMore: false,
             }),
@@ -2658,7 +2677,7 @@ export function optionPanel(
       const carried = !(unit.putDown ?? []).some(
         (each) => each.rowId === row.id,
       );
-      const slot = pairedItem(held, unit, option, row.weapon_id);
+      const slot = pairedItem(openings, option, row.weapon_id);
       const points =
         slot && catalogue.items.find((item) => item.id === slot.itemId)?.points;
       return {
@@ -2673,9 +2692,9 @@ export function optionPanel(
                   ? null
                   : formatPoints(points),
               fewer:
-                stepStarting(catalogues, unit, option.id, row.id, -1) !== unit,
+                startingStep(held, openings, unit, option, row.id, -1) !== null,
               more:
-                stepStarting(catalogues, unit, option.id, row.id, 1) !== unit,
+                startingStep(held, openings, unit, option, row.id, 1) !== null,
             }
           : null,
       };
@@ -2684,7 +2703,7 @@ export function optionPanel(
   const pairedOf = (option: CatalogueOption) =>
     putsDown(option)
       ? startingRows(catalogue, option).flatMap((row) => {
-          const slot = pairedItem(held, unit, option, row.weapon_id);
+          const slot = pairedItem(openings, option, row.weapon_id);
           return slot ? [slot.itemId] : [];
         })
       : [];
@@ -2763,7 +2782,7 @@ export function optionPanel(
                 row &&
                 row.points !== null &&
                 row.points_percent === null &&
-                row.points_basis_id === BASIS_PER_ENTRY
+                row.points_basis_id === BASIS.perEntry
                   ? formatPoints(row.points / 2)
                   : null,
               taken: halvesOf(takenAs).includes(half),
@@ -7081,7 +7100,7 @@ export function mountOffer(
       ? {
           points: each.total,
           points_percent: null,
-          points_basis_id: BASIS_PER_MODEL_UPGRADE,
+          points_basis_id: BASIS.perModelUpgrade,
         }
       : null;
   return {

@@ -1,5 +1,5 @@
 import type { Catalogue } from "@/lib/catalogue";
-import { type RowRef, type UnitTaken, upgradeTarget } from "@/lib/pricing";
+import { type RowRef, type UnitTaken, sum, upgradeTarget } from "@/lib/pricing";
 
 type Requirement = Catalogue["requirements"][number];
 
@@ -91,9 +91,6 @@ const refs = (rows: Requirement[]): RowRef[] =>
     .map((id) => ({ table: "army_list_requirements", id }));
 
 const distinct = (values: string[]) => [...new Set(values)];
-
-const sum = (values: number[]) =>
-  values.reduce((total, value) => total + value, 0);
 
 const byVariant = (
   row: Requirement,
@@ -637,9 +634,10 @@ const mountCount = (
   return hasDatafax ? (unit.vehicles ?? 1) : sum(Object.values(unit.models));
 };
 
-export const mountOption = (
+const rideOption = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
+  kind: "mount" | "transport",
 ) => {
   const catalogue = catalogues.get(unit.listId);
   const entry = entryOf(catalogues, unit);
@@ -648,7 +646,8 @@ export const mountOption = (
     !entry ||
     catalogue.requirements.some(
       (row) => row.kind === "transport" && reaches(catalogue, row, entry.id),
-    )
+    ) !==
+      (kind === "transport")
   ) {
     return undefined;
   }
@@ -659,6 +658,11 @@ export const mountOption = (
       row.option_group === "support",
   );
 };
+
+export const mountOption = (
+  catalogues: ReadonlyMap<number, Catalogue>,
+  unit: UnitTaken,
+) => rideOption(catalogues, unit, "mount");
 
 const mountNotAllowed = (
   catalogues: ReadonlyMap<number, Catalogue>,
@@ -933,25 +937,7 @@ const checkLeaderMounts = (
 export const transportOption = (
   catalogues: ReadonlyMap<number, Catalogue>,
   unit: UnitTaken,
-) => {
-  const catalogue = catalogues.get(unit.listId);
-  const entry = entryOf(catalogues, unit);
-  if (
-    !catalogue ||
-    !entry ||
-    !catalogue.requirements.some(
-      (row) => row.kind === "transport" && reaches(catalogue, row, entry.id),
-    )
-  ) {
-    return undefined;
-  }
-  return catalogue.unitOptions.find(
-    (row) =>
-      row.unit_id === entry.unit_id &&
-      row.whole_unit &&
-      row.option_group === "support",
-  );
-};
+) => rideOption(catalogues, unit, "transport");
 
 const transportNotAllowed = (
   catalogues: ReadonlyMap<number, Catalogue>,

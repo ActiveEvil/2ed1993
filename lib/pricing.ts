@@ -134,7 +134,7 @@ export type ListPrice = {
   complete: boolean;
 };
 
-const BASIS = {
+export const BASIS = {
   perEntry: 1,
   perModel: 2,
   perBase: 3,
@@ -166,7 +166,7 @@ type Draft = { lines: PriceLine[]; unpriced: Unpriced[]; pending: RowRef[] };
 
 const ref = (table: string, id: number): RowRef => ({ table, id });
 
-const sum = (values: number[]) =>
+export const sum = (values: number[]) =>
   values.reduce((total, value) => total + value, 0);
 
 const modelCount = (unit: UnitTaken) => sum(Object.values(unit.models));
