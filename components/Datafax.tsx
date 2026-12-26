@@ -3,6 +3,7 @@ import { dimensionsOf, ImageWithCredit } from "./ImageWithCredit";
 import { WeaponProfileRow, forBearer } from "./WeaponProfile";
 import { WeaponStrip, rangedCells } from "./WeaponStrip";
 import { generateAnchorId } from "@/lib/anchors";
+import type { DatafaxGrantMode } from "@/lib/catalogue";
 import { factionColors, factionInk } from "@/lib/factions";
 import { markExtensions } from "@/lib/magazine";
 import { clsx } from "clsx";
@@ -60,7 +61,7 @@ export type DatafaxData = {
     name_as_printed: string | null;
     built_in_of: number | null;
     replaces_datafax_weapon_id: number | null;
-    grant_mode: string | null;
+    grant_mode: DatafaxGrantMode | null;
     add_points: number | null;
     datafax_weapon_ammunition: {
       weapon_profile_id: number;
@@ -180,7 +181,7 @@ const sameFitting = (a: Fitting, b: Fitting): boolean =>
 
 type Replacement = {
   replaces_datafax_weapon_id: number | null;
-  grant_mode: string | null;
+  grant_mode: DatafaxGrantMode | null;
   add_points: number | null;
 };
 

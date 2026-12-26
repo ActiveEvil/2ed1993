@@ -1,5 +1,5 @@
 type Grouped = {
-  option_group: string;
+  option_group: OptionGroup;
   alternative: number;
   vehicle_card: unknown;
 };

@@ -8,6 +8,7 @@ import { Panel } from "@/components/Panel";
 import { RowFilter } from "@/components/RowFilter";
 import { TitleBand } from "@/components/TitleBand";
 import { deckCardAnchorId } from "@/lib/anchors";
+import type { DatafaxGrantMode } from "@/lib/catalogue";
 import { pageTitle } from "@/lib/metadata";
 import { assertNoQueryErrors, supabase } from "@/lib/supabase";
 import { Metadata } from "next/types";
@@ -51,7 +52,14 @@ export default async function Page() {
     .order("position", { referencedTable: "datafaxes.damage_charts" })
     .order("position", {
       referencedTable: "datafaxes.damage_charts.damage_chart_results",
-    });
+    })
+    .overrideTypes<
+      Array<{
+        datafaxes: {
+          datafax_weapons: Array<{ grant_mode: DatafaxGrantMode | null }>;
+        };
+      }>
+    >();
 
   assertNoQueryErrors(CONTEXT, heroImageError, unitsError);
 

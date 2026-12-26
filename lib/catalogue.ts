@@ -1,8 +1,51 @@
 import type { Database } from "@/database.types";
+import type { OptionGroup } from "@/lib/option-order";
 import { assertNoQueryErrors } from "@/lib/query-errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Client = SupabaseClient<Database>;
+
+export type RequirementKind =
+  | "requires_unit"
+  | "commander"
+  | "transport"
+  | "mount"
+  | "band_reassignment"
+  | "pairing"
+  | "attachment"
+  | "army_cap"
+  | "army_variant"
+  | "ally_scope"
+  | "substitution"
+  | "unit_composition";
+
+export type RequirementMode =
+  | "unless_transporting"
+  | "must"
+  | "may"
+  | "leads"
+  | "models"
+  | "units"
+  | "points"
+  | "options"
+  | "requires"
+  | "excludes"
+  | "exclusive"
+  | "excludes_unit"
+  | "excludes_ally"
+  | "commanders"
+  | "mounted_with"
+  | "min_models_when_mounted"
+  | "squads"
+  | "characters"
+  | "rider"
+  | "carried"
+  | "always";
+
+export type GrantMode =
+  "add" | "replace" | "add_or_replace" | "take_any" | "crew";
+
+export type DatafaxGrantMode = "replace" | "add_or_replace";
 
 const CONTEXT = "lib/catalogue";
 
@@ -47,7 +90,10 @@ const loadRequirements = (client: Client, listId: number) =>
       "id, army_list_id, kind, mode, position, count, label, entry_id, set_id, unit_category_id, entry_option_id, unit_option_id, wargear_item_id, ally_id, subject_profile_id, target_entry_id, target_set_id, target_category_id, target_profile_id, target_wargear_item_id, target_unit_id, target_ally_id, target_unit_option_id, target_entry_option_id, target_datafax_weapon_id, variant_id, under_variant",
     )
     .eq("army_list_id", listId)
-    .order("position");
+    .order("position")
+    .overrideTypes<
+      Array<{ kind: RequirementKind; mode: RequirementMode | null }>
+    >();
 
 const loadAllowanceSets = (client: Client, listId: number) =>
   client
@@ -166,7 +212,8 @@ const loadDatafaxWeapons = (client: Client, unitIds: number[]) =>
     )
     .in("datafaxes.unit_id", unitIds)
     .order("position")
-    .order("position", { referencedTable: "datafax_weapon_ammunition" });
+    .order("position", { referencedTable: "datafax_weapon_ammunition" })
+    .overrideTypes<Array<{ grant_mode: DatafaxGrantMode | null }>>();
 
 const loadUnitOptions = (client: Client, unitIds: number[]) =>
   client
@@ -175,7 +222,10 @@ const loadUnitOptions = (client: Client, unitIds: number[]) =>
       "id, unit_id, name, note, restriction, unit_profile_id, to_unit_profile_id, weapon_id, replaces_weapon_id, armour_id, replaces_armour_id, wargear_card_id, vehicle_card_id, granted_unit_id, models_min, models_max, models_per, whole_unit, quantity, grant_mode, option_group, alternative, optional, position, per_half, affiliation_id, unit_option_categories(wargear_category_id, position), unit_option_replaced_weapons(weapon_id, position)",
     )
     .in("unit_id", unitIds)
-    .order("position");
+    .order("position")
+    .overrideTypes<
+      Array<{ option_group: OptionGroup; grant_mode: GrantMode | null }>
+    >();
 
 const loadWeapons = (client: Client, weaponIds: number[]) =>
   client

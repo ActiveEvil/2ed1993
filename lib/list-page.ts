@@ -1,3 +1,5 @@
+import type { GrantMode } from "@/lib/catalogue";
+import type { OptionGroup } from "@/lib/option-order";
 import { supabase } from "@/lib/supabase";
 
 export const loadList = (faction: string, list: string) =>
@@ -56,4 +58,16 @@ export const loadList = (faction: string, list: string) =>
       referencedTable:
         "wargear_categories.wargear_items.wargear_item_components",
     })
-    .single();
+    .single()
+    .overrideTypes<{
+      unit_categories: Array<{
+        army_list_entries: Array<{
+          units: {
+            unit_options: Array<{
+              option_group: OptionGroup;
+              grant_mode: GrantMode | null;
+            }>;
+          };
+        }>;
+      }>;
+    }>();

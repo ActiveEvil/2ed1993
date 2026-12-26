@@ -1,4 +1,8 @@
-import type { Catalogue } from "@/lib/catalogue";
+import type {
+  Catalogue,
+  RequirementKind,
+  RequirementMode,
+} from "@/lib/catalogue";
 import {
   bandGroups,
   bandNote,
@@ -218,8 +222,8 @@ const veteran = warned(
 
 const need = (
   id: number,
-  kind: string,
-  mode: string | null,
+  kind: RequirementKind,
+  mode: RequirementMode | null,
   entry_id: number,
   rest: object = {},
 ) => ({

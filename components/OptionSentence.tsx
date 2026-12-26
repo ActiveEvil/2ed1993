@@ -1,6 +1,8 @@
 import { number } from "@/lib/allowance";
 import { generateAnchorId, wargearCardHref } from "@/lib/anchors";
+import type { GrantMode } from "@/lib/catalogue";
 import { markExtensions } from "@/lib/magazine";
+import type { OptionGroup } from "@/lib/option-order";
 import Link from "next/link";
 import { Fragment } from "react";
 
@@ -32,7 +34,7 @@ export type VehicleCardRef = {
 
 export type EquipmentOption = {
   id: number;
-  option_group: string;
+  option_group: OptionGroup;
   alternative: number;
   optional: boolean;
   models_min: number | null;
@@ -40,7 +42,7 @@ export type EquipmentOption = {
   models_per: number | null;
   whole_unit: boolean;
   quantity: number | null;
-  grant_mode: string | null;
+  grant_mode: GrantMode | null;
   restriction: string | null;
   note: string | null;
   profile: { name: string } | null;
