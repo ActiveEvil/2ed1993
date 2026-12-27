@@ -8,7 +8,7 @@ import { opensSection, sum } from "@/lib/pricing";
 import { type UnitTaken } from "@/lib/taken";
 
 export const choicesLine = (count: number) =>
-  `${count} ${count === 1 ? "choice" : "choices"} not yet made`;
+  `${count} ${count === 1 ? "choice is" : "choices are"} not yet made`;
 
 function toMake(
   catalogues: Catalogues,
@@ -75,7 +75,7 @@ export function toMakeLine(
     return null;
   }
   return weapons
-    ? `${count} ${count === 1 ? "weapon" : "weapons"} not yet chosen.`
+    ? `${count} ${count === 1 ? "weapon is" : "weapons are"} not yet chosen.`
     : `${choicesLine(count)}.`;
 }
 

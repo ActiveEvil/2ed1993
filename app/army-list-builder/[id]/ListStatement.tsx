@@ -4,7 +4,8 @@ import {
   BandWarnings,
   BlockFrame,
   FixedLine,
-  GONE_NOTE,
+  changedNote,
+  goneNote,
   GoneChoiceLine,
   INDENTS,
   LABEL_CLASS,
@@ -37,6 +38,7 @@ import {
   priceLabel,
   reconcileCommander,
   shownName,
+  armyListName,
   summaryLine,
   toMakeLine,
   unnominated,
@@ -134,7 +136,12 @@ const StatedUnit: React.FC<
           ))
         : models && <p className={clsx(PLAIN_CLASS, "pb-1")}>{models}</p>}
       {updated && (
-        <p className={PLAIN_CLASS}>Updated since the list was saved.</p>
+        <p className={PLAIN_CLASS}>
+          {changedNote(
+            armyListName(catalogues, list, unit.listId),
+            shownName(catalogues, army, unit),
+          )}
+        </p>
       )}
       {groups.length > 0 && (
         <dl className="flex flex-col gap-1">
@@ -162,6 +169,7 @@ const StatedUnit: React.FC<
           key={row.choiceId}
           name={row.snapshot.name}
           price={formatPoints(row.snapshot.price)}
+          armyList={armyListName(catalogues, list, unit.listId)}
           className={PLAIN_CLASS}
         />
       ))}
@@ -209,7 +217,12 @@ const StatedBand: React.FC<
           name={row.snapshot.name}
           price={formatPoints(row.snapshot.total)}
         />
-        <p className={PLAIN_CLASS}>{GONE_NOTE}</p>
+        <p className={PLAIN_CLASS}>
+          {goneNote(
+            armyListName(shown.catalogues, shown.list, row.row.army_list_id),
+            row.snapshot.name,
+          )}
+        </p>
       </BlockFrame>
     ))}
   </section>
@@ -299,7 +312,7 @@ export const ListStatement: React.FC<
       </div>
       {groups.every((group) => group.count === 0) && (
         <div className={SECTION_CLASS}>
-          <p className={NOTE_CLASS}>No units.</p>
+          <p className={NOTE_CLASS}>The list has no units.</p>
         </div>
       )}
       {statedBands(groups, warnings, muted).map((group) => (

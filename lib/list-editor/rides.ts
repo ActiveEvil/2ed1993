@@ -488,8 +488,8 @@ export function joinOffer(
       offered.length > 0
         ? null
         : singleName
-          ? `No ${singleName} in the army.`
-          : `No unit to ${leads ? "lead" : "join"} in the army.`,
+          ? `The army has no ${singleName}.`
+          : `The army has no unit to ${leads ? "lead" : "join"}.`,
   };
 }
 

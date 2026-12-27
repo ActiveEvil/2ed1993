@@ -1306,13 +1306,13 @@ const optionCases: ListEditorCase[] = [
         problems,
         "one: block",
         toMakeLine(offerCatalogues, one),
-        "1 weapon not yet chosen.",
+        "1 weapon is not yet chosen.",
       );
       expect(
         problems,
         "one: summary",
         summary([one]),
-        "20 of 600 points. 1 choice not yet made.",
+        "20 of 600 points. 1 choice is not yet made.",
       );
       const lascannon = taking(one, 294);
       expect(problems, "Lascannon: held", lascannon.options, [
@@ -1339,7 +1339,7 @@ const optionCases: ListEditorCase[] = [
         problems,
         "two blocks: summary",
         summary([lascannon, second]),
-        "95 of 600 points. 1 choice not yet made.",
+        "95 of 600 points. 1 choice is not yet made.",
       );
       const both = [lascannon, taking(second, 298)];
       expect(problems, "two blocks: armed", summary(both), "125 of 600 points");
@@ -3051,7 +3051,7 @@ const sectionCases: ListEditorCase[] = [
         problems,
         "to make: line",
         toMakeLine(sectionCatalogues, troopers),
-        "1 choice not yet made.",
+        "1 choice is not yet made.",
       );
       expect(
         problems,
@@ -5507,7 +5507,7 @@ const datafaxBlockCases: ListEditorCase[] = [
       expect(problems, "still to make", faxBlock(predator), [
         "Autocannon",
         [],
-        "1 weapon not yet chosen.",
+        "1 weapon is not yet chosen.",
       ]);
       expect(problems, "made", faxBlock(faxStep(predator, 3)), [
         "Autocannon",
@@ -5546,13 +5546,13 @@ const datafaxBlockCases: ListEditorCase[] = [
         problems,
         "none",
         toMakeLine(datafaxCatalogues, walker),
-        "2 weapons not yet chosen.",
+        "2 weapons are not yet chosen.",
       );
       const one = faxStep(walker, 71);
       expect(problems, "one", faxBlock(one), [
         null,
         [["Scatter Laser", "35pts", true, true]],
-        "1 weapon not yet chosen.",
+        "1 weapon is not yet chosen.",
       ]);
       expect(problems, "one, priced", faxPrice(one), "85pts");
       expect(problems, "two", faxBlock(faxStep(one, 71)), [
@@ -6478,7 +6478,7 @@ const cardCases: ListEditorCase[] = [
         cards
           .filter((card) => card.name === "Ammo Feed")
           .map((card) => [card.open, card.why]),
-        [[false, "Include Citadel Journal material is off."]],
+        [[false, "This list does not include Citadel Journal material."]],
       );
       expect(
         problems,
@@ -7138,7 +7138,12 @@ const countCases: ListEditorCase[] = [
           cardList(12, { includeCitadelJournal: false }),
           journalCatalogues,
         ),
-        [false, false, "Include Citadel Journal material is off.", []],
+        [
+          false,
+          false,
+          "This list does not include Citadel Journal material.",
+          [],
+        ],
       );
       return problems;
     },
@@ -8224,7 +8229,7 @@ const vehicleCardCases: ListEditorCase[] = [
       const problems: string[] = [];
       const off = vehicleList(14, { includeWhiteDwarf: false });
       const bike = vehicleUnit(14, 395);
-      const why = "Include White Dwarf material is off.";
+      const why = "This list does not include White Dwarf material.";
       expect(
         problems,
         "offer",
@@ -9605,7 +9610,7 @@ const webCases: ListEditorCase[] = [
           null,
           false,
           false,
-          "Include White Dwarf material is off.",
+          "This list does not include White Dwarf material.",
           [
             ["Legs", "25pts", false, false],
             ["Left Arm", "25pts", false, false],
@@ -10160,7 +10165,7 @@ const boughtCases: ListEditorCase[] = [
         vehicleCards: [{ cardId: 2, rows: [{ rowId: 112 }] }],
       };
       const price = boughtPrice(stale);
-      expect(problems, "total", priceLabel(price), "No price held");
+      expect(problems, "total", priceLabel(price), "Not priced");
       expect(
         problems,
         "gaps",
@@ -13070,17 +13075,17 @@ const joinCases: ListEditorCase[] = [
       expect(problems, "Shaefer", joinView([joinAdd(6201, "c")], "c"), [
         "Leads one of",
         [],
-        "No Imperial Guard Squad in the army.",
+        "The army has no Imperial Guard Squad.",
       ]);
       expect(problems, "Nob", joinView([joinAdd(6208, "n")], "n"), [
         "Leads one of",
         [],
-        "No unit to lead in the army.",
+        "The army has no unit to lead.",
       ]);
       expect(problems, "psyker", joinView([joinAdd(6204, "p")], "p"), [
         "Joins one of",
         [],
-        "No Command HQ in the army.",
+        "The army has no Command HQ.",
       ]);
       expect(problems, "squad", joinView([joinAdd(6202, "s")], "s"), null);
       return problems;
@@ -15040,7 +15045,7 @@ const commandCases: ListEditorCase[] = [
         problems,
         "the bar",
         commandBar(army, null),
-        "380 of 600 points. No Commander nominated.",
+        "380 of 600 points. No Commander is nominated.",
       );
       expect(problems, "rows", commandRows(army, null), [
         "Ragnar Blackmane open",
@@ -15198,8 +15203,8 @@ export const listEditorCases: ListEditorCase[] = [
       expect(
         problems,
         "line under it",
-        team?.disabled && `${team.disabled.option} is off.`,
-        "Include Citadel Journal material is off.",
+        team?.disabled?.why,
+        "This list does not include Citadel Journal material.",
       );
       expect(
         problems,
@@ -15382,7 +15387,7 @@ export const listEditorCases: ListEditorCase[] = [
         grade: undefined,
       };
       const units = [psyker];
-      expect(problems, "price", priceOf(units, "psyker"), "No price held");
+      expect(problems, "price", priceOf(units, "psyker"), "Not priced");
       expect(
         problems,
         "Command",
@@ -15394,14 +15399,14 @@ export const listEditorCases: ListEditorCase[] = [
         problems,
         "summary",
         summary,
-        "0 of 600 points. 1 unit not priced.",
+        "0 of 600 points. 1 unit is not priced.",
       );
       const two = [psyker, { ...psyker, key: "second" }, ...canvasList()];
       expect(
         problems,
         "two not priced",
         summaryLine(list, priceList(catalogues, two), []),
-        "555 of 600 points. 2 units not priced.",
+        "555 of 600 points. 2 units are not priced.",
       );
       return problems;
     },

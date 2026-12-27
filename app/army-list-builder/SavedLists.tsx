@@ -105,7 +105,7 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
       )}
       {read && !lists.length && (
         <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
-          <p>No saved lists.</p>
+          <p>There are no saved lists.</p>
         </div>
       )}
       {read && Boolean(lists.length) && (

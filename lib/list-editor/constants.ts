@@ -33,7 +33,7 @@ export const OPTION_LINE_KEYS: ReadonlySet<PriceLine["key"]> = new Set([
   "surcharge",
 ]);
 
-export const NO_PRICE = "No price held";
+export const NO_PRICE = "Not priced";
 
 export const MUST_TAKE_ONE_OF = "Must take one of";
 

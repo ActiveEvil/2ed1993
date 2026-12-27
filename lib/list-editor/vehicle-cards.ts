@@ -326,7 +326,7 @@ export function vehicleCardOffer(
                 off === null &&
                 needMet(unit, card) &&
                 (!fitsBolter(card.id) || roomFor(bolter, card.id) > 0),
-              why: off && `${off.option} is off.`,
+              why: off?.why ?? null,
               remark:
                 card.id === VEHICLE_CARD.heavyFlamer && bolter
                   ? swapRemark(catalogue, bolter, card.name)

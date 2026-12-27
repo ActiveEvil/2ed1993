@@ -20,8 +20,7 @@ export const LINE_CLASS = "flex items-baseline gap-x-3 min-h-11 py-2 text-lg";
 export const ROW_CLASS = "py-2 text-lg";
 const REASON_CLASS = "-mt-1 pb-2 text-sm";
 export const KEPT = "carried as well as the";
-export const whyOff = (line: OfferedLine) =>
-  line.disabled && `${line.disabled.option} is off.`;
+export const whyOff = (line: OfferedLine) => line.disabled?.why;
 
 export const Reason: React.FC<
   { id: string; dimmed?: boolean } & React.PropsWithChildren

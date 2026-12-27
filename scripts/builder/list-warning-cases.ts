@@ -4,6 +4,7 @@ import type {
   RequirementMode,
 } from "@/lib/catalogue";
 import {
+  armyListName,
   bandGroups,
   bandNote,
   somethingToSave,
@@ -30,6 +31,7 @@ import {
 
 const SOURCE = "LB-290 and its Laters, LB-292 and its Later";
 const REQUIREMENT_SOURCE = "army_list_requirements";
+const COPY_SOURCE = "code brief: the list builder's copy, 27 December 2026";
 const PER_ENTRY = 1;
 const PER_MODEL_UPGRADE = 5;
 
@@ -385,9 +387,17 @@ export const listWarningCases: ListEditorCase[] = [
       const [first, second] = taking(70, [701, 701]);
       const result = of(70, [first, { ...second, givenName: "Yarrick" }]);
       expect(problems, "lines", lines(result), [
-        [71, [["Warlord: 2 of max 1.", ["Warlord 1", "Yarrick"]]]],
+        [
+          71,
+          [
+            [
+              "The limit for Warlord is 1. The army has 2.",
+              ["Warlord 1", "Yarrick"],
+            ],
+          ],
+        ],
       ]);
-      expect(problems, "bar", warningsLine(result), "1 warning.");
+      expect(problems, "bar", warningsLine(result), "The list has 1 warning.");
       return problems;
     },
   },
@@ -400,16 +410,42 @@ export const listWarningCases: ListEditorCase[] = [
       const problems: string[] = [];
       const priest = "Up to one more per Pack.";
       expect(problems, "own covers", lines(of(70, taking(70, [702, 702]))), [
-        [71, [[`Priest: 2 of max 1. ${priest}`, ["Priest 1", "Priest 2"]]]],
+        [
+          71,
+          [
+            [
+              `The limit for Priest is 1. The army has 2. ${priest}`,
+              ["Priest 1", "Priest 2"],
+            ],
+          ],
+        ],
       ]);
       expect(problems, "mixed", lines(of(70, taking(70, [702, 703]))), [
-        [71, [["Priests: 2 of max 1.", ["Priest", "Old Tam"]]]],
+        [
+          71,
+          [
+            [
+              "The limit for Priests is 1. The army has 2.",
+              ["Priest", "Old Tam"],
+            ],
+          ],
+        ],
       ]);
       expect(
         problems,
         "shared covers",
         lines(of(70, taking(70, [702, 702, 703]))),
-        [[71, [["Priests: 3 of max 1.", ["Priest 1", "Priest 2", "Old Tam"]]]]],
+        [
+          [
+            71,
+            [
+              [
+                "The limit for Priests is 1. The army has 3.",
+                ["Priest 1", "Priest 2", "Old Tam"],
+              ],
+            ],
+          ],
+        ],
       );
       const neither = of(70, taking(70, [709, 709, 710]));
       expect(problems, "neither covers", lines(neither), [
@@ -417,14 +453,22 @@ export const listWarningCases: ListEditorCase[] = [
           71,
           [
             [
-              "Kaptin: 2 of max 0. Up to one per Pirates.",
+              "The limit for Kaptin is 0. The army has 2. Up to one per Pirates.",
               ["Kaptin 1", "Kaptin 2"],
             ],
-            ["Kaptins: 3 of max 1.", ["Kaptin 1", "Kaptin 2", "Badruk"]],
+            [
+              "The limit for Kaptins is 1. The army has 3.",
+              ["Kaptin 1", "Kaptin 2", "Badruk"],
+            ],
           ],
         ],
       ]);
-      expect(problems, "neither, bar", warningsLine(neither), "2 warnings.");
+      expect(
+        problems,
+        "neither, bar",
+        warningsLine(neither),
+        "The list has 2 warnings.",
+      );
       return problems;
     },
   },
@@ -440,14 +484,17 @@ export const listWarningCases: ListEditorCase[] = [
           71,
           [
             [
-              "2 of max 1. The army takes at most one monarch.",
+              "The limit is 1. The army has 2. The army takes at most one monarch.",
               ["King", "Queen"],
             ],
           ],
         ],
       ]);
       expect(problems, "one entry", lines(of(70, taking(70, [705, 705]))), [
-        [71, [["King: 2 of max 1.", ["King 1", "King 2"]]]],
+        [
+          71,
+          [["The limit for King is 1. The army has 2.", ["King 1", "King 2"]]],
+        ],
       ]);
       expect(
         problems,
@@ -458,7 +505,7 @@ export const listWarningCases: ListEditorCase[] = [
             71,
             [
               [
-                "3 of max 1. The army takes at most one monarch.",
+                "The limit is 1. The army has 3. The army takes at most one monarch.",
                 ["Regent 1", "Regent 2", "Regent 3"],
               ],
             ],
@@ -475,7 +522,15 @@ export const listWarningCases: ListEditorCase[] = [
     run: () => {
       const problems: string[] = [];
       expect(problems, "lines", lines(of(70, taking(70, [707, 708]))), [
-        [71, [["Herder or Zod: 2 of max 1.", ["Herder", "Zod"]]]],
+        [
+          71,
+          [
+            [
+              "The limit for Herder or Zod is 1. The army has 2.",
+              ["Herder", "Zod"],
+            ],
+          ],
+        ],
       ]);
       return problems;
     },
@@ -491,19 +546,33 @@ export const listWarningCases: ListEditorCase[] = [
         "Vehicles (Tank, Great Tank, which counts as two and Rhino): up to one per Pack.";
       const lone = lines(of(70, taking(70, [711, 715])));
       expect(problems, "counts as two", lone, [
-        [73, [[`2 of max 1. ${vehicles}`, ["Great Tank"]]]],
+        [73, [[`The limit is 1. The army has 2. ${vehicles}`, ["Great Tank"]]]],
       ]);
       expect(problems, "both", lines(of(70, taking(70, [715, 715]))), [
         [
           73,
           [
-            [`4 of max 0. ${vehicles}`, ["Great Tank 1", "Great Tank 2"]],
-            ["Great Tank: 2 of max 1.", ["Great Tank 1", "Great Tank 2"]],
+            [
+              `The limit is 0. The army has 4. ${vehicles}`,
+              ["Great Tank 1", "Great Tank 2"],
+            ],
+            [
+              "The limit for Great Tank is 1. The army has 2.",
+              ["Great Tank 1", "Great Tank 2"],
+            ],
           ],
         ],
       ]);
       expect(problems, "band", lines(of(70, taking(70, [717]))), [
-        [74, [["1 of max 0. Up to one per Warlord.", ["Hounds"]]]],
+        [
+          74,
+          [
+            [
+              "The limit is 0. The army has 1. Up to one per Warlord.",
+              ["Hounds"],
+            ],
+          ],
+        ],
       ]);
       return problems;
     },
@@ -521,7 +590,7 @@ export const listWarningCases: ListEditorCase[] = [
           71,
           [
             [
-              "Drillboss: 2 of max 1. Up to one per Korps.",
+              "The limit for Drillboss is 1. The army has 2. Up to one per Korps.",
               ["Korps", "Drillboss"],
             ],
           ],
@@ -547,8 +616,11 @@ export const listWarningCases: ListEditorCase[] = [
         [
           71,
           [
-            ["200 of max 99.5 points.", []],
-            ["Warlord: 2 of max 1.", ["Warlord 1", "Warlord 2"]],
+            ["The limit for Characters is 99.5 points. The army has 200.", []],
+            [
+              "The limit for Warlord is 1. The army has 2.",
+              ["Warlord 1", "Warlord 2"],
+            ],
           ],
         ],
       ]);
@@ -556,12 +628,17 @@ export const listWarningCases: ListEditorCase[] = [
         problems,
         "bar",
         warningsLine(both),
-        "1 point over. 2 more warnings.",
+        "The list is 1 point over its limit. It has 2 more warnings.",
       );
       expect(problems, "count", both.count, 3);
       const [pack] = taking(70, [711]);
       const alone = of(70, [pack], { pointsLimit: 5 });
-      expect(problems, "alone", warningsLine(alone), "5 points over.");
+      expect(
+        problems,
+        "alone",
+        warningsLine(alone),
+        "The list is 5 points over its limit.",
+      );
       expect(
         problems,
         "at the limit",
@@ -582,13 +659,19 @@ export const listWarningCases: ListEditorCase[] = [
       expect(problems, "empty", of(80, []).count, 0);
       expect(problems, "empty, lines", lines(of(80, [])), []);
       expect(problems, "one unit", lines(of(80, taking(80, [805]))), [
-        [82, [["10 of min 150 points.", []]]],
+        [82, [["The minimum for Squads is 150 points. The army has 10.", []]]],
         [
           81,
           [
-            ["Warlord: 0 of min 1.", []],
-            ["Captain: 0 of min 1. Exactly one per Pirates.", []],
-            ["0 of min 1. The army takes at least one Lord or Lady.", []],
+            ["The minimum for Warlord is 1. The army has none.", []],
+            [
+              "The minimum for Captain is 1. The army has none. Exactly one per Pirates.",
+              [],
+            ],
+            [
+              "The minimum is 1. The army has none. The army takes at least one Lord or Lady.",
+              [],
+            ],
           ],
         ],
       ]);
@@ -605,19 +688,22 @@ export const listWarningCases: ListEditorCase[] = [
       const gone = [goneUnit("lost", "Characters", 250)];
       const result = of(70, taking(70, [701]), { pointsLimit: 340 }, gone);
       expect(problems, "lines", lines(result), [
-        [71, [["350 of max 170 points.", []]]],
+        [
+          71,
+          [["The limit for Characters is 170 points. The army has 350.", []]],
+        ],
       ]);
       expect(
         problems,
         "bar",
         warningsLine(result),
-        "10 points over. 1 more warning.",
+        "The list is 10 points over its limit. It has 1 more warning.",
       );
       expect(
         problems,
         "alone",
         warningsLine(of(80, [], {}, gone)),
-        "3 warnings.",
+        "The list has 3 warnings.",
       );
       return problems;
     },
@@ -642,13 +728,13 @@ export const listWarningCases: ListEditorCase[] = [
           (group) => [group.name, group.note],
         ),
         [
-          ["Characters", "10 of max 6 points"],
+          ["Characters", "10pts · limit 6pts"],
           ["Squads", "1 unit · 300pts"],
           ["Support", "50pts"],
         ],
       );
       expect(problems, "strip", lines(of(90, army)), [
-        [91, [["10 of max 6 points.", []]]],
+        [91, [["The limit for Characters is 6 points. The army has 10.", []]]],
       ]);
       expect(problems, "nothing held", bandNote(0, 0, false), null);
       return problems;
@@ -671,8 +757,13 @@ export const listWarningCases: ListEditorCase[] = [
           muted,
         );
       expect(problems, "none", bar(0), "10 of 600 points");
-      expect(problems, "one", bar(1), "10 of 600 points. 1 warning muted.");
-      expect(problems, "three", bar(3), "10 of 600 points. 3 warnings muted.");
+      expect(problems, "one", bar(1), "10 of 600 points. 1 warning is muted.");
+      expect(
+        problems,
+        "three",
+        bar(3),
+        "10 of 600 points. 3 warnings are muted.",
+      );
       return problems;
     },
   },
@@ -688,15 +779,18 @@ export const listWarningCases: ListEditorCase[] = [
         );
       const [korps, boss] = taking(70, [712, 704]);
       expect(problems, "rule", parts(of(70, [upgraded(korps, 790), boss])), [
-        ["Drillboss: 2 of max 1.", "Up to one per Korps."],
+        [
+          "The limit for Drillboss is 1. The army has 2.",
+          "Up to one per Korps.",
+        ],
       ]);
       expect(
         problems,
         "none",
         parts(of(70, taking(70, [701, 701]), { pointsLimit: 199 })),
         [
-          ["200 of max 99.5 points.", null],
-          ["Warlord: 2 of max 1.", null],
+          ["The limit for Characters is 99.5 points. The army has 200.", null],
+          ["The limit for Warlord is 1. The army has 2.", null],
         ],
       );
       return problems;
@@ -718,7 +812,7 @@ export const listWarningCases: ListEditorCase[] = [
           priceList(catalogues, army),
         ).map((group) => [group.name, group.note]);
       expect(problems, "max", heads(70, taking(70, [701, 702, 711])), [
-        ["Characters", "2 units · 110 of max 300 points"],
+        ["Characters", "2 units · 110pts · limit 300pts"],
         ["Squads", "1 unit · 10pts"],
         ["Support", null],
         ["Auxilia", null],
@@ -729,7 +823,7 @@ export const listWarningCases: ListEditorCase[] = [
         heads(80, taking(80, [801, 805]), { pointsLimit: 2000 }),
         [
           ["Characters", "1 unit · 100pts"],
-          ["Squads", "1 unit · 10 of min 500 points"],
+          ["Squads", "1 unit · 10pts · minimum 500pts"],
         ],
       );
       expect(problems, "nothing held", heads(80, taking(80, [801]))[1], [
@@ -751,7 +845,7 @@ export const listWarningCases: ListEditorCase[] = [
         problems,
         "points and no unit",
         bandNote(0, 50, true, limit),
-        "50 of max 150 points",
+        "50pts · limit 150pts",
       );
       expect(problems, "no points", bandNote(0, 0, true, limit), null);
       return problems;
@@ -869,12 +963,23 @@ export const listWarningCases: ListEditorCase[] = [
         [
           951,
           [
-            ["Priest: 0 of min 1.", ["Servitor", "Tank"]],
-            ["Priest or Smith: 0 of min 1.", ["Dreadnought"]],
+            [
+              "The minimum for Priest is 1. The army has none.",
+              ["Servitor", "Tank"],
+            ],
+            [
+              "The minimum for Priest or Smith is 1. The army has none.",
+              ["Dreadnought"],
+            ],
           ],
         ],
       ]);
-      expect(problems, "bar", warningsLine(lacking), "2 warnings.");
+      expect(
+        problems,
+        "bar",
+        warningsLine(lacking),
+        "The list has 2 warnings.",
+      );
       expect(problems, "count", lacking.count, 2);
       expect(
         problems,
@@ -906,9 +1011,9 @@ export const listWarningCases: ListEditorCase[] = [
           [
             951,
             [
-              ["Ranulf: leading no Pack.", ["Ranulf 1", "Ranulf 2"]],
-              ["Guard: attached to no Priest.", ["Guard"]],
-              ["Acolyte: attached to no priest.", ["Acolyte"]],
+              ["Ranulf must lead Pack.", ["Ranulf 1", "Ranulf 2"]],
+              ["Guard must join Priest.", ["Guard"]],
+              ["Acolyte must join priest.", ["Acolyte"]],
             ],
           ],
         ],
@@ -935,7 +1040,17 @@ export const listWarningCases: ListEditorCase[] = [
         problems,
         "bodyguard",
         lines(of(95, [priest, tied(servitor, priest, "may")])),
-        [[953, [["Servitor: 1 of min 4.", ["Priest", "Servitor"]]]]],
+        [
+          [
+            953,
+            [
+              [
+                "The minimum for Servitor is 4. Priest has 1.",
+                ["Priest", "Servitor"],
+              ],
+            ],
+          ],
+        ],
       );
       const [pack, cub, first, second] = taking(95, [9511, 9509, 9503, 9503]);
       expect(
@@ -945,7 +1060,12 @@ export const listWarningCases: ListEditorCase[] = [
         [
           [
             951,
-            [["Cub: attached to Pack, which has no leader.", ["Cub", "Pack"]]],
+            [
+              [
+                "Cub is attached to Pack, which has no leader.",
+                ["Cub", "Pack"],
+              ],
+            ],
           ],
         ],
       );
@@ -970,7 +1090,12 @@ export const listWarningCases: ListEditorCase[] = [
         [
           [
             952,
-            [["Pack: 2 of max 1 leaders.", ["Pack", "Ranulf 1", "Ranulf 2"]]],
+            [
+              [
+                "Pack has 2 leaders. The limit is 1.",
+                ["Pack", "Ranulf 1", "Ranulf 2"],
+              ],
+            ],
           ],
         ],
       );
@@ -982,9 +1107,54 @@ export const listWarningCases: ListEditorCase[] = [
         [
           [
             951,
-            [["Ranulf: on foot, leading a mounted Pack.", ["Ranulf", "Pack"]]],
+            [
+              [
+                "Ranulf is on foot and leads Pack, which is mounted.",
+                ["Ranulf", "Pack"],
+              ],
+            ],
           ],
         ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-289",
+    label: "a band under its minimum with nothing in it says none",
+    source: COPY_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const result = of(80, taking(80, [801]));
+      expect(
+        problems,
+        "none",
+        result.bands.get(82)?.map((warning) => warning.count),
+        ["The minimum for Squads is 150 points. The army has none."],
+      );
+      expect(problems, "bar", warningsLine(result), "The list has 2 warnings.");
+      return problems;
+    },
+  },
+  {
+    id: "LE-290",
+    label:
+      "a note names the unit's own army list, the host's where that is not loaded, and no name where neither is",
+    source: COPY_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const named = new Map([
+        [70, { ...most, list: { ...most.list, name: "Codex: Most" } }],
+        [80, { ...least, list: { ...least.list, name: "Codex: Least" } }],
+      ]);
+      const host = listOf({ armyListId: 70 });
+      expect(problems, "own", armyListName(named, host, 80), "Codex: Least");
+      expect(problems, "host", armyListName(named, host, 99), "Codex: Most");
+      expect(
+        problems,
+        "neither",
+        armyListName(new Map(), host, 70),
+        "The army list",
       );
       return problems;
     },

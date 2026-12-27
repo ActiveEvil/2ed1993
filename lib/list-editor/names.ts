@@ -58,6 +58,14 @@ export const shownName = (
   unit: UnitTaken,
 ): string => unit.givenName ?? defaultName(catalogues, army, unit);
 
+export const armyListName = (
+  catalogues: Catalogues,
+  list: SavedList,
+  listId: number,
+): string =>
+  (catalogues.get(listId) ?? catalogues.get(list.armyListId))?.list.name ??
+  "The army list";
+
 export const GIVEN_NAME_MAX = 60;
 
 // LB-279
@@ -98,7 +106,7 @@ export const priceLabel = (price: UnitPrice | undefined): string =>
 export function magazineOff(
   list: SavedList,
   source: string | null,
-): { initials: string; option: string } | null {
+): { initials: string; why: string } | null {
   if (source === null) {
     return null;
   }
@@ -109,9 +117,9 @@ export function magazineOff(
   }
   return {
     initials,
-    option: journal
-      ? "Include Citadel Journal material"
-      : "Include White Dwarf material",
+    why: journal
+      ? "This list does not include Citadel Journal material."
+      : "This list does not include White Dwarf material.",
   };
 }
 

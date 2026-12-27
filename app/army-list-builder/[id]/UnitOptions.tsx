@@ -490,9 +490,7 @@ export const UnitOptions: React.FC<{
                 />
               </div>
               {ride.disabled && (
-                <Reason id={`${reasonId}-why`}>
-                  {ride.disabled.option} is off.
-                </Reason>
+                <Reason id={`${reasonId}-why`}>{ride.disabled.why}</Reason>
               )}
               {ride.remark && (
                 <Reason id={`${reasonId}-remark`} dimmed={off}>

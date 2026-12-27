@@ -33,7 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const NOTES: Record<Exclude<Read["state"], "ready">, string> = {
   missing: "The list could not be found.",
   failed: "The list could not be read.",
-  unreadable: "The army list could not be read.",
+  unreadable: "The list could not be read.",
 };
 
 type Client = Awaited<ReturnType<typeof supabaseServer>>;

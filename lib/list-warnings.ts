@@ -39,16 +39,28 @@ const NONE: ListWarnings = { over: 0, bands: new Map(), count: 0 };
 
 const figure = (value: number) => value.toLocaleString("en-GB");
 
-const warnings = (count: number, more = "") =>
-  `${count} ${more}${count === 1 ? "warning" : "warnings"}.`;
+const stated = (
+  minimum: boolean,
+  lead: string | null,
+  allowed: string,
+  holder: string,
+  taken: number,
+) =>
+  `The ${minimum ? "minimum" : "limit"}${lead ? ` for ${lead}` : ""} is ${allowed}. ${holder} has ${taken === 0 ? "none" : figure(taken)}.`;
 
 export function warningsLine({ over, count }: ListWarnings): string | null {
   const outside = count - (over > 0 ? 1 : 0);
   const sentences = [
     ...(over > 0
-      ? [`${figure(over)} ${over === 1 ? "point" : "points"} over.`]
+      ? [
+          `The list is ${figure(over)} ${over === 1 ? "point" : "points"} over its limit.`,
+        ]
       : []),
-    ...(outside > 0 ? [warnings(outside, over > 0 ? "more " : "")] : []),
+    ...(outside > 0
+      ? [
+          `${over > 0 ? `It has ${outside} more` : `The list has ${outside}`} ${outside === 1 ? "warning" : "warnings"}.`,
+        ]
+      : []),
   ];
   return sentences.length > 0 ? sentences.join(" ") : null;
 }
@@ -177,13 +189,17 @@ function wording(catalogue: Catalogue) {
   };
 
   return (breach: AllowanceBreach): Pick<Warning, "count" | "rule"> => {
-    const lead = subject(breach);
-    const held = `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)}`;
     const rule = lines(breach)
       .map((sentence) => `${sentence}.`)
       .join(" ");
     return {
-      count: `${lead ? `${lead}: ${held}` : held}.`,
+      count: stated(
+        isMinimum(breach.kind),
+        subject(breach),
+        figure(breach.allowed),
+        "The army",
+        breach.taken,
+      ),
       rule: rule === "" ? null : rule,
     };
   };
@@ -258,8 +274,6 @@ function requirementWarnings(
     army.find((each) => each.key === key);
   const own = (unit: UnitTaken) =>
     placeOf(catalogue, { table: ENTRY, id: unit.entryId });
-  const held = (breach: RequirementBreach, end: "min" | "max") =>
-    `${figure(breach.taken ?? 0)} of ${end} ${figure(breach.allowed ?? 0)}`;
 
   const worded = (
     breach: RequirementBreach,
@@ -272,7 +286,7 @@ function requirementWarnings(
         ? {
             at: placeOf(catalogue, target.governs),
             key: `${target.governs.table}-${target.governs.id}`,
-            count: `${target.heading}: 0 of min 1.`,
+            count: stated(true, target.heading, "1", "The army", 0),
           }
         : null;
     }
@@ -285,17 +299,15 @@ function requirementWarnings(
       const targets = [
         ...new Set(rows.flatMap((row) => targetOf(row)?.named ?? [])),
       ];
-      const verb = rows.some((row) => row.mode === "leads")
-        ? "leading"
-        : "attached to";
-      const count = `${name}: ${verb} no ${join(targets, "or")}.`;
+      const verb = rows.some((row) => row.mode === "leads") ? "lead" : "join";
+      const count = `${name} must ${verb} ${join(targets, "or")}.`;
       return { at: own(first), key: count, count };
     }
     if (breach.kind === "leads_twice") {
       return {
         at: own(first),
         key: breach.unitKeys.join("+"),
-        count: `${name}: ${held(breach, "max")} leaders.`,
+        count: `${name} has ${figure(breach.taken ?? 0)} leaders. The limit is ${figure(breach.allowed ?? 0)}.`,
       };
     }
     if (!second) {
@@ -307,7 +319,13 @@ function requirementWarnings(
       return {
         at: own(second),
         key,
-        count: `${other}: ${held(breach, "min")}.`,
+        count: stated(
+          true,
+          other,
+          figure(breach.allowed ?? 0),
+          name,
+          breach.taken ?? 0,
+        ),
       };
     }
     return {
@@ -315,8 +333,8 @@ function requirementWarnings(
       key,
       count:
         breach.kind === "leader_on_foot"
-          ? `${name}: on foot, leading a mounted ${other}.`
-          : `${name}: attached to ${other}, which has no leader.`,
+          ? `${name} is on foot and leads ${other}, which is mounted.`
+          : `${name} is attached to ${other}, which has no leader.`,
     };
   };
 
@@ -402,7 +420,13 @@ export function listWarnings(
     if (breach.governs?.table === BAND) {
       place(breach.governs.id, {
         key: breach.kind,
-        count: `${figure(breach.taken)} of ${isMinimum(breach.kind) ? "min" : "max"} ${figure(breach.allowed)} points.`,
+        count: stated(
+          isMinimum(breach.kind),
+          byId(catalogue, "bands", breach.governs.id)?.category ?? null,
+          `${figure(breach.allowed)} points`,
+          "The army",
+          breach.taken,
+        ),
         rule: null,
         units: [],
       });

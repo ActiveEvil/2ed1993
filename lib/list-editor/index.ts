@@ -35,6 +35,7 @@ export {
   unitNumber,
   defaultName,
   shownName,
+  armyListName,
   GIVEN_NAME_MAX,
   withGivenName,
   holderName,

@@ -103,8 +103,6 @@ export function unitToAdd(
   };
 }
 
-const figure = (value: number) => value.toLocaleString("en-GB");
-
 export function bandNote(
   count: number,
   points: number,
@@ -112,7 +110,7 @@ export function bandNote(
   limit: BandLimit | null = null,
 ) {
   const held = limit
-    ? `${figure(points)} of ${limit.kind} ${figure(limit.points)} points`
+    ? `${formatPoints(points)} · ${limit.kind === "min" ? "minimum" : "limit"} ${formatPoints(limit.points)}`
     : formatPoints(points);
   if (count === 0) {
     return points > 0 && priced ? held : null;
@@ -269,12 +267,12 @@ export function summaryLine(
     line,
     ...(unpriced === 0
       ? []
-      : [`${unpriced} ${unpriced === 1 ? "unit" : "units"} not priced`]),
+      : [`${unpriced} ${unpriced === 1 ? "unit is" : "units are"} not priced`]),
     ...(toMake === 0 ? [] : [choicesLine(toMake)]),
-    ...(unnominated ? ["No Commander nominated"] : []),
+    ...(unnominated ? ["No Commander is nominated"] : []),
     ...(muted === 0
       ? []
-      : [`${muted} ${muted === 1 ? "warning" : "warnings"} muted`]),
+      : [`${muted} ${muted === 1 ? "warning is" : "warnings are"} muted`]),
   ];
   return sentences.length === 1
     ? line

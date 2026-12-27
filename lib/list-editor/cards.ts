@@ -475,7 +475,7 @@ export function cardOffer(
                 price: typeof points === "number" ? formatPoints(points) : null,
                 taken: isTaken,
                 open: !isTaken && !full && off === null && !counted,
-                why: off && `${off.option} is off.`,
+                why: off?.why ?? null,
                 heldBy: counted
                   ? (counts.get(card.id)?.holders ?? []).filter(
                       (holder) => holder.key !== unit.key,

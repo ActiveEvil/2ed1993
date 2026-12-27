@@ -15,7 +15,8 @@ import {
   BandWarnings,
   BlockFrame,
   FixedLine,
-  GONE_NOTE,
+  changedNote,
+  goneNote,
   GoneChoiceLine,
   HolderLinks,
   INDENTS,
@@ -103,6 +104,7 @@ import {
   defaultName,
   GIVEN_NAME_MAX,
   shownName,
+  armyListName,
   somethingToSave,
   withGivenName,
   unitToAdd,
@@ -534,7 +536,9 @@ const UnitBlock: React.FC<{
         : models && <p className={ROW_CLASS}>{models}</p>}
       {counts.map(countLine)}
       {updated && (
-        <p className={ROW_CLASS}>Updated since the list was saved.</p>
+        <p className={ROW_CLASS}>
+          {changedNote(armyListName(catalogues, list, unit.listId), name)}
+        </p>
       )}
       {groups.length > 0 && (
         <dl className="flex flex-col gap-1">
@@ -562,6 +566,7 @@ const UnitBlock: React.FC<{
           key={row.choiceId}
           name={row.snapshot.name}
           price={formatPoints(row.snapshot.price)}
+          armyList={armyListName(catalogues, list, unit.listId)}
           className={ROW_CLASS}
         >
           <ChipButton
@@ -744,7 +749,12 @@ const Band: React.FC<{
           name={row.snapshot.name}
           price={formatPoints(row.snapshot.total)}
         />
-        <p className={ROW_CLASS}>{GONE_NOTE}</p>
+        <p className={ROW_CLASS}>
+          {goneNote(
+            armyListName(catalogues, list, row.row.army_list_id),
+            row.snapshot.name,
+          )}
+        </p>
         <div className={FOOT_CLASS}>
           <span className="grow" />
           <button
@@ -1207,7 +1217,7 @@ export const ListEditor: React.FC<{
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {unsaved && (
             <>
-              <p className="text-lg">Unsaved changes.</p>
+              <p className="text-lg">Unsaved changes</p>
               <button
                 type="button"
                 disabled={pending}
@@ -1259,7 +1269,7 @@ export const ListEditor: React.FC<{
         )}
         {savedSince && (
           <div className="basis-full flex flex-wrap items-center gap-x-6 gap-y-2">
-            <Note note="The list has been saved elsewhere since it was opened here." />
+            <Note note="The list has a newer version. Saving here replaces it." />
             <button
               type="button"
               disabled={pending}
@@ -1274,14 +1284,14 @@ export const ListEditor: React.FC<{
               onClick={reload}
               className={TEXT_BUTTON_CLASS}
             >
-              Discard changes and reload
+              Open the newer version
             </button>
           </div>
         )}
       </div>
       {groups.every((group) => group.count === 0) && (
         <div className={SECTION_CLASS}>
-          <p className={NOTE_CLASS}>No units.</p>
+          <p className={NOTE_CLASS}>The list has no units.</p>
         </div>
       )}
       {groups.map((group) => (

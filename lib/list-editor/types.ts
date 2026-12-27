@@ -24,7 +24,7 @@ export type OfferedLine = {
   allowance: string | null;
   price?: string;
   grades?: OfferedGrade[];
-  disabled?: { initials: string; option: string };
+  disabled?: { initials: string; why: string };
   held?: HeldCard[];
 };
 

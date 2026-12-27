@@ -17,7 +17,10 @@ export const PLAIN_CLASS = "text-lg";
 export const PLAIN_LINE_CLASS = "flex items-baseline gap-x-3 text-lg";
 export const LABEL_CLASS = "font-subtitle text-xs uppercase tracking-widest";
 export const INDENTS = ["", "pl-6", "pl-12", "pl-18", "pl-24"];
-export const GONE_NOTE = "No longer in the army list.";
+export const goneNote = (armyList: string, name: string) =>
+  `${armyList} no longer includes ${name}.`;
+export const changedNote = (armyList: string, name: string) =>
+  `${armyList} has changed ${name} since the list was saved.`;
 export const BAR_SIDE_CLASS = "flex flex-wrap items-center gap-x-6 gap-y-2";
 
 const joinAnd = (parts: React.ReactNode[]): React.ReactNode[] =>
@@ -174,8 +177,13 @@ export const FixedLine: React.FC<{
 };
 
 export const GoneChoiceLine: React.FC<
-  { name: string; price: string; className: string } & React.PropsWithChildren
-> = ({ name, price, className, children }): React.JSX.Element => (
+  {
+    name: string;
+    price: string;
+    armyList: string;
+    className: string;
+  } & React.PropsWithChildren
+> = ({ name, price, armyList, className, children }): React.JSX.Element => (
   <div className="flex flex-col gap-1">
     <div className={clsx(HEAD_CLASS, "py-2")}>
       <span className="min-w-0">{name}</span>
@@ -183,6 +191,6 @@ export const GoneChoiceLine: React.FC<
       <span className={FIGURE_CLASS}>{price}</span>
       {children}
     </div>
-    <p className={className}>{GONE_NOTE}</p>
+    <p className={className}>{goneNote(armyList, name)}</p>
   </div>
 );
