@@ -172,7 +172,7 @@ export function ledOnFoot(
   };
 }
 
-// LB-273: a leader's mount goes when the unit led is on foot
+// LB-273
 export function reconcileRides(
   catalogues: Catalogues,
   list: SavedList,
@@ -196,7 +196,7 @@ export function reconcileRides(
     : army;
 }
 
-// LB-84: one battle pack rides on five
+// LB-84
 export const mountTarget = (squad: Squad, unit: UnitTaken) =>
   sum(Object.values(unit.models)) / (ridingHalf(squad, unit) ? 2 : 1);
 

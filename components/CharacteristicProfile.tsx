@@ -30,7 +30,6 @@ export type CharacteristicRow = Characteristics & {
 
 const characteristic = (value: string | null): string => value ?? DASH;
 
-// A negative alternative marks an escort present in every composition.
 const alternates = (a = 0, b = 0): boolean => a !== b && a >= 0 && b >= 0;
 
 const HEAD_CELL = "py-1 font-subtitle text-xs text-white";

@@ -152,12 +152,12 @@ export function bandShares(
       (row.variant_id === variantId) === row.under_variant,
   );
 
-  // b.11, LB-60, LB-63, LB-64: a unit of another list counts in the host's Support band only, or in none.
+  // b.11, LB-60, LB-63, LB-64
   const support = catalogue.bands.find(
     (band) => band.category === "Support",
   )?.id;
 
-  // A14, A15, LB-65, LB-91: a mount's or a transport's points join its character's band.
+  // A14, A15, LB-65, LB-91
   const bandOf = (unit: UnitTaken) => {
     if (unit.listId !== hostListId) {
       return support;
@@ -184,7 +184,7 @@ export function bandShares(
       : own;
   };
 
-  // LB-110, LB-111: a unit's points go to the bands in shares.
+  // LB-110, LB-111
   const shares = new Map<string, Map<number | undefined, number>>();
   for (const unit of units) {
     const unitPrice = prices.get(unit.key);

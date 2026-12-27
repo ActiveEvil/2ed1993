@@ -110,7 +110,7 @@ export function rideOffer(
       ? army.find((each) => each.key === unit.attachedTo?.unitKey)
       : undefined;
   const ledEntry = led && entryOf(catalogues, led);
-  // BF-52: a character with no clan of its own rides as the mob it leads
+  // BF-52
   const follows = own && !own.affiliation_id && !own.affiliation_label;
   const now = !own
     ? null

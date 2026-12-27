@@ -154,6 +154,9 @@ Standing verification suite.
 "Mount for…" and printed from `mount_scope`; a transport prints none (Sources,
 LB-97, LB-98).
 
+**Revised 27 December 2026:** the no-code-comments entry in Working practice
+brought in line with the README: bare ticket tags survive a sweep.
+
 *Dating note: an earlier version of this file dated the 8 August revisions as
 6 August. Corrected 8 August.*
 
@@ -1004,10 +1007,11 @@ else (7 October 2026).
 asked you not to leave code comments before, go through and remove any that you
 have left" — after 87 comment lines had accumulated across ten files during the
 13–14 August sessions. Application code and CSS get short comments or none;
-reasoning belongs in the project docs. Only eslint directives and
-deliberately commented-out code survive a sweep. Three restatements means this
-is not a preference to be re-litigated: **write no comment unless it is a
-directive.**
+reasoning belongs in the project docs. Only eslint directives,
+deliberately commented-out code and bare ticket tags (`// LB-277`) survive a
+sweep; a tag points at the reasoning and carries none of its own
+(27 December 2026). Three restatements means this is not a preference to be
+re-litigated: **write no comment unless it is a directive or a bare tag.**
 
 **`2ed-dark-red` is a large-text-only colour on a card face.** Measured
 24 August: `#ea2323` on `--card-face` is **4.22:1** in light and **3.09:1** in

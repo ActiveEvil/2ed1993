@@ -154,7 +154,7 @@ const reaches = (catalogue: Catalogue, row: Requirement, entryId: number) =>
   row.target_entry_id === entryId ||
   inSet(catalogue, row.target_set_id, entryId);
 
-// LB-269: a leader with no battle pack chosen stands with the first
+// LB-269
 export const leadsHalf = (unit: UnitTaken | undefined): "a" | "b" =>
   unit?.attachedTo?.half ?? "a";
 
