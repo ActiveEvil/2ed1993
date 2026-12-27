@@ -149,7 +149,9 @@ most often broken by someone who has not:
 
 - **Entities only** in stored HTML, and `&mdash;` is always tight.
 - **No code comments.** Reasoning belongs in the docs, not in the source. Only
-  eslint directives and deliberately commented-out code survive a sweep.
+  eslint directives, deliberately commented-out code and bare ticket tags
+  (`// LB-277`) survive a sweep. A tag points at the reasoning and carries
+  none of its own.
 - **Ask before writing to the database**, and treat DDL as separate permission
   from row writes.
 
