@@ -181,7 +181,6 @@ const buildEntry = (
     grades.length > 1 &&
     grades.every(({ id }) => priceByProfile.has(id));
 
-  // Entry priced in its own right with priced profiles: riders on a mount.
   const mounted = entry.points !== null && priceByProfile.size > 0;
   const compulsory = [...priceByProfile.values()].filter(
     (option) => !option.optional,

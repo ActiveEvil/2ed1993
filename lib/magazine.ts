@@ -23,7 +23,6 @@ export const markExtensions = (html: string): string =>
     return `<section class="house-rule mag-aside"${attrs}>${label}<div class="mag-head">${head}</div>`;
   });
 
-// The magazine sections of a text, marked, and the text without them.
 export const splitExtensions = (
   html: string,
 ): { prose: string; extensions: string } => {

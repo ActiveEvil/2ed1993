@@ -16,7 +16,6 @@ const words = (item: WordedItem, links: boolean): string =>
     .replace(/\s+/g, " ")
     .trim();
 
-// lib/supabase builds its client on import, so it is loaded only once the script runs.
 async function checkLists(): Promise<number> {
   const { supabase } = await import("@/lib/supabase");
   const { loadList } = await import("@/lib/list-page");

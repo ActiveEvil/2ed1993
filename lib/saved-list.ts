@@ -1009,7 +1009,6 @@ export async function loadSavedList(
   };
 }
 
-// The function gives no list id, so the token stands in for it.
 export function rowsFromShared(
   shared: Json,
   token: string,

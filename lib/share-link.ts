@@ -30,7 +30,6 @@ const readToken = async (
   return data?.share_token ?? null;
 };
 
-// Both read the row back: a write the policy refuses reports no error.
 export async function shareList(
   client: Client,
   listId: string,

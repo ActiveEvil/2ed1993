@@ -155,7 +155,11 @@ Standing verification suite.
 LB-97, LB-98).
 
 **Revised 27 December 2026:** the no-code-comments entry in Working practice
-brought in line with the README: bare ticket tags survive a sweep.
+brought in line with the README: bare ticket tags survive a sweep, and CSS
+takes no comments either. The prose comments still in the source were removed
+and their reasons recorded here: the magazine and card-face tokens, tables in
+prose, faction colours, the scroll offset, APCA and print in Shell and tokens,
+and seven entries in Working practice.
 
 *Dating note: an earlier version of this file dated the 8 August revisions as
 6 August. Corrected 8 August.*
@@ -800,6 +804,16 @@ decision lives in one place. Card faces and the black heads on tables and
 charts are surfaces rather than frames and are not on the token. Chips keep
 `border-foreground`, so they read as text-coloured outlines in both schemes.
 
+The magazine mark follows the frames. `--mag-strong` is `var(--frame)`, so the
+mark is black in both schemes; the rail square takes an outline in dark,
+`--mag-outline` set to `--foreground`, so that it stays visible on the page.
+On a marked frame the head's text sits on the first-cell edge of the table
+beneath it.
+
+`--card-face` is `#fafafa` in light and `#d8d8d8` in dark. A card face is
+printed card stock rather than page background: it keeps its dark ink in both
+schemes and loses only the glare in dark.
+
 ### The prose measure
 
 Rules prose sits at `max-w-prose` (65ch). It is applied by the
@@ -836,6 +850,14 @@ rows. Only the page surface takes the magazine mark, for a weapon with a
 weapon (CR-9, restated for strips 21 November 2026). A marked weapon's
 citation joins its strip's `data-search` string, as a card's origin joins the
 card's.
+
+### Tables in prose
+
+A table in stored prose, inside `.table-container`, takes the look of
+`CharacteristicTable` inside a `ProfileFrame` on the army lists, so a profile
+in prose and one in a list are one thing. A row head on the black stays at
+body size; a profile name, which the markup sets left on the page background,
+takes the name size.
 
 ### Surfaces and artefacts
 
@@ -921,6 +943,17 @@ buttons keep their light blue for the same reason, over a dimmed page. The
 rest — Draw, the filter, the burger — are black or white with a frame. Chips
 do not underline or fill on hover.
 
+### Faction colours
+
+Imperial Guard, Chaos and the Necrons take their colours from the datafax
+frames rather than the psychic cards, since those factions have no deck. The
+Chaos datafaxes are framed in black on every one of the nine cards, so
+`faction-chaos` is the near-black the source prints, `#202028`, and stands in
+for no other colour. The Sisters of Battle codex is mono throughout and their
+one datafax, the Immolator, is greyscale, which leaves no colour to derive: in
+`lib/factions.ts` they take the Imperial Agents red rather than a token of
+their own.
+
 ### The shell: band, rail, Jump bar and filter
 
 Every page is one `Panel` holding a `TitleBand` and then either full-width
@@ -956,6 +989,10 @@ with the row count beside its label. Below `lg` the rail becomes the sticky
 Jump bar described next. Index pages space their sections at `gap-12` and
 put `gap-4` between a `SectionBar` and its grid.
 
+A target's scroll offset, `--jump-offset`, is the Jump bar's height plus
+`1rem`. It falls back to `3em` on a page with no Jump bar, so those pages keep
+their original offset.
+
 ### The mobile filter
 
 Below `lg` the Jump bar is a sticky black `<details>` at the top of the
@@ -986,6 +1023,23 @@ and restored on 7 October, after an audit of all 71 pages found a sighted
 keyboard user pressing Tab nine or ten times on most desktop pages before
 reaching the content. Back-to-top returns focus to the skip link.
 
+### Print
+
+`globals.css` ends in a print block. Two things go wrong without it: sticky
+bars are stamped across page one and appear nowhere else, and browsers drop
+background colours by default, so a black-backed block prints its white text
+onto nothing. The block resets the scheme tokens to their light values, since
+paper is light whatever scheme the reader is in, and sets every sticky element
+static. Light text takes ink: text in white, `2ed-white`, `2ed-light-yellow`
+or `2ed-light-blue` prints in black. That rule is unconditional on purpose, so
+that a surface it does not know about still comes out legible. The dark
+surfaces give up their background too, for a reader with "print backgrounds"
+switched on, who would otherwise get black bars with black text. `hr` is
+excluded, because its rule is its background, and the alpha variants take a
+selector of their own, since `bg-black` with an opacity suffix is a different
+class. A scroll container prints only what is in view, so `overflow-x-auto`
+becomes visible and the table runs.
+
 ### The `/design` page
 
 `/design` is the rendered record of this section. It shows every component in
@@ -996,7 +1050,12 @@ stored content. `scripts/verify/design.py` checks the coverage. The page uses th
 for the visit only and exists on no other page; the site follows the OS. The
 scheme tokens, card face, striped rows, house rule and contrast table render
 both schemes whatever the switcher says. The contrast table carries the logo
-subtitle as exempt under WCAG 1.4.3 (17 August 2026). `2ed-light-red` and
+subtitle as exempt under WCAG 1.4.3 (17 August 2026). Its Lc column is APCA
+0.1.9, the perceptual measure behind the WCAG 3 draft. Unlike the WCAG 2.1
+ratio it is polarity-aware, so light on dark and dark on light with the same
+ratio do not score the same. The figure is shown unsigned: the sign only
+restates the polarity, which the swatch beside it already shows.
+`2ed-light-red` and
 `2ed-dark-green` are reserved: declared, shown on `/design`, and used nowhere
 else (7 October 2026).
 
@@ -1006,7 +1065,7 @@ else (7 October 2026).
 13 August when gallery components drifted, and **again 15 August** — "I have
 asked you not to leave code comments before, go through and remove any that you
 have left" — after 87 comment lines had accumulated across ten files during the
-13–14 August sessions. Application code and CSS get short comments or none;
+13–14 August sessions. Application code and CSS get no comments;
 reasoning belongs in the project docs. Only eslint directives,
 deliberately commented-out code and bare ticket tags (`// LB-277`) survive a
 sweep; a tag points at the reasoning and carries none of its own
@@ -1034,6 +1093,11 @@ wargear cards, mission cards and `/design`.
 24 August during the profile layout work &mdash; near-identical to the card-face
 figures. The rule therefore generalises: **red at `text-xl` or above, anywhere
 on the site.** Below that, weight and case in the surface's own ink.
+
+**The House Rule label is `2ed-dark-blue` in the light scheme, not
+`2ed-mid-blue`.** The `.label` is 12px, and mid blue on `#fafafa` measures
+3.64:1 against the 4.5:1 AA threshold for small text, so
+`--house-rule-accent` is `#005097` there.
 
 **A stripe mixed from `--background` is wrong on a card face.** `--stripe` is
 `color-mix(... var(--background) ...)`, and a card face deliberately does not
@@ -1075,6 +1139,10 @@ Compute the same figure locally from the drafts, check it before writing and
 again after, and take a mid-write reading on a long run so a miss is localised
 to a chunk rather than hunted across the whole set. This is what caught all
 three.
+
+**A write that row-level security refuses reports no error either.**
+`shareList` and `stopSharing` in `lib/share-link.ts` each read the row back
+after the write and throw if it did not take.
 
 **Guard a batch write with a row count, not a `WHERE` clause alone.** Run every
 update of a batch as a data-modifying CTE returning its ids, tally the counts
@@ -1189,6 +1257,32 @@ backtick span wraps across the line break, which silently changes the rendered
 output of this file; and it would explode `exemptions.json` from one readable
 entry per line into multi-line objects. Everything else is formatted, and
 `npx prettier --check .` passes clean — keep it that way.
+
+**Next.js ignores Back and Forward onto a history entry that lacks its router
+state**, and every hash navigation the browser makes itself leaves one behind.
+`components/RouterHistory.tsx` keeps the last router state and writes it back
+onto such an entry on `hashchange`; `replaceLocation` does the same after a
+same-page replace.
+
+**Supabase image transformations accept widths up to 2500.** `deviceSizes` in
+`next.config.ts` stops there.
+
+**`lib/supabase` builds its client on import.** `check-item-words.tsx` and
+`check-option-words.tsx` import it inside `checkLists`, the first so that it
+loads only once the script runs and the second so that a fixture run never
+loads it.
+
+**A shared list arrives without its id.** The database function behind a share
+link returns none, so `rowsFromShared` in `lib/saved-list.ts` puts the token
+in its place.
+
+**The list-editor fixtures are not the live data.** In
+`scripts/builder/list-editor-cases.ts`, option 9901, section 9902 and item
+9903 are made up (LE-116), as is card 9904 (LE-129). So are the points of
+entries 241, 242 and 244 (null), the grades' prices (none), the Legionnaire's
+and Pirate Boyz's model counts, and every origin and rarity the brief does not
+give. Band 139 is made up as well: live, the Bigboss is in category 49 and the
+Pirates in 50.
 
 **Every schema change goes in as a migration.** `supabase/migrations/` starts
 from a baseline dumped from the live database on 6 October 2026; add to it with

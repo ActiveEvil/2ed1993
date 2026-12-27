@@ -4,16 +4,10 @@
 [data-theme="light"] {
   --background: #fafafa;
   --foreground: #2d2d2d;
-  /* 2ed-dark-blue rather than 2ed-mid-blue: the .label is 12px, and mid-blue on
-     this background is 3.64 against the 4.5 AA threshold for small text. */
   --house-rule-accent: #005097;
-  /* The magazine mark is black in both schemes, like the frames; the rail
-     square takes an outline in dark so it stays visible on the page. */
   --mag-strong: var(--frame);
   --mag-ink: #fafafa;
   --mag-outline: transparent;
-  /* Card faces are printed card stock rather than page background: they keep
-     their dark ink in both schemes and only lose the glare in dark mode. */
   --card-face: #fafafa;
   --card-stripe: color-mix(in oklab, #fafafa 93%, #2d2d2d);
   --stripe: color-mix(in oklab, var(--background) 85%, var(--foreground));
@@ -23,7 +17,6 @@
 @theme inline {
   --text-2xs: 0.5rem;
   --text-2xs--line-height: 0.75rem;
-  /* The magazine citation sits off the scale by decision. */
   --text-cite: 0.625rem;
   --text-cite--line-height: 0.8125rem;
   --container-prose: 65ch;
@@ -60,10 +53,6 @@
   --color-faction-slaanesh: #f09ca1;
   --color-faction-tzeentch: #0094de;
   --color-faction-nurgle: #b8db7d;
-  /* Imperial Guard, Chaos and the Necrons come from the datafax frames rather
-     than the psychic cards, which those factions have no deck in. The Chaos
-     datafaxes are framed in black on every one of the nine cards: the near-black
-     below is what the source prints, not a stand-in for a colour. */
   --color-faction-imperial-guard: #1d3a86;
   --color-faction-chaos: #202028;
   --color-faction-necrons: #707582;
@@ -341,8 +330,6 @@
         border-width: 4px;
         border-collapse: collapse;
         text-align: center;
-        /* The same look as CharacteristicTable inside a ProfileFrame on the
-           army lists, so a profile in prose and one in a list are one thing. */
         th,
         td {
           padding: calc(var(--spacing) * 1);
@@ -374,8 +361,6 @@
           tr:nth-child(even) td {
             background-color: var(--stripe);
           }
-          /* A row head on the black stays at body size; a profile name, which
-             the markup sets left on the page background, takes the name size. */
           th[style*="text-align:left"] {
             font-size: var(--text-sm);
             line-height: var(--tw-leading, var(--text-sm--line-height));
@@ -443,7 +428,6 @@
     border-right-width: calc(var(--spacing) * 4);
     border-right-color: var(--mag-strong);
     border-bottom-color: var(--mag-strong);
-    /* The head's text sits on the table's first-cell edge beneath it. */
     > .mag-head {
       margin-right: 0;
       padding-left: calc(var(--spacing) * 0.5);
@@ -452,7 +436,6 @@
       }
     }
   }
-  /* On a weapon strip the head lines up with the name in the bar above it. */
   .mag-strip {
     border-right-width: calc(var(--spacing) * 4);
     border-right-color: var(--mag-strong);
@@ -461,7 +444,6 @@
       margin-right: 0;
     }
   }
-  /* A magazine block last in a frame stands clear of the frame's border. */
   .profile-frame {
     .mag-aside,
     .mag-note {
@@ -520,8 +502,6 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
-  /* The mobile Jump list and a strip's name bar sit on black, where the box
-     needs its edge. */
   details .mark-rail,
   .mag-strip .mark-rail {
     outline-color: var(--color-2ed-white);
@@ -531,7 +511,6 @@
   }
 }
 
-/* Follows the OS unless a [data-theme] ancestor says otherwise. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --background: #2d2d2d;
@@ -563,7 +542,6 @@
 }
 
 :root {
-  /* Falls back to 3em so pages with no jump bar keep their original offset. */
   --jump-offset: calc(var(--jump-bar-height, 3em) + 1rem);
 }
 
@@ -594,11 +572,7 @@ body {
   color: var(--foreground);
 }
 
-/* Printing. Two things go wrong without this: sticky bars get stamped across
-   page one and appear nowhere else, and browsers drop background colours by
-   default, so a black-backed block prints its white text onto nothing. */
 @media print {
-  /* Paper is light whatever scheme the reader is in. */
   :root,
   :root:not([data-theme="light"]),
   [data-theme="dark"] {
@@ -615,9 +589,6 @@ body {
     --frame: #000;
   }
 
-  /* Light text takes ink. Unconditional on purpose: browsers drop backgrounds
-     by default, so any pale text is otherwise printing onto nothing, and a
-     surface this rule does not know about still comes out legible. */
   .text-white,
   .text-2ed-white,
   .text-2ed-light-yellow,
@@ -625,11 +596,7 @@ body {
     color: var(--color-black) !important;
   }
 
-  /* And the dark surfaces themselves give up their background, for anyone who
-     has "print backgrounds" switched on — otherwise they would be black bars
-     with black text. `hr` is excluded: its rule *is* the background. */
   .bg-black:not(hr),
-  /* catches the alpha variants too — bg-black/80 is a different class */
   [class*="bg-black/"],
   .bg-2ed-dark-blue,
   .bg-2ed-mid-blue,
@@ -646,7 +613,6 @@ body {
     position: static !important;
   }
 
-  /* A scroll container prints only what is in view; let the table run. */
   .overflow-x-auto {
     overflow: visible !important;
   }

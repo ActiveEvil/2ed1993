@@ -103,7 +103,6 @@ function compareUnit(catalogue: Catalogue, unit: EquipmentUnit) {
   return { cases: ids.size, problems };
 }
 
-// lib/supabase builds its client on import, so the fixture run must not load it.
 async function checkLists(): Promise<number> {
   const { supabase } = await import("@/lib/supabase");
   const { loadList } = await import("@/lib/list-page");

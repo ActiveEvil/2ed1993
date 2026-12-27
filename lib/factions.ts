@@ -42,9 +42,6 @@ export const vehicleCardInk: Record<string, string> = {
   Chaos: "text-2ed-white border-2ed-white!",
 };
 
-// The Sisters of Battle codex is mono throughout and their one datafax, the
-// Immolator, is greyscale, so there is no colour to derive. They take the
-// Imperial Agents red rather than a token of their own.
 export const factionColors: Record<string, string> = {
   "space-marines": "bg-faction-space-marines",
   "imperial-agents": "bg-faction-imperial-agents",

@@ -29,10 +29,6 @@ export const contrast = (a: Rgb, b: Rgb): number => {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 };
 
-/* APCA 0.1.9, the perceptual measure behind the WCAG 3 draft. Unlike the WCAG
-   2.1 ratio it is polarity-aware, so light-on-dark and dark-on-light with the
-   same ratio do not score the same. Returned unsigned: the sign only restates
-   the polarity, which the swatch beside it already shows. */
 const screenY = ([r, g, b]: Rgb): number =>
   0.2126729 * Math.pow(r / 255, 2.4) +
   0.7151522 * Math.pow(g / 255, 2.4) +

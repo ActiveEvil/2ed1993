@@ -5839,10 +5839,7 @@ const cardCatalogue = (listId: number, deck: number, rest: object) =>
     ...rest,
   });
 
-// Option 9901, section 9902 and item 9903 are made up (LE-116); so are the
-// points of entries 241, 242 and 244 (null), the grades' prices (none), the
-// Legionnaire's and Pirate Boyz's model counts, and every origin and rarity
-// the brief does not give.
+// LE-116
 const cardCatalogues = new Map([
   [
     12,
@@ -6728,7 +6725,6 @@ const countingCatalogue = (catalogue: Catalogue, rest: object = {}) =>
     ...rest,
   }) as unknown as Catalogue;
 
-// Band 139 is made up: live, the Bigboss is in category 49 and the Pirates in 50.
 const countCatalogues = new Map(
   [...cardCatalogues].map(([id, catalogue]): [number, Catalogue] => [
     id,
@@ -6753,7 +6749,7 @@ const countCatalogues = new Map(
   ]),
 );
 
-// Card 9904 is made up (LE-129).
+// LE-129
 const journalCatalogues = new Map(
   [...countCatalogues].map(([id, catalogue]): [number, Catalogue] => [
     id,

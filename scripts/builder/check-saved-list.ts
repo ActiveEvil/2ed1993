@@ -72,8 +72,6 @@ function withUuids(units: UnitTaken[]): UnitTaken[] {
   }));
 }
 
-// Told apart here without choicePrices: a line is the unit's own by its key,
-// as a models line on the entry row, or as a compulsory option not listed.
 function ownLines(unit: UnitTaken, price: UnitPrice): number {
   const listed = new Set(unit.options.map((taken) => taken.unitOptionId));
   const names = (line: PriceLine, table: string) =>

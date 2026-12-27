@@ -3,8 +3,6 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
-// Next.js ignores Back/Forward onto a history entry without its router state,
-// and every hash navigation the browser makes itself leaves one behind.
 const isRouterState = (state: unknown): boolean =>
   typeof state === "object" && state !== null && "__NA" in state;
 
