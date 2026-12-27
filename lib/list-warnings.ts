@@ -1,5 +1,5 @@
 import { allowances, capitalise, join } from "@/lib/allowance";
-import type { Catalogue } from "@/lib/catalogue";
+import type { Catalogue, RowRef } from "@/lib/catalogue";
 import { type AllowanceBreach, countAllowances } from "@/lib/counting";
 import {
   type BandGroup,
@@ -8,9 +8,10 @@ import {
   listTotal,
   shownName,
 } from "@/lib/list-editor";
-import type { ListPrice, RowRef, UnitTaken } from "@/lib/pricing";
+import type { ListPrice } from "@/lib/pricing";
 import { type RequirementBreach, checkRequirements } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
+import type { UnitTaken } from "@/lib/taken";
 import { type TotalsBreach, checkTotals } from "@/lib/totals";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;

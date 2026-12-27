@@ -1,9 +1,5 @@
 import { ROUGH_RIDERS } from "@/app/design/fixtures";
-import {
-  type EquipmentOption,
-  OptionSentence,
-  type SentenceProfile,
-} from "@/components/OptionSentence";
+import { OptionSentence } from "@/components/OptionSentence";
 import { type EquipmentUnit, UnitEquipment } from "@/components/UnitEquipment";
 import { generateAnchorId } from "@/lib/anchors";
 import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
@@ -12,6 +8,7 @@ import {
   optionNeighbours,
   optionOrder,
 } from "@/lib/option-order";
+import { type EquipmentOption, type SentenceProfile } from "@/lib/option-scope";
 import { equipmentOption } from "@/lib/option-words";
 import { assertNoQueryErrors } from "@/lib/query-errors";
 import { createHash } from "node:crypto";

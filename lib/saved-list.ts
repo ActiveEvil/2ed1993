@@ -1,15 +1,14 @@
 import type { Database, Json } from "@/database.types";
-import { type Catalogue, setCounts, setsOf } from "@/lib/catalogue";
-import type {
-  ListPrice,
-  PriceLine,
-  RowRef,
-  UnitPrice,
-  UnitTaken,
-  VehicleCardTaken,
-} from "@/lib/pricing";
+import {
+  type Catalogue,
+  setCounts,
+  setsOf,
+  type RowRef,
+} from "@/lib/catalogue";
+import type { ListPrice, PriceLine, UnitPrice } from "@/lib/pricing";
 import { assertNoQueryErrors } from "@/lib/query-errors";
 import { isCharacterEntry } from "@/lib/requirements";
+import type { UnitTaken, VehicleCardTaken } from "@/lib/taken";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Client = SupabaseClient<Database>;

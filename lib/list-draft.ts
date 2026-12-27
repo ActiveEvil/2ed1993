@@ -1,6 +1,6 @@
 import { type Catalogue, setsOf } from "@/lib/catalogue";
-import type { UnitTaken } from "@/lib/pricing";
 import type { GoneRow } from "@/lib/saved-list";
+import type { UnitTaken } from "@/lib/taken";
 
 export type DraftStorage = Pick<
   Storage,

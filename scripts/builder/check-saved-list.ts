@@ -1,11 +1,7 @@
 import type { Catalogue } from "@/lib/catalogue";
-import {
-  type PriceLine,
-  type UnitPrice,
-  type UnitTaken,
-  priceList,
-} from "@/lib/pricing";
+import { type PriceLine, type UnitPrice, priceList } from "@/lib/pricing";
 import { choicePrices, fromSavedRows, toSaveDocument } from "@/lib/saved-list";
+import { type UnitTaken } from "@/lib/taken";
 import { pricingCases } from "@/scripts/builder/pricing-cases";
 import {
   differences,

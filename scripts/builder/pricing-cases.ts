@@ -1,4 +1,6 @@
-import type { RowRef, UnitTaken, Unpriced } from "@/lib/pricing";
+import type { RowRef } from "@/lib/catalogue";
+import type { Unpriced } from "@/lib/pricing";
+import type { UnitTaken } from "@/lib/taken";
 
 export type PricingCase = {
   id: string;

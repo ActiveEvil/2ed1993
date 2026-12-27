@@ -1,87 +1,20 @@
-import type { Catalogue } from "@/lib/catalogue";
+import {
+  type Catalogue,
+  type RowRef,
+  priceRow,
+  upgradeTarget,
+} from "@/lib/catalogue";
+import type {
+  OptionTaken,
+  UnitTaken,
+  VehicleCardTaken,
+  WargearCardTaken,
+} from "@/lib/taken";
 
 type Entry = Catalogue["entries"][number];
 type EntryOption = Catalogue["entryOptions"][number];
 type UnitOption = Catalogue["unitOptions"][number];
 type Unit = Catalogue["units"][number];
-
-export type OptionTaken = {
-  unitOptionId: number;
-  models?: number;
-  vehicles?: number;
-  levels?: number;
-  half?: "a" | "b" | "both";
-};
-
-export type ItemTaken = {
-  itemId: number;
-  holder: "model" | "team" | "crew" | "unit";
-  profileId?: number;
-  holders: number;
-  viaOptionId: number;
-};
-
-export type SetTaken = {
-  profileId: number;
-  alternative: number;
-  models: number;
-};
-
-export type WeaponPutDown = {
-  rowId: number;
-  viaOptionId: number;
-};
-
-export type DatafaxPick = {
-  rowId: number;
-  ammunitionId?: number;
-  fitted?: "in_place" | "in_addition";
-  vehicles?: number;
-};
-
-export type WargearCardTaken = {
-  cardId: number;
-  profileId: number;
-  holders?: number;
-};
-
-export type VehicleCardTaken = {
-  cardId: number;
-  vehicles?: number;
-  count?: number;
-  rows?: { rowId: number; weapons?: number }[];
-  locations?: number[];
-};
-
-export type UnitTaken = {
-  key: string;
-  listId: number;
-  entryId: number;
-  givenName?: string;
-  grade?: number;
-  models: Record<number, number>;
-  vehicles?: number;
-  options: OptionTaken[];
-  items: ItemTaken[];
-  sets?: SetTaken[];
-  putDown?: WeaponPutDown[];
-  datafaxWeapons: DatafaxPick[];
-  split?: boolean;
-  attachedTo?: {
-    unitKey: string;
-    mode: "leads" | "must" | "may";
-    half?: "a" | "b";
-  };
-  mountFor?: string;
-  transportFor?: string;
-  allyId?: number | null;
-  squadron?: number;
-  affiliationId?: number;
-  wargearCards?: WargearCardTaken[];
-  vehicleCards?: VehicleCardTaken[];
-};
-
-export type RowRef = { table: string; id: number };
 
 export type PriceLine = {
   key:
@@ -187,17 +120,6 @@ function finish(unitKey: string, draft: Draft): UnitPrice {
   };
 }
 
-export function priceRow(
-  catalogue: Catalogue,
-  entryId: number,
-  unitOptionId: number,
-): EntryOption | undefined {
-  return catalogue.entryOptions.find(
-    (row) =>
-      row.army_list_entry_id === entryId && row.unit_option_id === unitOptionId,
-  );
-}
-
 const unitOf = (catalogue: Catalogue, entry: Entry): Unit | undefined =>
   catalogue.units.find((unit) => unit.id === entry.unit_id);
 
@@ -238,33 +160,6 @@ export function cardPoints(
     };
   }
   return Number(value);
-}
-
-export function upgradeTarget(
-  catalogue: Catalogue,
-  unitOptionId: number,
-): Entry | null {
-  const option = catalogue.unitOptions.find((row) => row.id === unitOptionId);
-  if (!option || option.to_unit_profile_id === null) {
-    return null;
-  }
-  const ownEntries = catalogue.entries.filter(
-    (entry) => entry.unit_id === option.unit_id,
-  );
-  if (ownEntries.some((entry) => priceRow(catalogue, entry.id, option.id))) {
-    return null;
-  }
-  const profileUnit = catalogue.units.find((unit) =>
-    unit.unit_profiles.some(
-      (profile) => profile.id === option.to_unit_profile_id,
-    ),
-  );
-  if (!profileUnit || profileUnit.id === option.unit_id) {
-    return null;
-  }
-  return (
-    catalogue.entries.find((entry) => entry.unit_id === profileUnit.id) ?? null
-  );
 }
 
 function substitutionCredit(

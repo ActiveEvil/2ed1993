@@ -3,16 +3,7 @@ import {
   LabelledRow,
   LabelledTable,
 } from "@/components/CharacteristicProfile";
-import {
-  DASH,
-  type EquipmentOption,
-  LINK,
-  OptionSentence,
-  TIMES,
-  type VehicleCardRef,
-  type WargearCardRef,
-  isBlockHtml,
-} from "@/components/OptionSentence";
+import { LINK, OptionSentence, isBlockHtml } from "@/components/OptionSentence";
 import {
   generateAnchorId,
   ruleHref,
@@ -25,6 +16,13 @@ import {
   optionNeighbours,
   optionOrder,
 } from "@/lib/option-order";
+import {
+  DASH,
+  type EquipmentOption,
+  TIMES,
+  type VehicleCardRef,
+  type WargearCardRef,
+} from "@/lib/option-scope";
 import { clsx } from "clsx";
 import Link from "next/link";
 import { Fragment } from "react";

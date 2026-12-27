@@ -1,14 +1,17 @@
-import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
 import {
+  type Catalogue,
+  loadCatalogue,
   type RowRef,
+  upgradeTarget,
+} from "@/lib/catalogue";
+import {
   type UnitPrice,
-  type UnitTaken,
   type Unpriced,
   priceList,
   smallestSelection,
-  upgradeTarget,
 } from "@/lib/pricing";
 import { supabase } from "@/lib/supabase";
+import { type UnitTaken } from "@/lib/taken";
 import { pricingCases } from "@/scripts/builder/pricing-cases";
 
 const LIST_IDS = Array.from({ length: 14 }, (_, index) => index + 1);

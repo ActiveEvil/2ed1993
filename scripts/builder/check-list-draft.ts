@@ -7,8 +7,8 @@ import {
   removeDraft,
   writeDraft,
 } from "@/lib/list-draft";
-import type { UnitTaken } from "@/lib/pricing";
 import type { GoneRow } from "@/lib/saved-list";
+import type { UnitTaken } from "@/lib/taken";
 
 type ListDraftCase = {
   id: string;

@@ -1,11 +1,5 @@
-import type { Catalogue } from "@/lib/catalogue";
-import type {
-  ListPrice,
-  PriceLine,
-  RowRef,
-  UnitPrice,
-  UnitTaken,
-} from "@/lib/pricing";
+import type { Catalogue, RowRef } from "@/lib/catalogue";
+import type { ListPrice, PriceLine, UnitPrice } from "@/lib/pricing";
 import {
   type ChoiceKind,
   type GoneRow,
@@ -23,6 +17,7 @@ import {
   toSaveDocument,
 } from "@/lib/saved-list";
 import { isShareToken, newShareToken } from "@/lib/share-link";
+import type { UnitTaken } from "@/lib/taken";
 import { pricingCases } from "@/scripts/builder/pricing-cases";
 
 export type SavedListCase = {

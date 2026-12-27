@@ -107,11 +107,7 @@ import {
 } from "@/lib/list-editor";
 import { equipmentOption, optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
-import {
-  type UnitTaken,
-  type VehicleCardTaken,
-  priceList,
-} from "@/lib/pricing";
+import { priceList } from "@/lib/pricing";
 import { checkRequirements } from "@/lib/requirements";
 import {
   type GoneRow,
@@ -119,6 +115,7 @@ import {
   fromSavedRows,
   toSaveDocument,
 } from "@/lib/saved-list";
+import { type UnitTaken, type VehicleCardTaken } from "@/lib/taken";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 

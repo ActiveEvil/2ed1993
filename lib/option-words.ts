@@ -1,5 +1,5 @@
-import type { EquipmentOption } from "@/components/OptionSentence";
 import type { Catalogue } from "@/lib/catalogue";
+import type { EquipmentOption } from "@/lib/option-scope";
 
 export type CatalogueOption = Catalogue["unitOptions"][number];
 

@@ -1,4 +1,5 @@
-import type { RowRef, UnitTaken } from "@/lib/pricing";
+import type { RowRef } from "@/lib/catalogue";
+import type { UnitTaken } from "@/lib/taken";
 import type { TotalsBreach, TotalsContext, TotalsResult } from "@/lib/totals";
 
 export type TotalsCase = {

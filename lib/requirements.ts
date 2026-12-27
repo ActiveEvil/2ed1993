@@ -1,5 +1,6 @@
-import type { Catalogue } from "@/lib/catalogue";
-import { type RowRef, type UnitTaken, sum, upgradeTarget } from "@/lib/pricing";
+import { type Catalogue, type RowRef, upgradeTarget } from "@/lib/catalogue";
+import { sum } from "@/lib/pricing";
+import { type UnitTaken } from "@/lib/taken";
 
 type Requirement = Catalogue["requirements"][number];
 

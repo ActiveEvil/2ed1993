@@ -1,4 +1,3 @@
-import type { WargearCardRef } from "@/components/OptionSentence";
 import { number, plural } from "@/lib/allowance";
 import {
   deckCardAnchorId,
@@ -6,6 +5,7 @@ import {
   ruleHref,
   wargearCardHref,
 } from "@/lib/anchors";
+import type { WargearCardRef } from "@/lib/option-scope";
 import Link from "next/link";
 import { Fragment } from "react";
 

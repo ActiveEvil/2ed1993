@@ -1,14 +1,12 @@
-import type { Catalogue } from "@/lib/catalogue";
+import { type Catalogue, upgradeTarget, type RowRef } from "@/lib/catalogue";
 import {
   SURCHARGE_ROUNDED_HALF_UP_LISTS,
   cardPoints,
-  upgradeTarget,
   type ListPrice,
-  type RowRef,
   type UnitPrice,
-  type UnitTaken,
 } from "@/lib/pricing";
 import { reassigns } from "@/lib/requirements";
+import { type UnitTaken } from "@/lib/taken";
 
 export type TotalsBreach = {
   kind: "points_limit" | "band_max" | "band_min" | "no_ally_row";

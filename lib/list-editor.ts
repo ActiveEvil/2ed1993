@@ -1,18 +1,12 @@
 import type { WordedItem } from "@/components/ItemWords";
 import {
-  DASH,
-  TIMES,
-  type EquipmentOption,
-  type SentenceProfile,
-  hasLead,
-  leadsAnyOf,
-  sharesLead,
-} from "@/components/OptionSentence";
-import {
   type Catalogue,
   type SetCount,
   setCounts,
   setsOf,
+  type RowRef,
+  priceRow,
+  upgradeTarget,
 } from "@/lib/catalogue";
 import { type CatalogueItem, itemName, wordedItem } from "@/lib/item-words";
 import { magazineInitials } from "@/lib/magazine";
@@ -22,24 +16,24 @@ import {
   optionOrder,
 } from "@/lib/option-order";
 import {
+  DASH,
+  TIMES,
+  type EquipmentOption,
+  type SentenceProfile,
+  hasLead,
+  leadsAnyOf,
+  sharesLead,
+} from "@/lib/option-scope";
+import {
   type CatalogueOption,
   equipmentOption,
   optionName,
 } from "@/lib/option-words";
 import { formatAllowance, formatOptionCost, formatPoints } from "@/lib/points";
 import {
-  type DatafaxPick,
-  type ItemTaken,
   type ListPrice,
-  type OptionTaken,
   type PriceLine,
-  type RowRef,
-  type SetTaken,
   type UnitPrice,
-  type UnitTaken,
-  type VehicleCardTaken,
-  type WargearCardTaken,
-  type WeaponPutDown,
   BASIS,
   VEHICLE_CARD,
   WEAPON,
@@ -47,14 +41,12 @@ import {
   grantsSomething,
   opensSection,
   priceList,
-  priceRow,
   pricedPerLocation,
   pricedPerWeapon,
   smallestSelection,
-  sum,
-  upgradeTarget,
   vehicleCardRate,
   vehicleUnitOf,
+  sum,
 } from "@/lib/pricing";
 import {
   isCharacterEntry,
@@ -69,6 +61,16 @@ import {
   transportOption,
 } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
+import {
+  type DatafaxPick,
+  type ItemTaken,
+  type OptionTaken,
+  type SetTaken,
+  type UnitTaken,
+  type VehicleCardTaken,
+  type WargearCardTaken,
+  type WeaponPutDown,
+} from "@/lib/taken";
 import { type BandLimit, bandLimit, bandShares } from "@/lib/totals";
 
 type Catalogues = ReadonlyMap<number, Catalogue>;

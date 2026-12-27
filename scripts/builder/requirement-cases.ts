@@ -1,5 +1,6 @@
-import type { RowRef, UnitTaken } from "@/lib/pricing";
+import type { RowRef } from "@/lib/catalogue";
 import type { RequirementBreach, RequirementContext } from "@/lib/requirements";
+import type { UnitTaken } from "@/lib/taken";
 
 export type RequirementCase = {
   id: string;

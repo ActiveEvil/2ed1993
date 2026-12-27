@@ -1,6 +1,6 @@
-import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
+import { type Catalogue, loadCatalogue, type RowRef } from "@/lib/catalogue";
 import { type AllowanceBreach, countAllowances } from "@/lib/counting";
-import { priceList, type RowRef } from "@/lib/pricing";
+import { priceList } from "@/lib/pricing";
 import { checkRequirements, type RequirementBreach } from "@/lib/requirements";
 import { supabase } from "@/lib/supabase";
 import {

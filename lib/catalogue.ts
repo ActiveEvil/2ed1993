@@ -447,6 +447,46 @@ export type Catalogue = NonNullable<Awaited<ReturnType<typeof loadCatalogue>>>;
 export type CatalogueProfile =
   Catalogue["units"][number]["unit_profiles"][number];
 
+export type RowRef = { table: string; id: number };
+
+export function priceRow(
+  catalogue: Catalogue,
+  entryId: number,
+  unitOptionId: number,
+): Catalogue["entryOptions"][number] | undefined {
+  return catalogue.entryOptions.find(
+    (row) =>
+      row.army_list_entry_id === entryId && row.unit_option_id === unitOptionId,
+  );
+}
+
+export function upgradeTarget(
+  catalogue: Catalogue,
+  unitOptionId: number,
+): Catalogue["entries"][number] | null {
+  const option = catalogue.unitOptions.find((row) => row.id === unitOptionId);
+  if (!option || option.to_unit_profile_id === null) {
+    return null;
+  }
+  const ownEntries = catalogue.entries.filter(
+    (entry) => entry.unit_id === option.unit_id,
+  );
+  if (ownEntries.some((entry) => priceRow(catalogue, entry.id, option.id))) {
+    return null;
+  }
+  const profileUnit = catalogue.units.find((unit) =>
+    unit.unit_profiles.some(
+      (profile) => profile.id === option.to_unit_profile_id,
+    ),
+  );
+  if (!profileUnit || profileUnit.id === option.unit_id) {
+    return null;
+  }
+  return (
+    catalogue.entries.find((entry) => entry.unit_id === profileUnit.id) ?? null
+  );
+}
+
 export const setsOf = (
   profile: Pick<
     CatalogueProfile,

@@ -11,9 +11,10 @@ import {
   unitToAdd,
 } from "@/lib/list-editor";
 import { listWarnings, statedBands, warningsLine } from "@/lib/list-warnings";
-import { type UnitTaken, priceList } from "@/lib/pricing";
+import { priceList } from "@/lib/pricing";
 import { commanderRating } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
+import { type UnitTaken } from "@/lib/taken";
 import { bandLimit } from "@/lib/totals";
 import {
   type ListEditorCase,

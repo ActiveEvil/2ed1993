@@ -15,7 +15,7 @@ import {
 } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
 import { ItemWords } from "@/components/ItemWords";
-import { DASH, OptionSentence, TIMES } from "@/components/OptionSentence";
+import { OptionSentence } from "@/components/OptionSentence";
 import { replaceLocation } from "@/components/RouterHistory";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
@@ -127,13 +127,9 @@ import {
   statedBands,
   warningsLine,
 } from "@/lib/list-warnings";
+import { DASH, TIMES } from "@/lib/option-scope";
 import { formatPoints } from "@/lib/points";
-import {
-  type UnitPrice,
-  type UnitTaken,
-  VEHICLE_CARD,
-  priceList,
-} from "@/lib/pricing";
+import { type UnitPrice, VEHICLE_CARD, priceList } from "@/lib/pricing";
 import { commanderRating } from "@/lib/requirements";
 import {
   type GoneRow,
@@ -144,6 +140,7 @@ import {
   toSaveDocument,
 } from "@/lib/saved-list";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { type UnitTaken } from "@/lib/taken";
 import { clsx } from "clsx";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";

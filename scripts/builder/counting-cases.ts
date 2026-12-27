@@ -1,5 +1,6 @@
+import type { RowRef } from "@/lib/catalogue";
 import type { AllowanceBreach, CountingContext } from "@/lib/counting";
-import type { RowRef, UnitTaken } from "@/lib/pricing";
+import type { UnitTaken } from "@/lib/taken";
 
 export type CountingCase = {
   id: string;
