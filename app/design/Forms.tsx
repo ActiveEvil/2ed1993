@@ -136,7 +136,7 @@ export const Forms: React.FC = (): React.JSX.Element => (
     >
       <DualScheme>
         <WarningStrip>
-          <p>Drillboss: 2 of max 1.</p>
+          <p>The limit for Drillboss is 1. The army has 2.</p>
           <p className={WARNING_RULE_CLASS}>Up to one per Stormboyz Korps.</p>
           <p>
             <span className="underline underline-offset-4">Drillboss</span>,{" "}
