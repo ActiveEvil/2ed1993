@@ -14,6 +14,7 @@ import {
   setsOf,
   priceRow,
   upgradeTarget,
+  byId,
 } from "@/lib/catalogue";
 import { type CatalogueItem, itemName } from "@/lib/item-words";
 import { type OptionGroup, optionOrder } from "@/lib/option-order";
@@ -101,7 +102,7 @@ export const ownAffiliations = (
       : [];
   }),
   ...unit.items.flatMap((taken) => {
-    const item = held.catalogue.items.find((row) => row.id === taken.itemId);
+    const item = byId(held.catalogue, "items", taken.itemId);
     return item?.affiliation_id ? [item.affiliation_id] : [];
   }),
 ];
@@ -219,15 +220,14 @@ function itemOffered(
   if (
     !mayHold(
       catalogue,
-      catalogue.entries.find((entry) => entry.id === unit.entryId),
+      byId(catalogue, "entries", unit.entryId),
       item.affiliation_id,
     ) ||
     itemName(catalogue, item) === ""
   ) {
     return false;
   }
-  const typeId =
-    catalogue.units.find((row) => row.id === unitId)?.unit_type_id ?? null;
+  const typeId = byId(catalogue, "units", unitId)?.unit_type_id ?? null;
   const rows = catalogue.itemEligibility.filter(
     (row) => row.wargear_item_id === item.id,
   );
@@ -665,9 +665,7 @@ export function kitOf(
       profile.unit_profile_armour.filter((row) => row.alternative === 0),
     ).map(armour),
     cards: byPosition(profile.unit_profile_wargear_cards).map(
-      (row) =>
-        catalogue.wargearCards.find((card) => card.id === row.wargear_card_id)
-          ?.name ?? "",
+      (row) => byId(catalogue, "wargearCards", row.wargear_card_id)?.name ?? "",
     ),
   };
 }

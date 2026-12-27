@@ -4,6 +4,7 @@ import {
   setCounts,
   setsOf,
   type RowRef,
+  byId,
 } from "@/lib/catalogue";
 import type { ListPrice, PriceLine, UnitPrice } from "@/lib/pricing";
 import { assertNoQueryErrors } from "@/lib/query-errors";
@@ -382,16 +383,10 @@ function unitSnapshot(
   catalogue: Catalogue | undefined,
   total: number,
 ): UnitSnapshot {
-  const entry = catalogue?.entries.find(
-    (candidate) => candidate.id === unit.entryId,
-  );
+  const entry = byId(catalogue, "entries", unit.entryId);
   return {
-    name:
-      catalogue?.units.find((candidate) => candidate.id === entry?.unit_id)
-        ?.name ?? "",
-    band:
-      catalogue?.bands.find((band) => band.id === entry?.unit_category_id)
-        ?.category ?? "",
+    name: byId(catalogue, "units", entry?.unit_id)?.name ?? "",
+    band: byId(catalogue, "bands", entry?.unit_category_id)?.category ?? "",
     total,
   };
 }

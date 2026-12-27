@@ -17,6 +17,7 @@ import {
   type OnFoot,
 } from "./types";
 import { dropDatafax } from "./vehicle-cards";
+import { byId } from "@/lib/catalogue";
 import { type CatalogueOption } from "@/lib/option-words";
 import { smallestSelection, sum } from "@/lib/pricing";
 import {
@@ -115,9 +116,7 @@ export function squadOf(
     .sort((a, b) => a.position - b.position)
     .filter((entry) => {
       const probe = rideUnit(catalogues, unit, entry.id, "mount", "probe");
-      const row = held.catalogue.units.find(
-        (each) => each.id === entry.unit_id,
-      );
+      const row = byId(held.catalogue, "units", entry.unit_id);
       return (
         mayHold(held.catalogue, held.entry, entry.affiliation_id) &&
         probe !== null &&

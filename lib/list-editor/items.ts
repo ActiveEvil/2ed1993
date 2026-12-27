@@ -25,7 +25,12 @@ import {
   type OfferedOption,
   type Section,
 } from "./types";
-import { type Catalogue, setCounts, upgradeTarget } from "@/lib/catalogue";
+import {
+  type Catalogue,
+  setCounts,
+  upgradeTarget,
+  byId,
+} from "@/lib/catalogue";
 import {
   type SentenceProfile,
   leadsAnyOf,
@@ -455,8 +460,7 @@ export function itemStep(
     clashes(
       held,
       unit,
-      held.catalogue.items.find((item) => item.id === slot.itemId)
-        ?.affiliation_id ?? null,
+      byId(held.catalogue, "items", slot.itemId)?.affiliation_id ?? null,
     )
   ) {
     return null;
@@ -537,7 +541,7 @@ export function startingRows(catalogue: Catalogue, option: CatalogueOption) {
       ? undefined
       : profileRow(catalogue, option.unit_profile_id);
   const categoryOf = (id: number | null) =>
-    catalogue.weapons.find((row) => row.id === id)?.category_id ?? null;
+    byId(catalogue, "weapons", id)?.category_id ?? null;
   const sections = new Set(
     option.unit_option_categories.map((row) => row.wargear_category_id),
   );

@@ -1,4 +1,9 @@
-import { type Catalogue, type RowRef, upgradeTarget } from "@/lib/catalogue";
+import {
+  type Catalogue,
+  type RowRef,
+  upgradeTarget,
+  byId,
+} from "@/lib/catalogue";
 import { sum } from "@/lib/pricing";
 import { type UnitTaken } from "@/lib/taken";
 
@@ -159,11 +164,9 @@ const upgradeLeaders = (
   unit: UnitTaken,
   context: RequirementContext,
 ): Leader[] => {
-  const entry = catalogue.entries.find((row) => row.id === unit.entryId);
+  const entry = byId(catalogue, "entries", unit.entryId);
   return unit.options.flatMap((option) => {
-    const unitOption = catalogue.unitOptions.find(
-      (row) => row.id === option.unitOptionId,
-    );
+    const unitOption = byId(catalogue, "unitOptions", option.unitOptionId);
     const leader = upgradeTarget(catalogue, option.unitOptionId);
     if (!entry || !leader || unitOption?.unit_id !== entry.unit_id) {
       return [];
@@ -393,8 +396,8 @@ const commandingModels = (
   unit: UnitTaken,
   named: boolean,
 ): Profile[] => {
-  const entry = catalogue.entries.find((row) => row.id === unit.entryId);
-  const own = catalogue.units.find((row) => row.id === entry?.unit_id);
+  const entry = byId(catalogue, "entries", unit.entryId);
+  const own = byId(catalogue, "units", entry?.unit_id);
   const alternative =
     own?.unit_profiles.find((profile) => profile.id === unit.grade)
       ?.alternative ?? 0;
@@ -413,8 +416,10 @@ const commandingModels = (
       (row) =>
         row.id === target?.unit_id && row.unit_type_id === CHARACTER_TYPE,
     );
-    const profileId = catalogue.unitOptions.find(
-      (row) => row.id === option.unitOptionId,
+    const profileId = byId(
+      catalogue,
+      "unitOptions",
+      option.unitOptionId,
     )?.to_unit_profile_id;
     return (
       character?.unit_profiles.filter((profile) => profile.id === profileId) ??
@@ -590,7 +595,7 @@ const entryRef = (id: number): RowRef => ({ table: "army_list_entries", id });
 const optionRef = (id: number): RowRef => ({ table: "unit_options", id });
 
 const entryOf = (catalogues: ReadonlyMap<number, Catalogue>, unit: UnitTaken) =>
-  catalogues.get(unit.listId)?.entries.find((row) => row.id === unit.entryId);
+  byId(catalogues.get(unit.listId), "entries", unit.entryId);
 
 const isMount = (catalogues: ReadonlyMap<number, Catalogue>, unit: UnitTaken) =>
   Boolean(entryOf(catalogues, unit)?.mount_scope);
@@ -600,9 +605,8 @@ const entryType = (
   unit: UnitTaken,
 ) => {
   const entry = entryOf(catalogues, unit);
-  return catalogues
-    .get(unit.listId)
-    ?.units.find((row) => row.id === entry?.unit_id)?.unit_type_id;
+  return byId(catalogues.get(unit.listId), "units", entry?.unit_id)
+    ?.unit_type_id;
 };
 
 export const isCharacterEntry = (
@@ -616,7 +620,7 @@ const isVehicleEntry = (
 ) => entryType(catalogues, unit) === VEHICLE_TYPE;
 
 const isBike = (catalogue: Catalogue, entryId: number | null) => {
-  const entry = catalogue.entries.find((row) => row.id === entryId);
+  const entry = byId(catalogue, "entries", entryId);
   return catalogue.units.some(
     (row) =>
       row.id === entry?.unit_id &&

@@ -63,7 +63,7 @@ import {
   vehicleCardLines,
   vehicleOf,
 } from "./vehicle-cards";
-import { setCounts, setsOf } from "@/lib/catalogue";
+import { setCounts, setsOf, byId } from "@/lib/catalogue";
 import { DASH, TIMES } from "@/lib/option-scope";
 import { type CatalogueOption, optionName } from "@/lib/option-words";
 import { formatPoints } from "@/lib/points";
@@ -114,8 +114,7 @@ export function datafaxLines(
   const swapOf = (row: DatafaxRow) =>
     bolter && row.id === bolter.row.id ? Math.min(bolter.swapped, mounted) : 0;
   const flamer =
-    catalogue.vehicleCards.find((card) => card.id === VEHICLE_CARD.heavyFlamer)
-      ?.name ?? "";
+    byId(catalogue, "vehicleCards", VEHICLE_CARD.heavyFlamer)?.name ?? "";
   const swapLines = (price?.lines ?? []).filter(
     (line) =>
       line.key === "vehicle_card" &&
@@ -375,9 +374,7 @@ export function startingLines(
     }
   }
   for (const item of unit.items) {
-    const option = catalogue.unitOptions.find(
-      (each) => each.id === item.viaOptionId,
-    );
+    const option = byId(catalogue, "unitOptions", item.viaOptionId);
     if (option) {
       give(option, item.profileId ?? option.unit_profile_id, item.holders);
     }
@@ -766,8 +763,7 @@ export function blockGroups(
   }
   const groupOf = (optionId: number): BlockLabel =>
     GROUP_LABELS[
-      held.catalogue.unitOptions.find((option) => option.id === optionId)
-        ?.option_group ?? ""
+      byId(held.catalogue, "unitOptions", optionId)?.option_group ?? ""
     ] ?? "Wargear";
   const datafax = datafaxLines(catalogues, unit, price);
   const vehicleCards = vehicleCardLines(catalogues, list, unit, price);

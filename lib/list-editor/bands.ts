@@ -12,6 +12,7 @@ import {
 } from "./names";
 import { riderOf, ridesOf } from "./squads";
 import { type BandGroup, type Catalogues, type OfferedLine } from "./types";
+import { byId } from "@/lib/catalogue";
 import { formatAllowance, formatPoints } from "@/lib/points";
 import {
   type ListPrice,
@@ -46,7 +47,7 @@ export function offeredLines(
     )
     .sort((a, b) => a.position - b.position)
     .map((entry): OfferedLine => {
-      const unit = catalogue.units.find((row) => row.id === entry.unit_id);
+      const unit = byId(catalogue, "units", entry.unit_id);
       const selection = smallestSelection(catalogue, entry.id);
       const disabled = magazineOff(list, unit?.source ?? null);
       const held = selection[0]
@@ -133,10 +134,8 @@ export function bandGroups(
   const bandNameOf = (unit: UnitTaken) => {
     const entry = entryOf(catalogues, unit);
     return (
-      catalogues
-        .get(unit.listId)
-        ?.bands.find((band) => band.id === entry?.unit_category_id)?.category ??
-      ""
+      byId(catalogues.get(unit.listId), "bands", entry?.unit_category_id)
+        ?.category ?? ""
     );
   };
   const placeOf = (unit: UnitTaken) =>

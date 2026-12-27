@@ -1,5 +1,5 @@
 import { allowances, capitalise, join } from "@/lib/allowance";
-import type { Catalogue, RowRef } from "@/lib/catalogue";
+import { type Catalogue, type RowRef, byId } from "@/lib/catalogue";
 import { type AllowanceBreach, countAllowances } from "@/lib/counting";
 import {
   type BandGroup,
@@ -113,8 +113,8 @@ function withoutCovered(
 }
 
 const entryName = (catalogue: Catalogue, entryId: number) => {
-  const entry = catalogue.entries.find((row) => row.id === entryId);
-  return catalogue.units.find((row) => row.id === entry?.unit_id)?.name ?? "";
+  const entry = byId(catalogue, "entries", entryId);
+  return byId(catalogue, "units", entry?.unit_id)?.name ?? "";
 };
 
 function wording(catalogue: Catalogue) {
@@ -227,8 +227,7 @@ function requirementWarnings(
   warned: (key: string) => WarnedUnit[],
 ): Placed[] {
   const nameOf = (entryId: number) => entryName(catalogue, entryId);
-  const setOf = (setId: number) =>
-    catalogue.allowanceSets.find((row) => row.id === setId);
+  const setOf = (setId: number) => byId(catalogue, "allowanceSets", setId);
   const memberNames = (setId: number) =>
     join(membersOf(catalogue, setId).map(nameOf), "or");
   const rowsOf = (breach: RequirementBreach) =>

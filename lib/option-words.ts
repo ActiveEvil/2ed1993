@@ -1,4 +1,4 @@
-import type { Catalogue } from "@/lib/catalogue";
+import { type Catalogue, byId } from "@/lib/catalogue";
 import type { EquipmentOption } from "@/lib/option-scope";
 
 export type CatalogueOption = Catalogue["unitOptions"][number];
@@ -75,9 +75,7 @@ export const equipmentOption = (
     unit_option_categories: [...option.unit_option_categories]
       .sort((a, b) => a.position - b.position)
       .flatMap(({ position, wargear_category_id }) => {
-        const section = catalogue.sections.find(
-          ({ id }) => id === wargear_category_id,
-        );
+        const section = byId(catalogue, "sections", wargear_category_id);
 
         return section
           ? [

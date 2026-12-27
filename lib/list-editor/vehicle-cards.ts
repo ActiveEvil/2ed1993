@@ -14,7 +14,7 @@ import {
 import { byPosition, type Held, heldOf } from "./held";
 import { magazineOff } from "./names";
 import { type Catalogues } from "./types";
-import { type Catalogue } from "@/lib/catalogue";
+import { type Catalogue, byId } from "@/lib/catalogue";
 import { TIMES } from "@/lib/option-scope";
 import { formatPoints } from "@/lib/points";
 import {
@@ -111,8 +111,7 @@ const webLocations = (held: Held) =>
 
 const carriedCards = (held: Held): number[] =>
   byPosition(
-    held.catalogue.units.find((row) => row.id === held.entry.unit_id)
-      ?.unit_profiles ?? [],
+    byId(held.catalogue, "units", held.entry.unit_id)?.unit_profiles ?? [],
   ).flatMap((profile) =>
     byPosition(profile.unit_profile_vehicle_cards).map(
       (row) => row.vehicle_card_id,

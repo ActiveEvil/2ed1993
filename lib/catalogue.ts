@@ -449,6 +449,47 @@ export type CatalogueProfile =
 
 export type RowRef = { table: string; id: number };
 
+type Keyed =
+  | "entries"
+  | "units"
+  | "unitOptions"
+  | "items"
+  | "wargearCards"
+  | "vehicleCards"
+  | "bands"
+  | "weapons"
+  | "armour"
+  | "pointsBases"
+  | "sections"
+  | "affiliations"
+  | "allowanceSets";
+
+const positions = new WeakMap<Catalogue, Map<Keyed, Map<number, number>>>();
+
+export function byId<Table extends Keyed>(
+  catalogue: Catalogue | undefined,
+  table: Table,
+  id: number | null | undefined,
+): Catalogue[Table][number] | undefined {
+  if (!catalogue || id === null || id === undefined) {
+    return undefined;
+  }
+  const tables = positions.get(catalogue) ?? new Map();
+  positions.set(catalogue, tables);
+  const held = tables.get(table);
+  const rows = held ?? new Map<number, number>();
+  if (!held) {
+    catalogue[table].forEach((row, at) => {
+      if (!rows.has(row.id)) {
+        rows.set(row.id, at);
+      }
+    });
+    tables.set(table, rows);
+  }
+  const at = rows.get(id);
+  return at === undefined ? undefined : catalogue[table][at];
+}
+
 export function priceRow(
   catalogue: Catalogue,
   entryId: number,
@@ -464,7 +505,7 @@ export function upgradeTarget(
   catalogue: Catalogue,
   unitOptionId: number,
 ): Catalogue["entries"][number] | null {
-  const option = catalogue.unitOptions.find((row) => row.id === unitOptionId);
+  const option = byId(catalogue, "unitOptions", unitOptionId);
   if (!option || option.to_unit_profile_id === null) {
     return null;
   }

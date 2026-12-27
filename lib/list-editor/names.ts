@@ -1,6 +1,6 @@
 import { BOUGHT, NO_PRICE } from "./constants";
 import { type Catalogues, type GoneChoice, type GoneUnit } from "./types";
-import { type Catalogue } from "@/lib/catalogue";
+import { type Catalogue, byId } from "@/lib/catalogue";
 import { magazineInitials } from "@/lib/magazine";
 import { formatPoints } from "@/lib/points";
 import { type UnitPrice } from "@/lib/pricing";
@@ -8,22 +8,18 @@ import type { GoneRow, SavedList } from "@/lib/saved-list";
 import { type UnitTaken } from "@/lib/taken";
 
 export const entryOf = (catalogues: Catalogues, unit: UnitTaken) =>
-  catalogues
-    .get(unit.listId)
-    ?.entries.find((entry) => entry.id === unit.entryId);
+  byId(catalogues.get(unit.listId), "entries", unit.entryId);
 
 export const profilesOf = (catalogues: Catalogues, unit: UnitTaken) => {
   const entry = entryOf(catalogues, unit);
   const profiles =
-    catalogues.get(unit.listId)?.units.find((row) => row.id === entry?.unit_id)
-      ?.unit_profiles ?? [];
+    byId(catalogues.get(unit.listId), "units", entry?.unit_id)?.unit_profiles ??
+    [];
   return [...profiles].sort((a, b) => a.position - b.position);
 };
 
 export const unitName = (catalogues: Catalogues, unit: UnitTaken): string =>
-  catalogues
-    .get(unit.listId)
-    ?.units.find((row) => row.id === entryOf(catalogues, unit)?.unit_id)
+  byId(catalogues.get(unit.listId), "units", entryOf(catalogues, unit)?.unit_id)
     ?.name ?? "";
 
 const hasBlock = (unit: UnitTaken) =>
@@ -77,9 +73,11 @@ export function holderName(
   army: UnitTaken[],
   unit: UnitTaken,
 ): string {
-  const row = catalogues
-    .get(unit.listId)
-    ?.units.find((each) => each.id === entryOf(catalogues, unit)?.unit_id);
+  const row = byId(
+    catalogues.get(unit.listId),
+    "units",
+    entryOf(catalogues, unit)?.unit_id,
+  );
   const name = shownName(catalogues, army, unit);
   return row?.named_character ||
     unit.givenName !== undefined ||
@@ -118,13 +116,9 @@ export function magazineOff(
 }
 
 export const weaponName = (catalogue: Catalogue, id: number | null) =>
-  id === null
-    ? null
-    : (catalogue.weapons.find((row) => row.id === id)?.name ?? null);
+  id === null ? null : (byId(catalogue, "weapons", id)?.name ?? null);
 
 export const armourName = (catalogue: Catalogue, id: number | null) =>
-  id === null
-    ? null
-    : (catalogue.armour.find((row) => row.id === id)?.name ?? null);
+  id === null ? null : (byId(catalogue, "armour", id)?.name ?? null);
 
 export const inEditor = (note: string) => note.replace(BOUGHT, "");

@@ -3,6 +3,7 @@ import {
   type RowRef,
   priceRow,
   upgradeTarget,
+  byId,
 } from "@/lib/catalogue";
 import type {
   OptionTaken,
@@ -121,7 +122,7 @@ function finish(unitKey: string, draft: Draft): UnitPrice {
 }
 
 const unitOf = (catalogue: Catalogue, entry: Entry): Unit | undefined =>
-  catalogue.units.find((unit) => unit.id === entry.unit_id);
+  byId(catalogue, "units", entry.unit_id);
 
 export const opensSection = (option: UnitOption) =>
   option.unit_option_categories.length > 0;
@@ -151,7 +152,7 @@ export function cardPoints(
   catalogue: Catalogue,
   cardId: number,
 ): number | Unpriced {
-  const card = catalogue.wargearCards.find((row) => row.id === cardId);
+  const card = byId(catalogue, "wargearCards", cardId);
   const value = card?.points?.trim() ?? "";
   if (!CARD_POINTS.test(value)) {
     return {
@@ -191,9 +192,7 @@ function substitutionCredit(
       ],
     };
   }
-  const entry = catalogue.entries.find(
-    (candidate) => candidate.id === unit.entryId,
-  );
+  const entry = byId(catalogue, "entries", unit.entryId);
   if (
     !entry ||
     entry.points === null ||
@@ -574,9 +573,7 @@ function priceChosenOptions(
 
 function priceItems(catalogue: Catalogue, unit: UnitTaken, draft: Draft) {
   for (const taken of unit.items) {
-    const item = catalogue.items.find(
-      (candidate) => candidate.id === taken.itemId,
-    );
+    const item = byId(catalogue, "items", taken.itemId);
     if (!item || item.points === null) {
       draft.unpriced.push({
         reason: "no_price_row",
@@ -721,9 +718,7 @@ export function vehicleUnitOf(
     )
     .sort((a, b) => a.position - b.position);
   for (const option of options) {
-    const granted = catalogue.units.find(
-      (row) => row.id === option.granted_unit_id,
-    );
+    const granted = byId(catalogue, "units", option.granted_unit_id);
     if (granted?.datafaxes) {
       return {
         unit: granted,
@@ -735,9 +730,7 @@ export function vehicleUnitOf(
 }
 
 function datafaxOf(catalogue: Catalogue, unit: UnitTaken) {
-  const entry = catalogue.entries.find(
-    (candidate) => candidate.id === unit.entryId,
-  );
+  const entry = byId(catalogue, "entries", unit.entryId);
   return (
     (entry && vehicleUnitOf(catalogue, entry, unit)?.unit.datafaxes) ?? null
   );
@@ -842,7 +835,7 @@ function vehicleCardLine(
   unit: UnitTaken,
   taken: VehicleCardTaken,
 ): (PriceLine | Unpriced)[] {
-  const card = catalogue.vehicleCards.find((row) => row.id === taken.cardId);
+  const card = byId(catalogue, "vehicleCards", taken.cardId);
   const cardRef = ref("vehicle_cards", taken.cardId);
   if (!card) {
     return [{ reason: "no_price_row", rows: [cardRef] }];
@@ -899,9 +892,7 @@ function applyVehiclePercent(
   const base = sum(draft.lines.map((line) => line.amount));
   return (unit.vehicleCards ?? []).flatMap(
     (taken): (PriceLine | Unpriced)[] => {
-      const card = catalogue.vehicleCards.find(
-        (row) => row.id === taken.cardId,
-      );
+      const card = byId(catalogue, "vehicleCards", taken.cardId);
       if (!card || card.points_basis_id !== BASIS.perCentOfVehicle) {
         return [];
       }
@@ -924,9 +915,7 @@ function applyVehiclePercent(
 
 function priceUnitBase(catalogue: Catalogue, unit: UnitTaken): UnitPrice {
   const draft: Draft = { lines: [], unpriced: [], pending: [] };
-  const entry = catalogue.entries.find(
-    (candidate) => candidate.id === unit.entryId,
-  );
+  const entry = byId(catalogue, "entries", unit.entryId);
   if (!entry) {
     draft.unpriced.push({
       reason: "no_price_row",
@@ -992,9 +981,7 @@ function applyRideReplacement(
 }
 
 function percentRows(catalogue: Catalogue, unit: UnitTaken): EntryOption[] {
-  const entry = catalogue.entries.find(
-    (candidate) => candidate.id === unit.entryId,
-  );
+  const entry = byId(catalogue, "entries", unit.entryId);
   if (!entry) {
     return [];
   }
@@ -1128,7 +1115,7 @@ export function smallestSelection(
   catalogue: Catalogue,
   entryId: number,
 ): UnitTaken[] {
-  const entry = catalogue.entries.find((candidate) => candidate.id === entryId);
+  const entry = byId(catalogue, "entries", entryId);
   if (!entry || entry.points_basis_id === BASIS.perModelUpgrade) {
     return [];
   }

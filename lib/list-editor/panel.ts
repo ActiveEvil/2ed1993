@@ -51,7 +51,7 @@ import {
   type TakenLine,
 } from "./types";
 import { type VehicleCardLine, vehicleCardLines } from "./vehicle-cards";
-import { priceRow, upgradeTarget } from "@/lib/catalogue";
+import { priceRow, upgradeTarget, byId } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
 import { optionNeighbours } from "@/lib/option-order";
 import { hasLead, sharesLead } from "@/lib/option-scope";
@@ -78,7 +78,7 @@ export function optionPanel(
   const profiles = profilesOf(catalogues, unit);
   const openings = openingsOf(held, unit);
   const basisName = (id: number | null) =>
-    catalogue.pointsBases.find((basis) => basis.id === id) ?? null;
+    byId(catalogue, "pointsBases", id) ?? null;
   const reachesOne = (option: CatalogueOption) =>
     option.models_max === 1 ||
     (option.unit_profile_id !== null &&
@@ -119,8 +119,7 @@ export function optionPanel(
         (each) => each.rowId === row.id,
       );
       const slot = pairedItem(openings, option, row.weapon_id);
-      const points =
-        slot && catalogue.items.find((item) => item.id === slot.itemId)?.points;
+      const points = slot && byId(catalogue, "items", slot.itemId)?.points;
       return {
         rowId: row.id,
         name: weaponText(catalogue, row),
@@ -150,8 +149,7 @@ export function optionPanel(
       : [];
   const characterRows = (character: Character): OfferedOption[] => {
     const own = [
-      ...(catalogue.units.find((row) => row.id === character.unitId)
-        ?.unit_profiles ?? []),
+      ...(byId(catalogue, "units", character.unitId)?.unit_profiles ?? []),
     ].sort((a, b) => a.position - b.position);
     return openings
       .filter((opening) => opening.character?.upgradeId === character.upgradeId)

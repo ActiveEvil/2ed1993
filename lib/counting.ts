@@ -1,4 +1,9 @@
-import { type Catalogue, type RowRef, upgradeTarget } from "@/lib/catalogue";
+import {
+  type Catalogue,
+  type RowRef,
+  upgradeTarget,
+  byId,
+} from "@/lib/catalogue";
 import { sum } from "@/lib/pricing";
 import { type UnitTaken } from "@/lib/taken";
 
@@ -72,7 +77,7 @@ function governedBy(rule: Rule): RowRef | null {
 
 function actsOf(catalogue: Catalogue, units: UnitTaken[]): Act[] {
   return units.flatMap((unit) => {
-    const entry = catalogue.entries.find((row) => row.id === unit.entryId);
+    const entry = byId(catalogue, "entries", unit.entryId);
     const upgrades = unit.options.flatMap((taken) => {
       const option = catalogue.unitOptions.find(
         (row) =>
@@ -279,7 +284,7 @@ function countList(
   const maximum = (row: RowRef): Limit | null => {
     const entry =
       row.table === TABLE.entry
-        ? catalogue.entries.find((candidate) => candidate.id === row.id)
+        ? byId(catalogue, "entries", row.id)
         : undefined;
     const fixed = entry?.allowance_max ?? null;
     const limiting = perRulesOn(row).filter((rule) => rule.count !== null);
@@ -330,8 +335,7 @@ function countList(
     band !== null &&
     ![...weights(row).keys()].some(
       (entryId) =>
-        catalogue.entries.find((entry) => entry.id === entryId)
-          ?.unit_category_id === band,
+        byId(catalogue, "entries", entryId)?.unit_category_id === band,
     );
 
   const breach = (
@@ -373,7 +377,7 @@ function countList(
     }
     const entry =
       row.table === TABLE.entry
-        ? catalogue.entries.find((candidate) => candidate.id === row.id)
+        ? byId(catalogue, "entries", row.id)
         : undefined;
     if (minimumHolds && entry && taken < entry.allowance_min) {
       breaches.push(

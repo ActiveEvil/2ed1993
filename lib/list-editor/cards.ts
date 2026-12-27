@@ -17,7 +17,7 @@ import {
   type Profile,
   type UnitHolder,
 } from "./types";
-import { type Catalogue, setCounts } from "@/lib/catalogue";
+import { type Catalogue, setCounts, byId } from "@/lib/catalogue";
 import { DASH } from "@/lib/option-scope";
 import { type CatalogueOption } from "@/lib/option-words";
 import { formatPoints } from "@/lib/points";
@@ -98,7 +98,7 @@ export function takenCount(
 }
 
 export const cardName = (catalogue: Catalogue, id: number | null) =>
-  catalogue.wargearCards.find((card) => card.id === id)?.name ?? "";
+  byId(catalogue, "wargearCards", id)?.name ?? "";
 
 const isCardGrant = (option: CatalogueOption) =>
   !option.optional &&
@@ -128,8 +128,7 @@ const cardsUsed = (unit: UnitTaken, profileId: number) =>
 function cardHolders(held: Held, unit: UnitTaken): CardHolder[] {
   const { catalogue } = held;
   const profiles = byPosition(
-    catalogue.units.find((row) => row.id === held.entry.unit_id)
-      ?.unit_profiles ?? [],
+    byId(catalogue, "units", held.entry.unit_id)?.unit_profiles ?? [],
   );
   const grants = cardGrants(held);
   const moved = (
@@ -230,9 +229,7 @@ export function cardsHeld(
     }
     const holder = { key: unit.key, name: holderName(catalogues, army, unit) };
     const add = (cardId: number, by: number) => {
-      const card = held.catalogue.wargearCards.find(
-        (each) => each.id === cardId,
-      );
+      const card = byId(held.catalogue, "wargearCards", cardId);
       if (!card || by < 1 || card.rarity === "Uncommon") {
         return;
       }
@@ -284,9 +281,7 @@ export function heldCards(
   const name = holderName(catalogues, army, unit);
   const subject = name.charAt(0).toUpperCase() + name.slice(1);
   return grants.flatMap((option) => {
-    const card = held.catalogue.wargearCards.find(
-      (each) => each.id === option.wargear_card_id,
-    );
+    const card = byId(held.catalogue, "wargearCards", option.wargear_card_id);
     return card && atCount(counts, card, 1)
       ? [
           {
@@ -344,7 +339,7 @@ function wearsTerminatorArmour(
     }) ||
     unit.items.some((taken) => {
       const gives =
-        catalogue.items.find((item) => item.id === taken.itemId)?.armour_id ===
+        byId(catalogue, "items", taken.itemId)?.armour_id ===
           TERMINATOR_ARMOUR ||
         catalogue.itemComponents.some(
           (part) =>
@@ -364,8 +359,7 @@ function wearsTerminatorArmour(
 }
 
 function cardAdmits(catalogue: Catalogue, card: Card, unitId: number) {
-  const typeId =
-    catalogue.units.find((row) => row.id === unitId)?.unit_type_id ?? null;
+  const typeId = byId(catalogue, "units", unitId)?.unit_type_id ?? null;
   const rows = catalogue.cardEligibility.filter(
     (row) => row.wargear_card_id === card.id,
   );
@@ -638,9 +632,7 @@ export function cardLines(
     const name = cardName(held.catalogue, taken.cardId);
     const holder = holders.find((each) => each.profile.id === taken.profileId);
     const count = taken.holders ?? 1;
-    const card = held.catalogue.wargearCards.find(
-      (each) => each.id === taken.cardId,
-    );
+    const card = byId(held.catalogue, "wargearCards", taken.cardId);
     const stepped = (holder?.models ?? 0) > 1;
     const room =
       stepped &&

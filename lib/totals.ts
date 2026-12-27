@@ -1,4 +1,9 @@
-import { type Catalogue, upgradeTarget, type RowRef } from "@/lib/catalogue";
+import {
+  type Catalogue,
+  upgradeTarget,
+  type RowRef,
+  byId,
+} from "@/lib/catalogue";
 import {
   SURCHARGE_ROUNDED_HALF_UP_LISTS,
   cardPoints,
@@ -45,9 +50,7 @@ function veteranShares(
   const add = (band: number, amount: number) =>
     shares.set(band, (shares.get(band) ?? 0) + amount);
   const upgrades = unit.options.flatMap((taken) => {
-    const option = catalogue.unitOptions.find(
-      (row) => row.id === taken.unitOptionId,
-    );
+    const option = byId(catalogue, "unitOptions", taken.unitOptionId);
     const target = option && upgradeTarget(catalogue, option.id);
     if (!option || !target || !VETERAN_SERGEANT_ENTRIES.has(target.id)) {
       return [];
@@ -72,10 +75,8 @@ function veteranShares(
     add(upgrade.target.unit_category_id, upgrade.line.amount);
   }
   for (const taken of unit.items) {
-    const item = catalogue.items.find((row) => row.id === taken.itemId);
-    const via = catalogue.unitOptions.find(
-      (row) => row.id === taken.viaOptionId,
-    );
+    const item = byId(catalogue, "items", taken.itemId);
+    const via = byId(catalogue, "unitOptions", taken.viaOptionId);
     const upgrade = upgrades.find(
       (candidate) =>
         via?.unit_id === candidate.target.unit_id ||
@@ -114,7 +115,7 @@ export function bandLimit(
   pointsLimit: number,
   variantId: number | null = null,
 ): BandLimit | null {
-  const band = catalogue.bands.find((row) => row.id === bandId);
+  const band = byId(catalogue, "bands", bandId);
   if (!band || variantOf(catalogue, variantId) !== null) {
     return null;
   }

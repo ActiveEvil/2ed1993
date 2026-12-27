@@ -2,7 +2,7 @@ import { datafaxHeld, freeOf, groupCap, groupOf } from "./datafax";
 import { alternatives, heldOf, offered, ownOpening, profileName } from "./held";
 import { weaponName } from "./names";
 import { type Catalogues } from "./types";
-import { type RowRef } from "@/lib/catalogue";
+import { type RowRef, byId } from "@/lib/catalogue";
 import { type CatalogueOption, optionName } from "@/lib/option-words";
 import { opensSection, sum } from "@/lib/pricing";
 import { type UnitTaken } from "@/lib/taken";
@@ -85,7 +85,7 @@ export function choiceName(catalogues: Catalogues, ref: RowRef): string {
   }
   if (ref.table === "unit_options") {
     for (const catalogue of catalogues.values()) {
-      const option = catalogue.unitOptions.find((row) => row.id === ref.id);
+      const option = byId(catalogue, "unitOptions", ref.id);
       if (option) {
         return optionName(catalogue, option);
       }

@@ -49,7 +49,7 @@ import {
   type VehicleCardOffer,
   vehicleCardOffer,
 } from "./vehicle-cards";
-import { priceRow } from "@/lib/catalogue";
+import { priceRow, byId } from "@/lib/catalogue";
 import {
   DASH,
   TIMES,
@@ -758,9 +758,7 @@ export function mountOffer(
           points: rate.points,
           points_percent: rate.points_percent,
           points_bases:
-            held.catalogue.pointsBases.find(
-              (basis) => basis.id === rate.points_basis_id,
-            ) ?? null,
+            byId(held.catalogue, "pointsBases", rate.points_basis_id) ?? null,
         })
       : null,
     taken,

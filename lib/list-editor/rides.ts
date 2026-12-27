@@ -19,7 +19,7 @@ import {
   type OnFoot,
   type UnitHolder,
 } from "./types";
-import { type Catalogue } from "@/lib/catalogue";
+import { type Catalogue, byId } from "@/lib/catalogue";
 import { priceList } from "@/lib/pricing";
 import {
   isCharacterEntry,
@@ -55,8 +55,7 @@ export type RideLine = {
 // LB-283
 const affiliationRemark = (catalogue: Catalogue, entry: Entry) => {
   const name = entry.affiliation_id
-    ? catalogue.affiliations.find((row) => row.id === entry.affiliation_id)
-        ?.name
+    ? byId(catalogue, "affiliations", entry.affiliation_id)?.name
     : undefined;
   return name === undefined ? null : `${name} only`;
 };
@@ -141,7 +140,7 @@ export function rideOffer(
       if (!probe || !rideAllowed(catalogues, probe, unit, kind)) {
         return [];
       }
-      const row = catalogue.units.find((each) => each.id === entry.unit_id);
+      const row = byId(catalogue, "units", entry.unit_id);
       const disabled = magazineOff(list, row?.source ?? null);
       return [
         {
@@ -480,11 +479,8 @@ export function joinOffer(
   const singleName =
     single === null
       ? null
-      : catalogue.units.find(
-          (each) =>
-            each.id ===
-            catalogue.entries.find((entry) => entry.id === single)?.unit_id,
-        )?.name;
+      : byId(catalogue, "units", byId(catalogue, "entries", single)?.unit_id)
+          ?.name;
   return {
     head: offered.length === 1 ? null : leads ? LEADS_ONE_OF : JOINS_ONE_OF,
     rows: offered,
