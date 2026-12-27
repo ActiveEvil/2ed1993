@@ -1,4 +1,5 @@
-import { ListView } from "./ListEditor";
+import { ListStatement } from "./ListStatement";
+import { OwnerBar } from "./OwnerBar";
 import { NOTES, SECTION_CLASS, readList } from "./read-list";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Note } from "@/components/Controls";
@@ -39,10 +40,17 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
           image={read.state === "ready" ? read.image : null}
         />
         {read.state === "ready" ? (
-          <ListView
+          <ListStatement
             {...read.editor}
             listRating={read.strategyRating}
-            owner={{ shareToken: read.shareToken }}
+            bar={(rating, warning) => (
+              <OwnerBar
+                listId={read.editor.list.id}
+                shareToken={read.shareToken}
+                rating={rating}
+                warning={warning}
+              />
+            )}
           />
         ) : (
           <div className={SECTION_CLASS}>

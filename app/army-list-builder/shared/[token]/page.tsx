@@ -1,4 +1,4 @@
-import { ListView } from "../../[id]/ListEditor";
+import { ListStatement } from "../../[id]/ListStatement";
 import { NOTES, SECTION_CLASS, readSharedList } from "../../[id]/read-list";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Note } from "@/components/Controls";
@@ -41,7 +41,7 @@ export default async function Page(props: {
           image={read.state === "ready" ? read.image : null}
         />
         {read.state === "ready" ? (
-          <ListView {...read.editor} listRating={read.strategyRating} />
+          <ListStatement {...read.editor} listRating={read.strategyRating} />
         ) : (
           <div className={SECTION_CLASS}>
             <Note note={NOTES[read.state]} />
