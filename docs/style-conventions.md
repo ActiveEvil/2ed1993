@@ -163,6 +163,10 @@ and seven entries in Working practice. `database.types.ts` added to the
 Prettier ignore list, and `docs/` excluded from Tailwind's scan (Working
 practice).
 
+**Revised 27 December 2026:** the Interface copy section added after Voice, for
+the words on controls and in messages (LB-298, LB-299); it answers the question
+LB-113 carried.
+
 *Dating note: an earlier version of this file dated the 8 August revisions as
 6 August. Corrected 8 August.*
 
@@ -482,6 +486,65 @@ Baseline: **`/general-rules`**.
   Assassin may strike one of them" because "they" would collide with the enemy
   "them", and the Neural Shredder weapon keeps "touching the Assassin" beside
   "no enemy model".
+
+## Interface copy
+
+The words on the site's controls and in its messages: buttons, field labels,
+heads, notes, warnings, errors, empty pages and spoken labels. The Voice rules
+above govern rules text and are unchanged. Ruled by Thomas 27 December 2026
+(LB-298).
+
+- **No "you" and no "we".** A button or field label is a short command or a
+  plain noun ("Send code", "Sign in", "Code"). A message is an impersonal
+  statement ("A code has been sent to name@example.com."). Ruled by Thomas 1
+  December 2026 (LB-113).
+- **Impersonal is not passive.** The thing is the subject and the verb is active
+  where it can be: "The link will stop working." A passive stands only where
+  nothing else can be the subject: "The list could not be saved."
+- **The books' words, never the program's.** A player takes, leads and joins.
+  Words that exist only in the code or the database stay there.
+- **One word for one thing.** Each thing the builder names has one term, kept in
+  the table below, and no line uses another. Two different things never share a
+  word.
+- **A message is a whole sentence.** It has a subject and a verb and ends in a
+  full stop. A colon does not stand in for a verb, and nothing is abbreviated:
+  "The limit for Command HQ is 1. The army has 2." (LB-292 · Later (3)).
+- **A label takes no full stop.** A button, a field label, a head, and a status
+  of a few words ("Link copied", "Unsaved changes") are labels. In a unit's
+  options panel a row's sentence takes no stop where nothing follows it on its
+  line (LB-157).
+- **A line on a unit's block takes the unit as its subject.** It opens on the
+  verb and ends in a full stop: "Leading Blood Claw Pack.", "Commands the army."
+  (LB-262 · Later, LB-277 · Later).
+- **A failure says what failed, then what can be done.** "The code could not be
+  sent. Another can be sent now." Where nothing can be done the first sentence
+  stands alone.
+- **A note that a thing cannot be had gives a reason the player can act on.** It
+  names only what the player can reach from that page.
+- **While a call waits, the button names it:** "Saving list", "Sending code".
+- **A head is a plain group name.** A noun phrase in sentence case, as Heading
+  naming has it. The one exception is a head over alternatives, which ends "one
+  of" or "*n* of" so that the rows beneath read as a choice (LB-151, LB-264).
+- **Points.** A figure on a row takes "pts", as the army list pages print it. In
+  a sentence the word is "points".
+- **A spoken label starts with the visible word and then names the thing as the
+  page shows it:** "Remove Imperial Guard Squad", "Options for Imperial Guard
+  Squad". Ruled by Thomas 3 December 2026 (LB-147).
+
+**Terms** (LB-299).
+
+| Thing | Word | Not |
+| --- | --- | --- |
+| What the player makes | list | army list |
+| The book's list it is made from | army list, named where it shows on the player's page ("Codex: Space Wolves") | list |
+| A character at the head of a unit | lead: "Leads", "Leading", "Led by" | |
+| A character with a unit he does not lead | join: "Joins", "Joined by"; on his own block, "Attached to" | |
+| Getting a thing | take, carried, bought, as the army lists word them | |
+| A card only one unit can have | held by | held, of anything else |
+| A unit or choice with no price in the catalogue | not priced | no price held |
+
+Left out: the order of a count ("Name ×2" against "2 × Name"), which reaches the
+army list pages as well.
 
 ## Emphasis and linking
 
