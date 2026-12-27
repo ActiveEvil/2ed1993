@@ -159,7 +159,9 @@ brought in line with the README: bare ticket tags survive a sweep, and CSS
 takes no comments either. The prose comments still in the source were removed
 and their reasons recorded here: the magazine and card-face tokens, tables in
 prose, faction colours, the scroll offset, APCA and print in Shell and tokens,
-and seven entries in Working practice.
+and seven entries in Working practice. `database.types.ts` added to the
+Prettier ignore list, and `docs/` excluded from Tailwind's scan (Working
+practice).
 
 *Dating note: an earlier version of this file dated the 8 August revisions as
 6 August. Corrected 8 August.*
@@ -1251,12 +1253,22 @@ sRGB bytes and lets the browser own the conversion. Plain hex tokens return
 
 **Prettier does not format the markdown or the JSON here, by decision.**
 `.prettierignore` carries `*.md`, `scripts/verify/exemptions.json`, the lock
-file and the generated dumps. Two reasons, both found 17 August: on markdown,
+file, the generated dumps and `database.types.ts`, which is generator output
+and would lose its formatting at the next regeneration (27 December 2026).
+Two reasons for the first two, both found 17 August: on markdown,
 Prettier de-indents a continuation line inside a numbered list item wherever a
 backtick span wraps across the line break, which silently changes the rendered
 output of this file; and it would explode `exemptions.json` from one readable
 entry per line into multi-line objects. Everything else is formatted, and
 `npx prettier --check .` passes clean — keep it that way.
+
+**Tailwind builds every class it finds named in a file it scans, and it
+scanned this one.** On 27 December a draft of the Print section named two
+classes no component uses, and the build emitted a rule for each. `docs/` is
+now excluded in `globals.css` with `@source not`, which also dropped
+`--color-frame` from the built stylesheet: nothing but this file referred to
+it. The README and `scripts/` are still read, so name a colour or describe
+the class there before writing out one the code does not use.
 
 **Next.js ignores Back and Forward onto a history entry that lacks its router
 state**, and every hash navigation the browser makes itself leaves one behind.

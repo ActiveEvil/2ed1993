@@ -1,5 +1,6 @@
 *.md
 pnpm-lock.yaml
+database.types.ts
 scripts/verbatim/texts.json
 scripts/verbatim/_thin-reocr/
 scripts/verify/exemptions.json
