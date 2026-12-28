@@ -1,5 +1,6 @@
 import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
+import { allyLists } from "@/lib/ally-lists";
 import type { Catalogue } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
 import {
@@ -68,6 +69,7 @@ import {
   splitSquad,
   stepHalf,
   stepMountHalf,
+  offeredBands,
   offeredLines,
   optionMost,
   removeSet,
@@ -15254,6 +15256,453 @@ const detailsCases: ListEditorCase[] = [
   },
 ];
 
+const OTHER_LIST_SOURCE =
+  "code brief: step 9, part 1, units from another army list, 28 December 2026";
+
+const otherCatalogues = new Map([
+  [
+    201,
+    offerCatalogue(201, 2010, {
+      entries: [entry(2011, 2010, 1, PER_ENTRY, 50)],
+      units: [
+        unitRow(2011, "Rhino", profiles([[20111, "Rhino", 1, 1]]), {
+          unit_type_id: 3,
+        }),
+      ],
+    }),
+  ],
+  [
+    202,
+    offerCatalogue(202, 0, {
+      bands: [
+        { id: 2023, category: "Support", position: 3 },
+        { id: 2024, category: "Auxilia", position: 4 },
+        { id: 2021, category: "Characters", position: 1 },
+        { id: 2022, category: "Squads", position: 2 },
+      ],
+      entries: [
+        entry(2101, 2021, 1, PER_ENTRY, 90, {
+          allowance_min: 1,
+          allowance_max: 1,
+        }),
+        entry(2102, 2022, 1, PER_ENTRY, 120, { allowed_as_ally: false }),
+        entry(2103, 2023, 2, PER_ENTRY, 40, { allowance_max: 3 }),
+        entry(2104, 2023, 1, PER_ENTRY, 25, {
+          allowance_min: 2,
+          allowance_max: 4,
+        }),
+        entry(2105, 2023, 3, PER_ENTRY, 150),
+        entry(2106, 2023, 4, PER_ENTRY, 60, { profile_reference_only: true }),
+        entry(2107, 2023, 5, PER_ENTRY, 30, { requires_rider: true }),
+        entry(2108, 2024, 1, PER_ENTRY, 35, { requires_rider: true }),
+      ],
+      units: (
+        [
+          [2101, "Captain", 1, false],
+          [2102, "Tactical Squad", 2, false],
+          [2103, "Rhino", 3, false],
+          [2104, "Thudd Gun", 7, false],
+          [2105, "Old Ironsides", 3, true],
+          [2106, "Wreck", 3, false],
+          [2107, "Bike", 3, false],
+          [2108, "Jetbike", 3, false],
+        ] as const
+      ).map(([id, name, unit_type_id, named_character]) =>
+        unitRow(id, name, profiles([[id * 10, name, 1, 1]]), {
+          unit_type_id,
+          named_character,
+        }),
+      ),
+    }),
+  ],
+]);
+
+const otherList = listOf({ armyListId: 201 });
+
+const offeredFrom = (from: Parameters<typeof offeredBands>[2]) =>
+  offeredBands(otherCatalogues, otherList, from).map((band) => [
+    band.bandId,
+    band.name,
+    band.lines.map((line) => [line.name, line.allowance, line.price]),
+  ]);
+
+const liveLists = (
+  [
+    [1, 1, null],
+    [2, 1, null],
+    [3, 3, null],
+    [4, 3, null],
+    [5, 2, null],
+    [6, 4, null],
+    [7, 8, null],
+    [8, 5, null],
+    [9, 7, null],
+    [10, 15, 7],
+    [11, 6, null],
+    [12, 14, 2],
+    [13, 4, null],
+    [14, 5, null],
+  ] as const
+).map(([id, faction_id, parent_faction_id]) => ({
+  id,
+  faction_id,
+  parent_faction_id,
+  entries: id !== 4,
+}));
+
+const allyRow = (
+  id: number,
+  position: number,
+  rest: {
+    ally_faction_id?: number;
+    ally_army_list_id?: number;
+    mode?: string;
+  },
+) => ({
+  id,
+  position,
+  ally_faction_id: null,
+  ally_army_list_id: null,
+  mode: null,
+  ...rest,
+});
+
+const opened = (result: ReturnType<typeof allyLists>) => ({
+  named: result.named.map((each) => [each.listId, each.allyId]),
+  looted: result.looted.map((each) => [each.listId, each.allyId]),
+  other: result.other,
+});
+
+const otherListCases: ListEditorCase[] = [
+  {
+    id: "LE-300",
+    label:
+      "the lists a list's ally rows open, the lists its loot opens and every other list: the host, a list with no entries and an unnamed list of the host's own faction are in none",
+    source: "LB-24, LB-18 · Later, LB-306, LB-311",
+    run: () => {
+      const problems: string[] = [];
+      const lists = (
+        [
+          [9, 6, null, true],
+          [1, 1, null, true],
+          [2, 1, null, true],
+          [3, 1, null, true],
+          [4, 2, null, true],
+          [5, 3, 2, true],
+          [6, 4, null, false],
+          [7, 5, null, true],
+          [8, 6, null, true],
+          [10, 7, null, true],
+          [11, 8, null, true],
+        ] as const
+      ).map(([id, faction_id, parent_faction_id, entries]) => ({
+        id,
+        faction_id,
+        parent_faction_id,
+        entries,
+      }));
+      const rows = [
+        allyRow(51, 6, { ally_faction_id: 6 }),
+        allyRow(52, 1, { ally_faction_id: 2 }),
+        allyRow(53, 2, { ally_army_list_id: 3 }),
+        allyRow(54, 3, { ally_faction_id: 4 }),
+        allyRow(55, 4, { ally_army_list_id: 8 }),
+        allyRow(56, 5, { ally_faction_id: 7, mode: "looted" }),
+        allyRow(57, 7, { ally_faction_id: 8 }),
+        allyRow(58, 8, { ally_faction_id: 8, mode: "looted" }),
+        allyRow(59, 9, { ally_army_list_id: 10, mode: "looted" }),
+        allyRow(60, 10, { ally_faction_id: 1 }),
+      ];
+      expect(
+        problems,
+        "rows",
+        opened(allyLists({ id: 1, faction_id: 1 }, rows, lists)),
+        {
+          named: [
+            [2, 60],
+            [3, 53],
+            [4, 52],
+            [5, 52],
+            [8, 55],
+            [9, 51],
+            [11, 57],
+          ],
+          looted: [
+            [10, 56],
+            [11, 58],
+          ],
+          other: [7, 10],
+        },
+      );
+      expect(
+        problems,
+        "no rows",
+        opened(allyLists({ id: 1, faction_id: 1 }, [], lists)),
+        { named: [], looted: [], other: [4, 5, 7, 8, 9, 10, 11] },
+      );
+      expect(
+        problems,
+        "one of the host's faction named",
+        opened(allyLists({ id: 1, faction_id: 1 }, [rows[2]], lists)),
+        { named: [[3, 53]], looted: [], other: [4, 5, 7, 8, 9, 10, 11] },
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-301",
+    label:
+      "the lists opened on the shapes of the live rows, with lists 1, 3, 12 and 14 as hosts",
+    source: OTHER_LIST_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const naming = (first: number, ...factions: number[]) =>
+        factions.map((ally_faction_id, index) =>
+          allyRow(first + index, index + 1, { ally_faction_id }),
+        );
+      expect(
+        problems,
+        "host 1",
+        opened(
+          allyLists({ id: 1, faction_id: 1 }, naming(1, 2, 3, 4, 8), liveLists),
+        ),
+        {
+          named: [
+            [3, 2],
+            [5, 1],
+            [6, 3],
+            [7, 4],
+            [12, 1],
+            [13, 3],
+          ],
+          looted: [],
+          other: [8, 9, 10, 11, 14],
+        },
+      );
+      expect(
+        problems,
+        "host 3",
+        opened(allyLists({ id: 3, faction_id: 3 }, [], liveLists)),
+        {
+          named: [],
+          looted: [],
+          other: [1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+        },
+      );
+      expect(
+        problems,
+        "host 12",
+        opened(
+          allyLists(
+            { id: 12, faction_id: 14 },
+            naming(21, 1, 2, 3, 4, 8),
+            liveLists,
+          ),
+        ),
+        {
+          named: [
+            [1, 21],
+            [2, 21],
+            [3, 23],
+            [5, 22],
+            [6, 24],
+            [7, 25],
+            [13, 24],
+          ],
+          looted: [],
+          other: [8, 9, 10, 11, 14],
+        },
+      );
+      expect(
+        problems,
+        "host 14",
+        opened(
+          allyLists(
+            { id: 14, faction_id: 5 },
+            [
+              allyRow(38, 1, { ally_faction_id: 1, mode: "looted" }),
+              allyRow(39, 2, { ally_faction_id: 2, mode: "looted" }),
+            ],
+            liveLists,
+          ),
+        ),
+        {
+          named: [],
+          looted: [
+            [1, 38],
+            [2, 38],
+            [5, 39],
+            [12, 39],
+          ],
+          other: [1, 2, 3, 5, 6, 7, 9, 10, 11, 12, 13],
+        },
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-302",
+    label:
+      "another list's bands are offered by name in their order, an empty band dropped, each line's allowance without its minimum and its price by its own list",
+    source: "LB-306, LB-66",
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "bands",
+        offeredFrom({ listId: 202, allyId: 7, loot: false }),
+        [
+          [2021, "Characters", [["Captain", "0–1", "90pts"]]],
+          [2022, "Squads", [["Tactical Squad", null, "120pts"]]],
+          [
+            2023,
+            "Support",
+            [
+              ["Thudd Gun", "0–4", "25pts"],
+              ["Rhino", "0–3", "40pts"],
+              ["Old Ironsides", null, "150pts"],
+            ],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "the host's own line",
+        offeredLines(otherCatalogues, otherList, 2010).map((line) => [
+          line.name,
+          line.price,
+        ]),
+        [["Rhino", "50pts"]],
+      );
+      expect(
+        problems,
+        "the other list's own minimum",
+        offeredLines(otherCatalogues, listOf({ armyListId: 202 }), 2021).map(
+          (line) => line.allowance,
+        ),
+        ["1"],
+      );
+      expect(
+        problems,
+        "a list not held",
+        offeredFrom({ listId: 299, allyId: null, loot: false }),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-303",
+    label:
+      "loot keeps a vehicle and a support weapon, and leaves out a character, a squad, a reference entry, a ride and a named vehicle",
+    source: "LB-309, LB-312",
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "loot",
+        offeredFrom({ listId: 202, allyId: 38, loot: true }),
+        [
+          [
+            2023,
+            "Support",
+            [
+              ["Thudd Gun", "0–4", "25pts"],
+              ["Rhino", "0–3", "40pts"],
+            ],
+          ],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-304",
+    label:
+      "a unit made from another list is of that list and carries the ally row it came through; none is made for an entry of another list, or for a character asked as loot",
+    source: "LB-38, LB-309",
+    run: () => {
+      const problems: string[] = [];
+      const made = (
+        entryId: number,
+        from?: Parameters<typeof unitToAdd>[6],
+      ) => {
+        const unit = unitToAdd(
+          otherCatalogues,
+          otherList,
+          entryId,
+          undefined,
+          "made",
+          [],
+          from,
+        );
+        return unit && [unit.listId, unit.entryId, unit.allyId ?? null];
+      };
+      const through = { listId: 202, allyId: 7, loot: false };
+      const free = { listId: 202, allyId: null, loot: false };
+      const loot = { listId: 202, allyId: 38, loot: true };
+      expect(problems, "through a row", made(2103, through), [202, 2103, 7]);
+      expect(problems, "through none", made(2103, free), [202, 2103, null]);
+      expect(
+        problems,
+        "through none, no field",
+        "allyId" in
+          (unitToAdd(
+            otherCatalogues,
+            otherList,
+            2103,
+            undefined,
+            "made",
+            [],
+            free,
+          ) ?? {}),
+        false,
+      );
+      expect(problems, "as loot", made(2103, loot), [202, 2103, 38]);
+      expect(problems, "a support weapon", made(2104, loot), [202, 2104, 38]);
+      expect(problems, "the host's own", made(2011), [201, 2011, null]);
+      expect(problems, "the host's entry", made(2011, through), null);
+      expect(problems, "the other's entry", made(2103), null);
+      expect(problems, "a character as loot", made(2101, loot), null);
+      expect(problems, "a character", made(2101, through), [202, 2101, 7]);
+      expect(problems, "a named vehicle as loot", made(2105, loot), null);
+      expect(
+        problems,
+        "a list not held",
+        made(2103, { listId: 299, allyId: null, loot: false }),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-305",
+    label:
+      "an entry not allowed as an ally is offered from another list, and can be made",
+    source: "LB-310",
+    run: () => {
+      const problems: string[] = [];
+      const from = { listId: 202, allyId: null, loot: false };
+      expect(
+        problems,
+        "offered",
+        offeredLines(otherCatalogues, otherList, 2022, [], from).map(
+          (line) => line.entryId,
+        ),
+        [2102],
+      );
+      expect(
+        problems,
+        "made",
+        unitToAdd(otherCatalogues, otherList, 2102, undefined, "made", [], from)
+          ?.listId,
+        202,
+      );
+      return problems;
+    },
+  },
+];
+
 const snapshotCases: ListEditorCase[] = [
   {
     id: "LE-291",
@@ -15760,4 +16209,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...commandCases,
   ...snapshotCases,
   ...detailsCases,
+  ...otherListCases,
 ];

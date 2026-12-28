@@ -3,6 +3,8 @@ export {
   type GoneChoice,
   type OfferedGrade,
   type OfferedLine,
+  type OfferedBand,
+  type ListSource,
   type HeldCard,
   type UnitHolder,
   type BandGroup,
@@ -174,6 +176,7 @@ export {
 } from "./panel";
 export {
   offeredLines,
+  offeredBands,
   unitToAdd,
   bandNote,
   bandGroups,

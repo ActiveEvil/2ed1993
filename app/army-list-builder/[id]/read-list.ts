@@ -84,7 +84,6 @@ async function read(
       client,
       resolved.list.armyListId,
       resolved.rows.units,
-      own.allies,
     );
     const rows = await Promise.all(
       listIds.map((listId) => cachedCatalogue(listId, saved.redirects.length)),

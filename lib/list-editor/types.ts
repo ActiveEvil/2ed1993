@@ -28,6 +28,18 @@ export type OfferedLine = {
   held?: HeldCard[];
 };
 
+export type ListSource = {
+  listId: number;
+  allyId: number | null;
+  loot: boolean;
+};
+
+export type OfferedBand = {
+  bandId: number;
+  name: string;
+  lines: OfferedLine[];
+};
+
 export type HeldCard = {
   cardId: number;
   card: string;

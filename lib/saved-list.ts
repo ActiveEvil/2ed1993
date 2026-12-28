@@ -1043,35 +1043,14 @@ export async function loadSharedList(
   return read && { ...read, redirects: redirects.data ?? [] };
 }
 
-export type ListFaction = {
-  id: number;
-  faction_id: number;
-  parent_faction_id: number | null;
-};
-
 export const alliedLists = (
   hostListId: number,
   units: Pick<SavedUnitRow, "army_list_id">[],
-  allies: Pick<
-    Catalogue["allies"][number],
-    "ally_army_list_id" | "ally_faction_id"
-  >[],
-  lists: ListFaction[],
+  lists: { id: number }[],
 ): number[] => {
   const named = new Set(units.map((unit) => unit.army_list_id));
   return lists
-    .filter(
-      (list) =>
-        list.id !== hostListId &&
-        named.has(list.id) &&
-        allies.some(
-          (ally) =>
-            ally.ally_army_list_id === list.id ||
-            (ally.ally_faction_id !== null &&
-              (ally.ally_faction_id === list.faction_id ||
-                ally.ally_faction_id === list.parent_faction_id)),
-        ),
-    )
+    .filter((list) => list.id !== hostListId && named.has(list.id))
     .map((list) => list.id);
 };
 
@@ -1079,26 +1058,14 @@ export async function loadAlliedLists(
   client: Client,
   hostListId: number,
   units: Pick<SavedUnitRow, "army_list_id">[],
-  allies: Parameters<typeof alliedLists>[2],
 ): Promise<number[]> {
   if (units.every((unit) => unit.army_list_id === hostListId)) return [];
 
-  const { data, error } = await client
-    .from("army_lists")
-    .select("id, faction_id, factions!inner(parent_faction_id)");
+  const { data, error } = await client.from("army_lists").select("id");
 
   assertNoQueryErrors(CONTEXT, error);
 
-  return alliedLists(
-    hostListId,
-    units,
-    allies,
-    (data ?? []).map((list) => ({
-      id: list.id,
-      faction_id: list.faction_id,
-      parent_faction_id: list.factions.parent_faction_id,
-    })),
-  );
+  return alliedLists(hostListId, units, data ?? []);
 }
 
 const SAVED_SINCE = "SL001";

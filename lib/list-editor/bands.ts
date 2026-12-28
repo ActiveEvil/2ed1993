@@ -11,8 +11,14 @@ import {
   priceLabel,
 } from "./names";
 import { riderOf, ridesOf } from "./squads";
-import { type BandGroup, type Catalogues, type OfferedLine } from "./types";
-import { byId } from "@/lib/catalogue";
+import {
+  type BandGroup,
+  type Catalogues,
+  type ListSource,
+  type OfferedBand,
+  type OfferedLine,
+} from "./types";
+import { type Catalogue, byId } from "@/lib/catalogue";
 import { formatAllowance, formatPoints } from "@/lib/points";
 import {
   type ListPrice,
@@ -25,13 +31,26 @@ import type { GoneRow, SavedList } from "@/lib/saved-list";
 import { type UnitTaken } from "@/lib/taken";
 import { type BandLimit, bandLimit, bandShares } from "@/lib/totals";
 
+const LOOT_TYPES: ReadonlySet<number | null> = new Set([3, 7]);
+
+// LB-309, LB-312
+const lootable = (catalogue: Catalogue, unitId: number) => {
+  const unit = byId(catalogue, "units", unitId);
+  return (
+    unit !== undefined &&
+    LOOT_TYPES.has(unit.unit_type_id) &&
+    !unit.named_character
+  );
+};
+
 export function offeredLines(
   catalogues: Catalogues,
   list: SavedList,
   bandId: number,
   army: UnitTaken[] = [],
+  from?: ListSource,
 ): OfferedLine[] {
-  const catalogue = catalogues.get(list.armyListId);
+  const catalogue = catalogues.get(from?.listId ?? list.armyListId);
   if (!catalogue) {
     return [];
   }
@@ -43,7 +62,8 @@ export function offeredLines(
         entry.unit_category_id === bandId &&
         entry.points_basis_id !== BASIS.perModelUpgrade &&
         !entry.profile_reference_only &&
-        !entry.requires_rider,
+        !entry.requires_rider &&
+        (!from?.loot || lootable(catalogue, entry.unit_id)),
     )
     .sort((a, b) => a.position - b.position)
     .map((entry): OfferedLine => {
@@ -57,7 +77,10 @@ export function offeredLines(
         entryId: entry.id,
         name: unit?.name ?? "",
         source: unit?.source ?? null,
-        allowance: formatAllowance(entry.allowance_min, entry.allowance_max),
+        allowance: formatAllowance(
+          from ? 0 : entry.allowance_min,
+          entry.allowance_max,
+        ),
         ...(entry.points_basis_id === null
           ? {
               grades: selection.map((taken) => ({
@@ -76,6 +99,23 @@ export function offeredLines(
     });
 }
 
+// LB-306
+export function offeredBands(
+  catalogues: Catalogues,
+  list: SavedList,
+  from: ListSource,
+  army: UnitTaken[] = [],
+): OfferedBand[] {
+  return [...(catalogues.get(from.listId)?.bands ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((band) => ({
+      bandId: band.id,
+      name: band.category,
+      lines: offeredLines(catalogues, list, band.id, army, from),
+    }))
+    .filter((band) => band.lines.length > 0);
+}
+
 export function unitToAdd(
   catalogues: Catalogues,
   list: SavedList,
@@ -83,13 +123,16 @@ export function unitToAdd(
   grade: number | undefined,
   key: string,
   army: UnitTaken[] = [],
+  from?: ListSource,
 ): UnitTaken | null {
-  const catalogue = catalogues.get(list.armyListId);
-  const unit = catalogue
-    ? smallestSelection(catalogue, entryId).find(
-        (taken) => taken.grade === grade,
-      )
-    : undefined;
+  const catalogue = catalogues.get(from?.listId ?? list.armyListId);
+  const entry = byId(catalogue, "entries", entryId);
+  const unit =
+    catalogue && entry && (!from?.loot || lootable(catalogue, entry.unit_id))
+      ? smallestSelection(catalogue, entryId).find(
+          (taken) => taken.grade === grade,
+        )
+      : undefined;
   if (!unit || heldCards(catalogues, unit, army).length > 0) {
     return null;
   }
@@ -100,6 +143,7 @@ export function unitToAdd(
     datafaxWeapons: held
       ? settled(datafaxRows(held), unit.datafaxWeapons)
       : unit.datafaxWeapons,
+    ...(from && from.allyId !== null ? { allyId: from.allyId } : {}),
   };
 }
 
