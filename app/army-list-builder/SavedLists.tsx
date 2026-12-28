@@ -49,10 +49,20 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
   const busy = useRef(false);
   const stepRef = useRef<HTMLParagraphElement>(null);
   const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
+  const nameRefs = useRef(new Map<string, HTMLHeadingElement>());
+  const emptyRef = useRef<HTMLParagraphElement>(null);
+  const [landing, setLanding] = useState<{ id: string | null } | null>(null);
 
   useEffect(() => {
     if (confirming) stepRef.current?.focus();
   }, [confirming]);
+
+  useEffect(() => {
+    if (!landing) return;
+    const target =
+      landing.id === null ? emptyRef.current : nameRefs.current.get(landing.id);
+    target?.focus();
+  }, [landing]);
 
   const deleteList = async (id: string) => {
     if (busy.current) return;
@@ -73,7 +83,10 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
     removeDraft(draftStorage(), id);
     setNote(null);
     setConfirming(null);
-    setLists((previous) => previous.filter((list) => list.id !== id));
+    const at = lists.findIndex((list) => list.id === id);
+    const left = lists.filter((list) => list.id !== id);
+    setLists(left);
+    setLanding({ id: (left[at] ?? left[at - 1])?.id ?? null });
     router.refresh();
   };
 
@@ -105,7 +118,9 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
       )}
       {read && !lists.length && (
         <div className={clsx(SECTION_CLASS, "border-t-4 border-frame")}>
-          <p>There are no saved lists.</p>
+          <p ref={emptyRef} tabIndex={-1} className="focus:outline-none">
+            There are no saved lists.
+          </p>
         </div>
       )}
       {read && Boolean(lists.length) && (
@@ -114,7 +129,17 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
             <li key={list.id} className="flex flex-col gap-6 px-4 md:px-8 py-4">
               <div className="flex flex-col md:flex-row items-start md:items-center gap-2 md:gap-8">
                 <div className="flex flex-col gap-1 min-w-0 grow">
-                  <h2 className="font-subtitle text-lg leading-tight">
+                  <h2
+                    ref={(element) => {
+                      if (element) {
+                        nameRefs.current.set(list.id, element);
+                      } else {
+                        nameRefs.current.delete(list.id);
+                      }
+                    }}
+                    tabIndex={-1}
+                    className="font-subtitle text-lg leading-tight focus:outline-none"
+                  >
                     {list.name}
                   </h2>
                   <p>{list.armyList}</p>
@@ -148,6 +173,7 @@ export const SavedLists: React.FC<{ read: SavedList[] | null }> = ({
                         }
                       }}
                       type="button"
+                      aria-label={`Delete ${list.name}`}
                       disabled={pending}
                       onClick={() => confirmDelete(list.id)}
                       className={TEXT_BUTTON_CLASS}

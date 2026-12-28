@@ -759,6 +759,7 @@ const Band: React.FC<{
           <span className="grow" />
           <button
             type="button"
+            aria-label={`Remove ${row.snapshot.name}`}
             onClick={() => onRemoveGone(row)}
             className={TEXT_BUTTON_CLASS}
           >

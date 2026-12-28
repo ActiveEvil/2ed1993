@@ -15143,6 +15143,118 @@ const commandCases: ListEditorCase[] = [
   },
 ];
 
+const SNAPSHOT_SOURCE =
+  "code brief: five small faults in the list builder, 27 December 2026";
+
+const snapshotNames = (
+  from: Parameters<typeof toSaveDocument>[4],
+  unit: UnitTaken,
+  kind: string,
+) =>
+  toSaveDocument(
+    listOf({ armyListId: unit.listId }),
+    [unit],
+    [],
+    priceList(from, [unit]),
+    from,
+    (ref) => choiceName(from, ref),
+  )
+    .choices.filter((choice) => choice.kind === kind)
+    .map((choice) => choice.snapshot.name);
+
+const snapshotCases: ListEditorCase[] = [
+  {
+    id: "LE-291",
+    label: "a saved wargear card's snapshot holds the name its line shows",
+    source: SNAPSHOT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = takingCards(cardUnit(12, 219), 227, 30);
+      const shown = cardBlock(lord).map((line) => line.name);
+      expect(problems, "line", shown, ["Storm Shield"]);
+      expect(
+        problems,
+        "snapshot",
+        snapshotNames(cardCatalogues, lord, "wargear_card"),
+        shown,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-292",
+    label: "a saved vehicle card's snapshot holds the name its line shows",
+    source: SNAPSHOT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const sentinel = fitting(vehicleUnit(1, 204), 10);
+      const shown = vehicleBlock(sentinel).taken.map((line) => line.name);
+      expect(problems, "line", shown, ["Searchlight"]);
+      expect(
+        problems,
+        "snapshot",
+        snapshotNames(vehicleCatalogues, sentinel, "vehicle_card"),
+        shown,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-293",
+    label: "a saved wargear item's snapshot holds the name its line shows",
+    source: SNAPSHOT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const squad = takeItem(
+        startCatalogues,
+        startUnit(13, 286, "guardians"),
+        slot(1118, 18),
+      );
+      const shown = itemLines(startCatalogues, squad).map((line) => line.name);
+      expect(problems, "line", shown, ["Shuriken Catapult"]);
+      expect(
+        problems,
+        "snapshot",
+        snapshotNames(startCatalogues, squad, "wargear_item"),
+        shown,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-294",
+    label:
+      "a saved datafax weapon's snapshot holds the name its line shows, the printed name where the datafax gives one",
+    source: SNAPSHOT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const shownOn = (unit: UnitTaken) =>
+        datafaxLines(
+          datafaxCatalogues,
+          unit,
+          priceList(datafaxCatalogues, [unit]).units[0],
+        ).taken.map((line) => line.name);
+      const speeder = faxStep(vehicle(410), 34);
+      expect(problems, "line", shownOn(speeder), ["Lascannon"]);
+      expect(
+        problems,
+        "snapshot",
+        snapshotNames(datafaxCatalogues, speeder, "datafax_weapon"),
+        shownOn(speeder),
+      );
+      const rhino = faxStep(vehicle(412), 60);
+      expect(problems, "printed line", shownOn(rhino), ["Assault Launchers"]);
+      expect(
+        problems,
+        "printed snapshot",
+        snapshotNames(datafaxCatalogues, rhino, "datafax_weapon"),
+        shownOn(rhino),
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -15554,4 +15666,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...clanCases,
   ...officerCases,
   ...commandCases,
+  ...snapshotCases,
 ];

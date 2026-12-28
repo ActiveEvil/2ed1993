@@ -14,6 +14,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 export type Faction = {
   name: string;
@@ -38,16 +39,23 @@ export const NewList: React.FC<{
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const create = async () => {
     if (busy.current || armyList === null) return;
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      flushSync(() => setName(""));
+      nameRef.current?.reportValidity();
+      return;
+    }
     busy.current = true;
     setPending(true);
     const { data, error } = await supabaseBrowser
       .from("saved_lists")
       .insert({
         army_list_id: armyList,
-        name,
+        name: trimmed,
         points_limit: Number(points),
         mode: "free",
         include_white_dwarf: whiteDwarf,
@@ -88,6 +96,7 @@ export const NewList: React.FC<{
             Name
           </label>
           <input
+            ref={nameRef}
             id="name"
             name="name"
             type="text"

@@ -1,8 +1,10 @@
-import { datafaxHeld, freeOf, groupCap, groupOf } from "./datafax";
+import { cardName } from "./cards";
+import { datafaxHeld, datafaxName, freeOf, groupCap, groupOf } from "./datafax";
 import { alternatives, heldOf, offered, ownOpening, profileName } from "./held";
 import { weaponName } from "./names";
 import { type Catalogues } from "./types";
 import { type RowRef, byId } from "@/lib/catalogue";
+import { itemName } from "@/lib/item-words";
 import { type CatalogueOption, optionName } from "@/lib/option-words";
 import { opensSection, sum } from "@/lib/pricing";
 import { type UnitTaken } from "@/lib/taken";
@@ -109,6 +111,39 @@ export function choiceName(catalogues: Catalogues, ref: RowRef): string {
         .find((candidate) => candidate.id === ref.id);
       if (row) {
         return weaponName(catalogue, row.weapon_id) ?? "";
+      }
+    }
+  }
+  if (ref.table === "wargear_cards") {
+    for (const catalogue of catalogues.values()) {
+      if (byId(catalogue, "wargearCards", ref.id)) {
+        return cardName(catalogue, ref.id);
+      }
+    }
+  }
+  if (ref.table === "vehicle_cards") {
+    for (const catalogue of catalogues.values()) {
+      const card = byId(catalogue, "vehicleCards", ref.id);
+      if (card) {
+        return card.name;
+      }
+    }
+  }
+  if (ref.table === "wargear_items") {
+    for (const catalogue of catalogues.values()) {
+      const item = byId(catalogue, "items", ref.id);
+      if (item) {
+        return itemName(catalogue, item);
+      }
+    }
+  }
+  if (ref.table === "datafax_weapons") {
+    for (const catalogue of catalogues.values()) {
+      const row = catalogue.datafaxWeapons.find(
+        (candidate) => candidate.id === ref.id,
+      );
+      if (row) {
+        return datafaxName(catalogue, row);
       }
     }
   }
