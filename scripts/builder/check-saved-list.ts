@@ -131,7 +131,11 @@ async function runPartB(): Promise<number> {
       nameOf,
     );
     const result = fromSavedRows(
-      { list: document, units: document.units, choices: document.choices },
+      {
+        list: { ...document, warnings_muted: false },
+        units: document.units,
+        choices: document.choices,
+      },
       [],
     );
     const problems = [

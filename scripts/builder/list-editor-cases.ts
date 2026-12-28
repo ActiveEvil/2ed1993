@@ -37,6 +37,7 @@ import {
   shownName,
   unitNumber,
   withGivenName,
+  withListDetails,
   leaveUnit,
   reconcileJoins,
   reconcileAffiliations,
@@ -5699,7 +5700,7 @@ const cardProfiles = (rows: CardProfileRow[]) =>
     },
   );
 
-const wargearCard = (
+export const wargearCard = (
   id: number,
   name: string,
   points: number,
@@ -6656,7 +6657,11 @@ const cardCases: ListEditorCase[] = [
         (ref) => choiceName(cardCatalogues, ref),
       );
       const read = fromSavedRows(
-        { list: document, units: document.units, choices: document.choices },
+        {
+          list: { ...document, warnings_muted: false },
+          units: document.units,
+          choices: document.choices,
+        },
         [],
       );
       const [unit] = read.units;
@@ -7507,7 +7512,7 @@ const PER_CENT_OF_VEHICLE = 9;
 const WD = (issue: number) => `White Dwarf ${issue}`;
 const CJ = (issue: number) => `Citadel Journal ${issue}`;
 
-const vehicleCard = (
+export const vehicleCard = (
   id: number,
   name: string,
   points: number,
@@ -15162,6 +15167,93 @@ const snapshotNames = (
     .choices.filter((choice) => choice.kind === kind)
     .map((choice) => choice.snapshot.name);
 
+const detailsCases: ListEditorCase[] = [
+  {
+    id: "LE-299",
+    label:
+      "a list's name is applied without the spaces at its ends and its points limit as a whole number of 1 or more; any other value leaves what the list had",
+    source: "LB-302",
+    run: () => {
+      const problems: string[] = [];
+      const held = {
+        name: "Cadian 600",
+        pointsLimit: 600,
+        includeWhiteDwarf: true,
+        includeCitadelJournal: false,
+      };
+      const applied = (typed: Parameters<typeof withListDetails>[1]) =>
+        withListDetails(held, typed);
+      expect(
+        problems,
+        "padded name",
+        applied({ name: "  Test 9 " }).name,
+        "Test 9",
+      );
+      expect(problems, "empty name", applied({ name: "" }) === held, true);
+      expect(
+        problems,
+        "name of spaces",
+        applied({ name: "   " }) === held,
+        true,
+      );
+      expect(
+        problems,
+        "the same name",
+        applied({ name: "Cadian 600 " }) === held,
+        true,
+      );
+      expect(
+        problems,
+        "limit of 0",
+        applied({ pointsLimit: "0" }) === held,
+        true,
+      );
+      expect(
+        problems,
+        "a fraction",
+        applied({ pointsLimit: "1500.5" }) === held,
+        true,
+      );
+      expect(
+        problems,
+        "below 0",
+        applied({ pointsLimit: "-5" }) === held,
+        true,
+      );
+      expect(problems, "no limit", applied({ pointsLimit: "" }) === held, true);
+      expect(
+        problems,
+        "not a number",
+        applied({ pointsLimit: "lots" }) === held,
+        true,
+      );
+      expect(problems, "a good limit", applied({ pointsLimit: "1500" }), {
+        ...held,
+        pointsLimit: 1500,
+      });
+      expect(
+        problems,
+        "a limit of 1",
+        applied({ pointsLimit: "1" }).pointsLimit,
+        1,
+      );
+      expect(
+        problems,
+        "magazines",
+        applied({ includeWhiteDwarf: false, includeCitadelJournal: true }),
+        { ...held, includeWhiteDwarf: false, includeCitadelJournal: true },
+      );
+      expect(
+        problems,
+        "together",
+        applied({ name: " Test 9", pointsLimit: "0" }),
+        { ...held, name: "Test 9" },
+      );
+      return problems;
+    },
+  },
+];
+
 const snapshotCases: ListEditorCase[] = [
   {
     id: "LE-291",
@@ -15667,4 +15759,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...officerCases,
   ...commandCases,
   ...snapshotCases,
+  ...detailsCases,
 ];

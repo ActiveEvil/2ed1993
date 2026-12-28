@@ -12,7 +12,10 @@ export type ListDraft = {
   units: UnitTaken[];
   gone: string[];
   commander?: string | null;
-  muted?: boolean;
+  name?: string;
+  pointsLimit?: number;
+  includeWhiteDwarf?: boolean;
+  includeCitadelJournal?: boolean;
 };
 
 const PREFIX = "2ed1993:list-draft:";
@@ -79,6 +82,9 @@ const isGivenName = (value: unknown) =>
   value.length <= 60 &&
   value === value.trim();
 
+const isListName = (value: unknown) =>
+  typeof value === "string" && value !== "" && value === value.trim();
+
 const isTie = (value: unknown) =>
   isRecord(value) &&
   typeof value.unitKey === "string" &&
@@ -112,7 +118,13 @@ const isDraft = (value: unknown): value is ListDraft & { version: number } =>
   (value.commander === undefined ||
     value.commander === null ||
     typeof value.commander === "string") &&
-  (value.muted === undefined || typeof value.muted === "boolean");
+  (value.name === undefined || isListName(value.name)) &&
+  (value.pointsLimit === undefined ||
+    (Number.isSafeInteger(value.pointsLimit) &&
+      (value.pointsLimit as number) >= 1)) &&
+  [value.includeWhiteDwarf, value.includeCitadelJournal].every(
+    (include) => include === undefined || typeof include === "boolean",
+  );
 
 export const fitsCatalogue = (
   catalogues: ReadonlyMap<number, Catalogue>,
@@ -250,7 +262,16 @@ export const readDraft = (
         commander: draft.units.some((unit) => unit.key === commander)
           ? commander
           : null,
-        ...(draft.muted === undefined ? {} : { muted: draft.muted }),
+        ...(draft.name === undefined ? {} : { name: draft.name }),
+        ...(draft.pointsLimit === undefined
+          ? {}
+          : { pointsLimit: draft.pointsLimit }),
+        ...(draft.includeWhiteDwarf === undefined
+          ? {}
+          : { includeWhiteDwarf: draft.includeWhiteDwarf }),
+        ...(draft.includeCitadelJournal === undefined
+          ? {}
+          : { includeCitadelJournal: draft.includeCitadelJournal }),
       };
     }
   } catch {}

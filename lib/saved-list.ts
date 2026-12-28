@@ -117,7 +117,7 @@ export type SavedRows = {
 
 export type Evaluation = { at: string; total: number; breaches: number };
 
-export type SaveDocument = SavedListRow & {
+export type SaveDocument = Omit<SavedListRow, "warnings_muted"> & {
   evaluated_at: string | null;
   evaluated_total: number | null;
   breach_count: number | null;
@@ -483,7 +483,6 @@ export function toSaveDocument(
     name: list.name,
     points_limit: list.pointsLimit,
     mode: list.mode,
-    warnings_muted: list.warningsMuted,
     include_white_dwarf: list.includeWhiteDwarf,
     include_citadel_journal: list.includeCitadelJournal,
     variant_id: list.variantId,
@@ -1126,4 +1125,31 @@ export async function saveList(
   }
 
   return data;
+}
+
+// LB-291
+export async function muteWarnings(
+  client: Client,
+  listId: string,
+  muted: boolean,
+): Promise<void> {
+  const { error } = await client
+    .from("saved_lists")
+    .update({ warnings_muted: muted })
+    .eq("id", listId)
+    .neq("warnings_muted", muted);
+
+  assertNoQueryErrors(CONTEXT, error);
+
+  const { data, error: unread } = await client
+    .from("saved_lists")
+    .select("warnings_muted")
+    .eq("id", listId)
+    .single();
+
+  assertNoQueryErrors(CONTEXT, unread);
+
+  if (data?.warnings_muted !== muted) {
+    throw new Error(`${CONTEXT}: the mute was not written`);
+  }
 }

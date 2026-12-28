@@ -4,9 +4,13 @@ import { type AllowanceBreach, countAllowances } from "@/lib/counting";
 import {
   type BandGroup,
   type UnitHolder,
+  cardName,
+  cardSource,
   isGoneUnit,
   listTotal,
+  magazineOff,
   shownName,
+  vehicleCardSource,
 } from "@/lib/list-editor";
 import type { ListPrice } from "@/lib/pricing";
 import { type RequirementBreach, checkRequirements } from "@/lib/requirements";
@@ -362,6 +366,105 @@ function requirementWarnings(
   return [...placed.values()];
 }
 
+// LB-303
+function magazineWarnings(
+  catalogues: Catalogues,
+  list: SavedList,
+  army: UnitTaken[],
+  warned: (key: string) => WarnedUnit[],
+): { bandId: number; warning: Warning }[] {
+  const host = catalogues.get(list.armyListId);
+  const bandOf = (unit: UnitTaken): number | null => {
+    const catalogue = catalogues.get(unit.listId);
+    const own = byId(
+      catalogue,
+      "bands",
+      byId(catalogue, "entries", unit.entryId)?.unit_category_id,
+    );
+    return unit.listId === list.armyListId
+      ? (own?.id ?? null)
+      : (host?.bands.find((band) => band.category === own?.category)?.id ??
+          null);
+  };
+  const strips = new Map<string, { bandId: number; warning: Warning }>();
+  for (const unit of army) {
+    const catalogue = catalogues.get(unit.listId);
+    const blockKey = unit.mountFor ?? unit.transportFor ?? unit.key;
+    const block = army.find((each) => each.key === blockKey) ?? unit;
+    const bandId = bandOf(block);
+    if (!catalogue || bandId === null) {
+      continue;
+    }
+    const row = byId(
+      catalogue,
+      "units",
+      byId(catalogue, "entries", unit.entryId)?.unit_id,
+    );
+    const held: { source: string | null; units: WarnedUnit[] }[] = [
+      { source: row?.source ?? null, units: warned(unit.key) },
+      ...(unit.wargearCards ?? []).flatMap((taken) => {
+        const card = byId(catalogue, "wargearCards", taken.cardId);
+        return card
+          ? [
+              {
+                source: cardSource(card),
+                units: [
+                  {
+                    key: `${unit.key}-wargear-card-${card.id}`,
+                    name: cardName(catalogue, card.id),
+                    blockKey,
+                  },
+                ],
+              },
+            ]
+          : [];
+      }),
+      ...(unit.vehicleCards ?? []).flatMap((taken) => {
+        const card = byId(catalogue, "vehicleCards", taken.cardId);
+        return card
+          ? [
+              {
+                source: vehicleCardSource(card),
+                units: [
+                  {
+                    key: `${unit.key}-vehicle-card-${card.id}`,
+                    name: card.name,
+                    blockKey,
+                  },
+                ],
+              },
+            ]
+          : [];
+      }),
+    ];
+    for (const { source, units } of held) {
+      const off = magazineOff(list, source);
+      if (!off) {
+        continue;
+      }
+      const key = `magazine-${off.initials}`;
+      const strip = strips.get(`${bandId}-${key}`) ?? {
+        bandId,
+        warning: { key, count: off.why, rule: null, units: [] },
+      };
+      strips.set(`${bandId}-${key}`, {
+        bandId,
+        warning: {
+          ...strip.warning,
+          units: [
+            ...strip.warning.units,
+            ...units.filter(
+              (each) =>
+                !strip.warning.units.some((had) => had.key === each.key),
+            ),
+          ],
+        },
+      });
+    }
+  }
+  return [...strips.values()];
+}
+
 export function listWarnings(
   catalogues: Catalogues,
   list: SavedList,
@@ -462,6 +565,15 @@ export function listWarnings(
   ]
     .sort((a, b) => a.at.order - b.at.order)
     .forEach(({ at, warning }) => place(at.bandId, warning));
+
+  for (const { bandId, warning } of magazineWarnings(
+    catalogues,
+    list,
+    army,
+    warned,
+  )) {
+    place(bandId, warning);
+  }
 
   const over = totals.some((breach) => breach.kind === "points_limit")
     ? total - list.pointsLimit

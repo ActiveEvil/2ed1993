@@ -76,6 +76,51 @@ export function withGivenName(unit: UnitTaken, typed: string): UnitTaken {
   return givenName === "" ? rest : { ...rest, givenName };
 }
 
+// LB-302
+export type ListDetails = Pick<
+  SavedList,
+  "name" | "pointsLimit" | "includeWhiteDwarf" | "includeCitadelJournal"
+>;
+
+export type TypedDetails = {
+  name?: string;
+  pointsLimit?: string;
+  includeWhiteDwarf?: boolean;
+  includeCitadelJournal?: boolean;
+};
+
+export const listDetails = (list: ListDetails): ListDetails => ({
+  name: list.name,
+  pointsLimit: list.pointsLimit,
+  includeWhiteDwarf: list.includeWhiteDwarf,
+  includeCitadelJournal: list.includeCitadelJournal,
+});
+
+export function withListDetails(
+  held: ListDetails,
+  typed: TypedDetails,
+): ListDetails {
+  const name = typed.name?.trim() ?? "";
+  const limit = typed.pointsLimit?.trim() ?? "";
+  const points = Number(limit);
+  const next: ListDetails = {
+    name: name === "" ? held.name : name,
+    pointsLimit:
+      limit !== "" && Number.isSafeInteger(points) && points >= 1
+        ? points
+        : held.pointsLimit,
+    includeWhiteDwarf: typed.includeWhiteDwarf ?? held.includeWhiteDwarf,
+    includeCitadelJournal:
+      typed.includeCitadelJournal ?? held.includeCitadelJournal,
+  };
+  return next.name === held.name &&
+    next.pointsLimit === held.pointsLimit &&
+    next.includeWhiteDwarf === held.includeWhiteDwarf &&
+    next.includeCitadelJournal === held.includeCitadelJournal
+    ? held
+    : next;
+}
+
 export function holderName(
   catalogues: Catalogues,
   army: UnitTaken[],

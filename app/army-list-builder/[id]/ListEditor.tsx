@@ -27,6 +27,7 @@ import {
   isFixedLine,
 } from "./ListParts";
 import { UnitOptions } from "./UnitOptions";
+import { ListFields } from "@/app/army-list-builder/ListFields";
 import { ChipButton, MINUS } from "@/components/ChipButton";
 import {
   FIELD_CLASS,
@@ -54,6 +55,8 @@ import {
   type BlockLine,
   type CountLine,
   type GoneChoice,
+  type ListDetails,
+  type TypedDetails,
   bandGroups,
   blockGroups,
   commanderOffer,
@@ -66,6 +69,7 @@ import {
   inPanelOrder,
   isGoneChoice,
   listChoicesToMake,
+  listDetails,
   listTotal,
   modelsLine,
   battlePackLines,
@@ -107,6 +111,7 @@ import {
   armyListName,
   somethingToSave,
   withGivenName,
+  withListDetails,
   unitToAdd,
   vehicleCardOffer,
 } from "@/lib/list-editor";
@@ -118,6 +123,7 @@ import {
   type GoneRow,
   type SavedList,
   SavedSinceError,
+  muteWarnings,
   priceNotes,
   saveList,
   toSaveDocument,
@@ -885,6 +891,54 @@ const Band: React.FC<{
   );
 };
 
+// LB-302
+const DetailsSection: React.FC<{
+  details: ListDetails;
+  headingRef: React.Ref<HTMLHeadingElement>;
+  onApply: (typed: TypedDetails) => void;
+  onClose: () => void;
+}> = ({ details, headingRef, onApply, onClose }): React.JSX.Element => {
+  const [name, setName] = useState(details.name);
+  const [points, setPoints] = useState(String(details.pointsLimit));
+
+  return (
+    <div className="flex flex-col gap-2 px-4 md:px-8 py-4 mt-1 border-b-4 border-frame -mb-1">
+      <div className="flex justify-between items-center gap-4">
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className={clsx(FIELD_LABEL_CLASS, "focus:outline-none")}
+        >
+          List details
+        </h3>
+        <button type="button" onClick={onClose} className={TEXT_BUTTON_CLASS}>
+          Close
+        </button>
+      </div>
+      <div className="flex flex-col items-start gap-6">
+        <ListFields
+          name={name}
+          points={points}
+          whiteDwarf={details.includeWhiteDwarf}
+          citadelJournal={details.includeCitadelJournal}
+          onName={(typed) => {
+            setName(typed);
+            onApply({ name: typed });
+          }}
+          onPoints={(typed) => {
+            setPoints(typed);
+            onApply({ pointsLimit: typed });
+          }}
+          onWhiteDwarf={(include) => onApply({ includeWhiteDwarf: include })}
+          onCitadelJournal={(include) =>
+            onApply({ includeCitadelJournal: include })
+          }
+        />
+      </div>
+    </div>
+  );
+};
+
 export const ListEditor: React.FC<{
   list: SavedList;
   savedAt: string;
@@ -895,8 +949,14 @@ export const ListEditor: React.FC<{
   catalogues: [number, Catalogue][];
 }> = (props): React.JSX.Element => {
   const router = useRouter();
-  const { list } = props;
 
+  const [details, setDetails] = useState<ListDetails>(() =>
+    listDetails(props.list),
+  );
+  const list = useMemo(
+    () => ({ ...props.list, ...details }),
+    [props.list, details],
+  );
   const [catalogues] = useState<ReadonlyMap<number, Catalogue>>(
     () => new Map(props.catalogues),
   );
@@ -925,6 +985,25 @@ export const ListEditor: React.FC<{
   const [base, setBase] = useState(props.savedAt);
   const busy = useRef(false);
   const changes = useRef(0);
+  const [muting, setMuting] = useState(false);
+  const mutingNow = useRef(false);
+  const muteRef = useRef<HTMLButtonElement>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [resets, setResets] = useState(0);
+  const detailsMoved = useRef(false);
+  const detailsHeadRef = useRef<HTMLHeadingElement>(null);
+  const detailsRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!detailsMoved.current) return;
+    detailsMoved.current = false;
+    (detailsOpen ? detailsHeadRef.current : detailsRef.current)?.focus();
+  }, [detailsOpen]);
+
+  const toggleDetails = (next: boolean) => {
+    detailsMoved.current = true;
+    setDetailsOpen(next);
+  };
 
   useEffect(() => {
     const draft = readDraft(
@@ -940,7 +1019,13 @@ export const ListEditor: React.FC<{
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft is browser-only, so it is read after hydration
     setUnits(draft.units);
     setNominated(draft.commander ?? null);
-    if (draft.muted !== undefined) setMuted(draft.muted);
+    setDetails((held) => ({
+      name: draft.name ?? held.name,
+      pointsLimit: draft.pointsLimit ?? held.pointsLimit,
+      includeWhiteDwarf: draft.includeWhiteDwarf ?? held.includeWhiteDwarf,
+      includeCitadelJournal:
+        draft.includeCitadelJournal ?? held.includeCitadelJournal,
+    }));
     setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
     setUnsaved(true);
   }, [catalogues, list.id, loaded]);
@@ -952,9 +1037,9 @@ export const ListEditor: React.FC<{
       units,
       gone: gone.map(goneId),
       commander: nominated,
-      muted,
+      ...details,
     });
-  }, [base, gone, list.id, muted, nominated, units, unsaved]);
+  }, [base, details, gone, list.id, nominated, units, unsaved]);
 
   const prices = useMemo(
     () => priceList(catalogues, units),
@@ -1096,9 +1181,35 @@ export const ListEditor: React.FC<{
     changed();
   };
 
-  const mute = () => {
-    setMuted((held) => !held);
+  const applyDetails = (typed: TypedDetails) => {
+    const next = withListDetails(details, typed);
+    if (next === details) return;
+    setDetails(next);
     changed();
+  };
+
+  // LB-291
+  const mute = async () => {
+    if (mutingNow.current) return;
+    mutingNow.current = true;
+    const next = !muted;
+    const held = document.activeElement === muteRef.current;
+    setMuting(true);
+    setNote(null);
+    try {
+      await muteWarnings(supabaseBrowser, list.id, next);
+      setMuted(next);
+      router.refresh();
+    } catch {
+      setNote(
+        next
+          ? "The warnings could not be muted."
+          : "The warnings could not be shown.",
+      );
+    }
+    mutingNow.current = false;
+    setMuting(false);
+    if (held) requestAnimationFrame(() => muteRef.current?.focus());
   };
 
   const removeUnit = (key: string) => {
@@ -1133,7 +1244,7 @@ export const ListEditor: React.FC<{
     setSavedSince(false);
     const mark = changes.current;
     const document = toSaveDocument(
-      { ...list, commanderUnitKey: commander, warningsMuted: muted },
+      { ...list, commanderUnitKey: commander },
       orderForSaving(groups),
       gone,
       prices,
@@ -1181,7 +1292,8 @@ export const ListEditor: React.FC<{
     setUnits(props.units.map((unit) => inPanelOrder(catalogues, unit)));
     setGone(props.gone);
     setNominated(list.commanderUnitKey);
-    setMuted(list.warningsMuted);
+    setDetails(listDetails(props.list));
+    setResets((held) => held + 1);
     setUnsaved(false);
     setNote(null);
     setSavedSince(false);
@@ -1229,9 +1341,20 @@ export const ListEditor: React.FC<{
               </button>
             </>
           )}
+          {!detailsOpen && (
+            <button
+              ref={detailsRef}
+              type="button"
+              onClick={() => toggleDetails(true)}
+              className={TEXT_BUTTON_CLASS}
+            >
+              List details
+            </button>
+          )}
           <button
+            ref={muteRef}
             type="button"
-            disabled={pending}
+            disabled={pending || muting}
             onClick={mute}
             className={TEXT_BUTTON_CLASS}
           >
@@ -1290,6 +1413,15 @@ export const ListEditor: React.FC<{
           </div>
         )}
       </div>
+      {detailsOpen && (
+        <DetailsSection
+          key={resets}
+          details={details}
+          headingRef={detailsHeadRef}
+          onApply={applyDetails}
+          onClose={() => toggleDetails(false)}
+        />
+      )}
       {groups.every((group) => group.count === 0) && (
         <div className={SECTION_CLASS}>
           <p className={NOTE_CLASS}>The list has no units.</p>

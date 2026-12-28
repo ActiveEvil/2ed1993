@@ -39,6 +39,11 @@ export {
   GIVEN_NAME_MAX,
   withGivenName,
   holderName,
+  type ListDetails,
+  type TypedDetails,
+  listDetails,
+  withListDetails,
+  magazineOff,
   isGoneUnit,
   isGoneChoice,
   priceLabel,
@@ -86,6 +91,8 @@ export {
   reconcileCards,
   cardKey,
   cardLines,
+  cardName,
+  cardSource,
 } from "./cards";
 export {
   stepDatafax,
@@ -101,6 +108,7 @@ export {
   reconcileDatafax,
   reconcileVehicleCards,
   vehicleCardLines,
+  vehicleCardSource,
 } from "./vehicle-cards";
 export { ridesOf, reconcileRides } from "./squads";
 export {

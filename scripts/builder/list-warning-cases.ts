@@ -27,11 +27,16 @@ import {
   offeredOption,
   profiles,
   unitRow,
+  vehicleCard,
+  wargearCard,
 } from "@/scripts/builder/list-editor-cases";
 
 const SOURCE = "LB-290 and its Laters, LB-292 and its Later";
 const REQUIREMENT_SOURCE = "army_list_requirements";
 const COPY_SOURCE = "code brief: the list builder's copy, 27 December 2026";
+const MAGAZINE_SOURCE = "LB-303";
+const NO_WHITE_DWARF = "This list does not include White Dwarf material.";
+const NO_JOURNAL = "This list does not include Citadel Journal material.";
 const PER_ENTRY = 1;
 const PER_MODEL_UPGRADE = 5;
 
@@ -321,7 +326,47 @@ const bound = warned(
   },
 );
 
+const printed = (catalogue: Catalogue, sources: Record<number, string>) => ({
+  ...catalogue,
+  units: catalogue.units.map((unit) => ({
+    ...unit,
+    source: sources[unit.id] ?? null,
+  })),
+});
+
+const magazines = printed(
+  warned(
+    60,
+    [
+      { id: 61, category: "Characters" },
+      { id: 62, category: "Squads" },
+      { id: 63, category: "Support" },
+    ],
+    [
+      [601, 61, "Captain", 50],
+      [602, 62, "Centurius", 60],
+      [603, 62, "Squad", 100],
+      [604, 63, "Scout Bikes", 40],
+      [605, 63, "Steed", 10],
+    ],
+    {
+      wargearCards: [
+        wargearCard(31, "Combi-Weapon", 5, 1, { origin: "White Dwarf 180" }),
+        wargearCard(32, "Storm Shield", 8, 1),
+      ],
+      vehicleCards: [
+        vehicleCard(41, "Smoke Launchers", 3, [1], {
+          origin: "Citadel Journal 12",
+        }),
+        vehicleCard(42, "Searchlight", 1, [1]),
+      ],
+    },
+  ),
+  { 602: "White Dwarf 190", 604: "Citadel Journal 9", 605: "White Dwarf 191" },
+);
+
 const catalogues = new Map([
+  [60, magazines],
   [70, most],
   [80, least],
   [90, veteran],
@@ -363,6 +408,15 @@ const lines = (result: ReturnType<typeof listWarnings>) =>
     held.map(({ count, rule, units }) => [
       rule ? `${count} ${rule}` : count,
       units.map((unit) => unit.name),
+    ]),
+  ]);
+
+const linked = (result: ReturnType<typeof listWarnings>) =>
+  [...result.bands].map(([band, held]) => [
+    band,
+    held.map(({ count, units }) => [
+      count,
+      units.map((unit) => [unit.name, unit.blockKey]),
     ]),
   ]);
 
@@ -1156,6 +1210,161 @@ export const listWarningCases: ListEditorCase[] = [
         armyListName(new Map(), host, 70),
         "The army list",
       );
+      return problems;
+    },
+  },
+  {
+    id: "LE-295",
+    label:
+      "a White Dwarf unit on a list without White Dwarf is warned of under its band by name, and not where the list includes it",
+    source: MAGAZINE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [captain, centurius] = taking(60, [601, 602]);
+      const army = [captain, { ...centurius, givenName: "Old Faithful" }];
+      const off = of(60, army, { includeWhiteDwarf: false });
+      expect(problems, "off", linked(off), [
+        [62, [[NO_WHITE_DWARF, [["Old Faithful", centurius.key]]]]],
+      ]);
+      expect(
+        problems,
+        "no rule line",
+        off.bands.get(62)?.map((warning) => warning.rule),
+        [null],
+      );
+      expect(problems, "bar", warningsLine(off), "The list has 1 warning.");
+      const on = of(60, army, { includeWhiteDwarf: true });
+      expect(problems, "on", linked(on), []);
+      expect(problems, "bar, on", warningsLine(on), null);
+      return problems;
+    },
+  },
+  {
+    id: "LE-296",
+    label:
+      "a held card from a magazine that is off is named by the card and linked to its holder's block; a ride and a ride's card link to the rider's",
+    source: MAGAZINE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [captain, squad, steed] = taking(60, [601, 603, 605]);
+      const armed: UnitTaken = {
+        ...squad,
+        wargearCards: [
+          { cardId: 32, profileId: 603 },
+          { cardId: 31, profileId: 603 },
+        ],
+        vehicleCards: [{ cardId: 42 }],
+      };
+      expect(
+        problems,
+        "a wargear card",
+        linked(of(60, [captain, armed], { includeWhiteDwarf: false })),
+        [[62, [[NO_WHITE_DWARF, [["Combi-Weapon", squad.key]]]]]],
+      );
+      const ridden: UnitTaken = {
+        ...steed,
+        mountFor: captain.key,
+        vehicleCards: [{ cardId: 41 }],
+      };
+      expect(
+        problems,
+        "a ride and its card",
+        linked(of(60, [captain, ridden], { includeWhiteDwarf: false })),
+        [
+          [
+            61,
+            [
+              [NO_WHITE_DWARF, [["Steed", captain.key]]],
+              [NO_JOURNAL, [["Smoke Launchers", captain.key]]],
+            ],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "both on",
+        linked(
+          of(60, [captain, armed, ridden], { includeCitadelJournal: true }),
+        ),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-297",
+    label: "a Citadel Journal unit takes the Journal's sentence",
+    source: MAGAZINE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [bikes] = taking(60, [604]);
+      expect(problems, "off", linked(of(60, [bikes])), [
+        [63, [[NO_JOURNAL, [["Scout Bikes", bikes.key]]]]],
+      ]);
+      expect(
+        problems,
+        "on",
+        linked(of(60, [bikes], { includeCitadelJournal: true })),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-298",
+    label:
+      "a unit and a card in one band share one strip in the army's order, it stands after the band's other warnings, and the bar counts it",
+    source: MAGAZINE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const limited = new Map([
+        [
+          60,
+          {
+            ...magazines,
+            entries: magazines.entries.map((row) =>
+              row.id === 602 ? { ...row, allowance_max: 1 } : row,
+            ),
+          },
+        ],
+      ]);
+      const [squad, first, second] = taking(60, [603, 602, 602]);
+      const army: UnitTaken[] = [
+        { ...squad, wargearCards: [{ cardId: 31, profileId: 603 }] },
+        first,
+        second,
+      ];
+      const result = listWarnings(
+        limited,
+        listOf({ armyListId: 60, includeWhiteDwarf: false }),
+        army,
+        [],
+        priceList(limited, army),
+      );
+      expect(problems, "strips", linked(result), [
+        [
+          62,
+          [
+            [
+              "The limit for Centurius is 1. The army has 2.",
+              [
+                ["Centurius 1", first.key],
+                ["Centurius 2", second.key],
+              ],
+            ],
+            [
+              NO_WHITE_DWARF,
+              [
+                ["Combi-Weapon", squad.key],
+                ["Centurius 1", first.key],
+                ["Centurius 2", second.key],
+              ],
+            ],
+          ],
+        ],
+      ]);
+      expect(problems, "count", result.count, 2);
+      expect(problems, "bar", warningsLine(result), "The list has 2 warnings.");
       return problems;
     },
   },

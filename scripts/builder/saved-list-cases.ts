@@ -129,9 +129,17 @@ const build = (
     nameOf,
   );
 
-const read = (document: SaveDocument, redirects: Redirect[] = []) =>
+const read = (
+  document: SaveDocument,
+  redirects: Redirect[] = [],
+  warnings_muted = false,
+) =>
   fromSavedRows(
-    { list: document, units: document.units, choices: document.choices },
+    {
+      list: { ...document, warnings_muted },
+      units: document.units,
+      choices: document.choices,
+    },
     redirects,
   );
 
@@ -1313,8 +1321,8 @@ export const savedListCases: SavedListCase[] = [
   {
     id: "sl-29",
     label:
-      "the mute and the three fields of the evaluation are saved, and stay empty where none is given",
-    source: "LB-129, LB-291",
+      "the three fields of the evaluation are saved, and stay empty where none is given; the mute is no part of the document, and is read as the list's row holds it",
+    source: "LB-129, LB-291 · Later (2)",
     run: () => {
       const units = pricingUnits("q-i");
       const document = toSaveDocument(
@@ -1327,7 +1335,6 @@ export const savedListCases: SavedListCase[] = [
         { at: "2026-12-22T11:00:00.000Z", total: 803, breaches: 3 },
       );
       const fields = (saved: SaveDocument) => [
-        saved.warnings_muted,
         saved.evaluated_at,
         saved.evaluated_total,
         saved.breach_count,
@@ -1335,11 +1342,17 @@ export const savedListCases: SavedListCase[] = [
       return [
         ...differences(
           fields(document),
-          [true, "2026-12-22T11:00:00.000Z", 803, 3],
+          ["2026-12-22T11:00:00.000Z", 803, 3],
           "given",
         ),
-        ...differences(read(document).list.warningsMuted, true, "read back"),
-        ...differences(fields(build(units)), [false, null, null, null], "none"),
+        ...differences(fields(build(units)), [null, null, null], "none"),
+        ...differences("warnings_muted" in document, false, "no mute"),
+        ...differences(
+          read(document, [], true).list.warningsMuted,
+          true,
+          "read as held",
+        ),
+        ...differences(read(document).list.warningsMuted, false, "or not"),
       ];
     },
   },
@@ -1356,7 +1369,7 @@ export const savedListCases: SavedListCase[] = [
       const shared = rowsFromShared(
         JSON.parse(
           JSON.stringify({
-            list,
+            list: { ...list, warnings_muted: false },
             units: rows,
             choices,
             saved_at: "2026-12-22T16:58:50.280707+00:00",
@@ -1398,6 +1411,38 @@ export const savedListCases: SavedListCase[] = [
         ].flatMap((text) =>
           differences(isShareToken(text), false, JSON.stringify(text)),
         ),
+      ];
+    },
+  },
+  {
+    id: "sl-34",
+    label:
+      "the list's name, points limit and magazine settings are saved as the list holds them, and read back",
+    source: "LB-302",
+    run: () => {
+      const units = pricingUnits("q-i");
+      const list = {
+        ...listOf(5),
+        name: "Test 9",
+        pointsLimit: 2000,
+        includeWhiteDwarf: true,
+        includeCitadelJournal: true,
+      };
+      const document = build(units, [], list);
+      const details = (saved: SaveDocument) => [
+        saved.name,
+        saved.points_limit,
+        saved.include_white_dwarf,
+        saved.include_citadel_journal,
+      ];
+      return [
+        ...differences(details(document), ["Test 9", 2000, true, true], "set"),
+        ...differences(
+          details(build(units)),
+          ["Case", 1500, false, false],
+          "as held",
+        ),
+        ...differences(read(document).list, list, "read back"),
       ];
     },
   },

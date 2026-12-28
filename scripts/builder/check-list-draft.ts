@@ -524,7 +524,7 @@ const listDraftCases: ListDraftCase[] = [
   {
     id: "LD-13",
     label:
-      "a draft keeps the mute; one without it says nothing of it, and one that is not a yes or no is not read (LB-291)",
+      "a mute left on an older draft is read and dropped, whatever it holds; the mute is no part of a draft (LB-291 · Later (2))",
     run: () => {
       const problems: string[] = [];
       const read = (muted?: unknown) =>
@@ -540,25 +540,16 @@ const listDraftCases: ListDraftCase[] = [
           catalogues,
           [],
         );
-      expect(problems, "muted", read(true)?.muted, true);
-      expect(problems, "shown", read(false)?.muted, false);
-      expect(problems, "no field", read()?.units.length, 1);
-      expect(problems, "no field, muted", "muted" in (read() ?? {}), false);
-      expect(problems, "not a yes or no", read("yes"), null);
-      const storage = memory();
-      const units = [unit()];
-      writeDraft(storage, "list", {
-        base: SAVED_AT,
-        units,
-        gone: [],
-        muted: true,
-      });
-      expect(
-        problems,
-        "written",
-        readDraft(storage, "list", SAVED_AT, catalogues, [])?.muted,
-        true,
-      );
+      for (const muted of [true, false, "yes", undefined]) {
+        const draft = read(muted);
+        expect(problems, `read ${String(muted)}`, draft?.units.length, 1);
+        expect(
+          problems,
+          `dropped ${String(muted)}`,
+          "muted" in (draft ?? {}),
+          false,
+        );
+      }
       return problems;
     },
   },
@@ -593,6 +584,71 @@ const listDraftCases: ListDraftCase[] = [
         null,
       );
       expect(problems, "no longer gone", read(["unit:griffon"], []), null);
+      return problems;
+    },
+  },
+  {
+    id: "LD-15",
+    label:
+      "a draft keeps the list's name, points limit and magazine settings; one without them says nothing of them, and one holding a value that cannot stand is not read (LB-302)",
+    run: () => {
+      const problems: string[] = [];
+      const details = {
+        name: "Test 9",
+        pointsLimit: 1500,
+        includeWhiteDwarf: false,
+        includeCitadelJournal: true,
+      };
+      const detailsOf = (draft: ReturnType<typeof readDraft>) =>
+        draft && {
+          name: draft.name,
+          pointsLimit: draft.pointsLimit,
+          includeWhiteDwarf: draft.includeWhiteDwarf,
+          includeCitadelJournal: draft.includeCitadelJournal,
+        };
+      const storage = memory();
+      writeDraft(storage, "list", {
+        base: SAVED_AT,
+        units: [unit()],
+        gone: [],
+        ...details,
+      });
+      expect(
+        problems,
+        "round trip",
+        detailsOf(readDraft(storage, "list", SAVED_AT, catalogues, [])),
+        details,
+      );
+      const read = (rest: object = {}) =>
+        readDraft(
+          memory({ [KEY]: stored({ gone: [], ...rest }, [unit()]) }),
+          "list",
+          SAVED_AT,
+          catalogues,
+          [],
+        );
+      expect(problems, "no fields", read()?.units.length, 1);
+      expect(problems, "no fields, none read", detailsOf(read()), {});
+      expect(problems, "one field", detailsOf(read({ pointsLimit: 750 })), {
+        pointsLimit: 750,
+      });
+      for (const rest of [
+        { name: "" },
+        { name: " Test 9 " },
+        { name: 9 },
+        { pointsLimit: 0 },
+        { pointsLimit: 1.5 },
+        { pointsLimit: "1500" },
+        { includeWhiteDwarf: "yes" },
+        { includeCitadelJournal: 1 },
+      ]) {
+        expect(
+          problems,
+          `cannot stand ${JSON.stringify(rest)}`,
+          read(rest),
+          null,
+        );
+      }
       return problems;
     },
   },

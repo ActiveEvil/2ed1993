@@ -116,7 +116,7 @@ export const grantProfile = (profiles: Profile[], option: CatalogueOption) =>
   )?.id ??
   null;
 
-const cardSource = (card: Card) =>
+export const cardSource = (card: Card) =>
   MAGAZINES.some((name) => card.origin.startsWith(name)) ? card.origin : null;
 
 const takenCards = (unit: UnitTaken, profileId: number) =>

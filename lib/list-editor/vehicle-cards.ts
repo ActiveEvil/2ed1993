@@ -164,7 +164,7 @@ function fittingCards(
   });
 }
 
-const vehicleCardSource = (card: VehicleCard) =>
+export const vehicleCardSource = (card: VehicleCard) =>
   MAGAZINES.some((name) => card.origin.startsWith(name)) ? card.origin : null;
 
 const vehicleCardsOn = (unit: UnitTaken, cardId: number) =>
