@@ -1432,9 +1432,13 @@ export const ListEditor: React.FC<{
           key={group.key}
           group={group}
           warnings={
-            muted || group.bandId === null
+            muted
               ? []
-              : (warnings.bands.get(group.bandId) ?? [])
+              : group.key === "allies"
+                ? warnings.allies
+                : group.bandId === null
+                  ? []
+                  : (warnings.bands.get(group.bandId) ?? [])
           }
           army={army}
           list={list}

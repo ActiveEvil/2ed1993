@@ -4,6 +4,7 @@ import { NO_PRICE } from "./constants";
 import { datafaxRows, settled } from "./datafax";
 import { heldOf } from "./held";
 import {
+  armyListName,
   entryOf,
   isGoneChoice,
   isGoneUnit,
@@ -14,6 +15,8 @@ import { riderOf, ridesOf } from "./squads";
 import {
   type BandGroup,
   type Catalogues,
+  type GoneUnit,
+  type ListGroup,
   type ListSource,
   type OfferedBand,
   type OfferedLine,
@@ -29,9 +32,39 @@ import {
 } from "@/lib/pricing";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 import { type UnitTaken } from "@/lib/taken";
-import { type BandLimit, bandLimit, bandShares } from "@/lib/totals";
+import {
+  type BandLimit,
+  allyLimits,
+  bandLimit,
+  bandShares,
+} from "@/lib/totals";
 
 const LOOT_TYPES: ReadonlySet<number | null> = new Set([3, 7]);
+
+export const SUPPORT_BAND = "Support";
+
+const ALLIES = { key: "allies", name: "Allies" } as const;
+
+export type Standing = "host" | "loot" | "ally";
+
+// LB-304, LB-309
+export function standingOf(
+  catalogues: Catalogues,
+  list: SavedList,
+  from: { listId: number; allyId?: number | null },
+): Standing {
+  if (from.listId === list.armyListId) {
+    return "host";
+  }
+  const host = catalogues.get(list.armyListId);
+  return from.allyId != null &&
+    host?.allies.some(
+      (row) => row.id === from.allyId && row.mode === "looted",
+    ) &&
+    host.bands.some((band) => band.category === SUPPORT_BAND)
+    ? "loot"
+    : "ally";
+}
 
 // LB-309, LB-312
 const lootable = (catalogue: Catalogue, unitId: number) => {
@@ -147,6 +180,9 @@ export function unitToAdd(
   };
 }
 
+const unitsNote = (count: number) =>
+  `${count} ${count === 1 ? "unit" : "units"}`;
+
 export function bandNote(
   count: number,
   points: number,
@@ -159,7 +195,41 @@ export function bandNote(
   if (count === 0) {
     return points > 0 && priced ? held : null;
   }
-  return `${count} ${count === 1 ? "unit" : "units"} · ${priced ? held : "not priced"}`;
+  return `${unitsNote(count)} · ${priced ? held : "not priced"}`;
+}
+
+const goneBand = (
+  catalogues: Catalogues,
+  list: SavedList,
+  row: GoneUnit,
+): number | undefined => {
+  const category =
+    row.row.army_list_id === list.armyListId ? row.snapshot.band : SUPPORT_BAND;
+  return catalogues
+    .get(list.armyListId)
+    ?.bands.find((band) => band.category === category)?.id;
+};
+
+// LB-304
+export function removedPoints(
+  catalogues: Catalogues,
+  list: SavedList,
+  gone: GoneRow[],
+): { bands: Map<number, number>; allies: Map<number, number> } {
+  const bands = new Map<number, number>();
+  const allies = new Map<number, number>();
+  const add = (to: Map<number, number>, id: number, points: number) =>
+    to.set(id, (to.get(id) ?? 0) + points);
+  for (const row of gone.filter(isGoneUnit)) {
+    const bandId = goneBand(catalogues, list, row);
+    if (bandId !== undefined) {
+      add(bands, bandId, row.snapshot.total);
+    }
+    if (row.row.army_list_id !== list.armyListId && row.row.ally_id !== null) {
+      add(allies, row.row.ally_id, row.snapshot.total);
+    }
+  }
+  return { bands, allies };
 }
 
 export function bandGroups(
@@ -173,13 +243,12 @@ export function bandGroups(
     (a, b) => a.position - b.position,
   );
   const priceOf = new Map(prices.units.map((price) => [price.unitKey, price]));
-  const bandNameOf = (unit: UnitTaken) => {
-    const entry = entryOf(catalogues, unit);
-    return (
-      byId(catalogues.get(unit.listId), "bands", entry?.unit_category_id)
-        ?.category ?? ""
+  const bandOf = (unit: UnitTaken) =>
+    byId(
+      catalogues.get(unit.listId),
+      "bands",
+      entryOf(catalogues, unit)?.unit_category_id,
     );
-  };
   const placeOf = (unit: UnitTaken) =>
     entryOf(catalogues, unit)?.position ?? Number.MAX_SAFE_INTEGER;
   const goneUnits = gone.filter(isGoneUnit);
@@ -187,15 +256,87 @@ export function bandGroups(
   const shares = host && bandShares(host, units, prices, list.variantId);
   const shareOf = (unit: UnitTaken, bandId: number | null) =>
     shares?.get(unit.key)?.get(bandId ?? undefined);
+  const supportId = host?.bands.find(
+    (band) => band.category === SUPPORT_BAND,
+  )?.id;
+  const standing = (unit: UnitTaken) => standingOf(catalogues, list, unit);
+  const goneStanding = (row: GoneUnit) =>
+    standingOf(catalogues, list, {
+      listId: row.row.army_list_id,
+      allyId: row.row.ally_id,
+    });
+  const blocks = units.filter((unit) => !riderOf(units, unit));
+  const own = blocks.filter((unit) => standing(unit) === "host");
+  const ownGone = goneUnits.filter((row) => goneStanding(row) === "host");
   const names = new Set(bands.map((band) => band.category));
   const strays = [
     ...new Set(
       [
-        ...units.map(bandNameOf),
-        ...goneUnits.map((row) => row.snapshot.band),
+        ...own.map((unit) => bandOf(unit)?.category ?? ""),
+        ...ownGone.map((row) => row.snapshot.band),
       ].filter((name) => !names.has(name)),
     ),
   ];
+  const limits = host
+    ? allyLimits(
+        host,
+        units,
+        prices,
+        list.pointsLimit,
+        list.variantId,
+        removedPoints(catalogues, list, gone).allies,
+      )
+    : [];
+
+  // LB-305
+  const byList = (kind: "loot" | "ally"): ListGroup[] => {
+    const live = blocks.filter((unit) => standing(unit) === kind);
+    const lost = goneUnits.filter((row) => goneStanding(row) === kind);
+    return [
+      ...new Set([
+        ...live.map((unit) => unit.listId),
+        ...lost.map((row) => row.row.army_list_id),
+      ]),
+    ]
+      .sort((a, b) => a - b)
+      .map((listId) => {
+        const held = live
+          .filter((unit) => unit.listId === listId)
+          .sort(
+            (a, b) =>
+              (bandOf(a)?.position ?? Number.MAX_SAFE_INTEGER) -
+                (bandOf(b)?.position ?? Number.MAX_SAFE_INTEGER) ||
+              placeOf(a) - placeOf(b),
+          );
+        const removed = lost.filter((row) => row.row.army_list_id === listId);
+        const limit = limits.find(
+          (each) =>
+            held.some((unit) => unit.allyId === each.allyId) ||
+            removed.some((row) => row.row.ally_id === each.allyId),
+        );
+        return {
+          listId,
+          name: armyListName(catalogues, list, listId),
+          units: held,
+          gone: removed,
+          note: limit
+            ? bandNote(
+                held.length + removed.length,
+                limit.taken,
+                removed.length > 0 ||
+                  held.some((unit) => priceOf.get(unit.key)?.complete),
+                { kind: "max", points: limit.allowed },
+              )
+            : null,
+        };
+      });
+  };
+
+  const ridesOn = (live: UnitTaken[]) =>
+    units.filter((unit) => {
+      const rider = riderOf(units, unit);
+      return rider !== undefined && live.includes(rider);
+    });
 
   const group = (
     key: string,
@@ -203,40 +344,39 @@ export function bandGroups(
     name: string,
   ): BandGroup => {
     const inBand = (unit: UnitTaken) =>
-      bandId !== null && unit.listId === list.armyListId
+      bandId !== null
         ? entryOf(catalogues, unit)?.unit_category_id === bandId
-        : bandNameOf(unit) === name;
-    const live = units
-      .filter((unit) => !riderOf(units, unit) && inBand(unit))
-      .sort(
-        (a, b) =>
-          Number(a.listId !== list.armyListId) -
-            Number(b.listId !== list.armyListId) ||
-          a.listId - b.listId ||
-          placeOf(a) - placeOf(b),
-      );
-    const lost = goneUnits.filter((row) => row.snapshot.band === name);
+        : (bandOf(unit)?.category ?? "") === name;
+    const lists = bandId !== null && bandId === supportId ? byList("loot") : [];
+    const live = [
+      ...own.filter(inBand).sort((a, b) => placeOf(a) - placeOf(b)),
+      ...lists.flatMap((each) => each.units),
+    ];
+    const lost = [
+      ...ownGone.filter((row) => row.snapshot.band === name),
+      ...lists.flatMap((each) => each.gone),
+    ];
+    const fed =
+      bandId === null
+        ? lost
+        : goneUnits.filter((row) => goneBand(catalogues, list, row) === bandId);
     const count = live.length + lost.length;
     const counted = units.filter(
       (unit) =>
         shareOf(unit, bandId) !== undefined &&
-        (bandId !== null || inBand(unit)),
+        (bandId !== null || (standing(unit) === "host" && inBand(unit))),
     );
     const points =
       sum(counted.map((unit) => shareOf(unit, bandId) ?? 0)) +
-      sum(lost.map((row) => row.snapshot.total));
+      sum(fed.map((row) => row.snapshot.total));
     const priced =
-      lost.length > 0 ||
-      counted.some((unit) => priceOf.get(unit.key)?.complete);
+      fed.length > 0 || counted.some((unit) => priceOf.get(unit.key)?.complete);
     return {
       key,
       bandId,
       name,
       units: live,
-      rides: units.filter((unit) => {
-        const rider = riderOf(units, unit);
-        return rider !== undefined && live.includes(rider);
-      }),
+      rides: ridesOn(live),
       gone: lost,
       count,
       points,
@@ -249,13 +389,50 @@ export function bandGroups(
           : null,
       ),
       lines: [],
+      lists,
     };
   };
 
-  const groups = [
-    ...bands.map((band) => group(`band-${band.id}`, band.id, band.category)),
-    ...strays.map((name) => group(`stray-${name}`, null, name)),
-  ];
+  // LB-304
+  const allies = (): BandGroup[] => {
+    const lists = byList("ally");
+    const live = lists.flatMap((each) => each.units);
+    const lost = lists.flatMap((each) => each.gone);
+    const count = live.length + lost.length;
+    return count === 0
+      ? []
+      : [
+          {
+            key: ALLIES.key,
+            bandId: null,
+            name: ALLIES.name,
+            units: live,
+            rides: ridesOn(live),
+            gone: lost,
+            count,
+            points: 0,
+            note: unitsNote(count),
+            lines: [],
+            lists,
+          },
+        ];
+  };
+
+  const inBands = bands.map((band) =>
+    group(`band-${band.id}`, band.id, band.category),
+  );
+  const support = inBands.findIndex((band) => band.bandId === supportId);
+  const after = support === -1 ? inBands.length : support + 1;
+  const stray = strays.map((name) => group(`stray-${name}`, null, name));
+  const groups =
+    support === -1
+      ? [...inBands, ...stray, ...allies()]
+      : [
+          ...inBands.slice(0, after),
+          ...allies(),
+          ...inBands.slice(after),
+          ...stray,
+        ];
   const army = orderForSaving(groups);
   return groups
     .map((band) =>

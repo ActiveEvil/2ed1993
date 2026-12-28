@@ -14,7 +14,8 @@ import { reassigns } from "@/lib/requirements";
 import { type UnitTaken } from "@/lib/taken";
 
 export type TotalsBreach = {
-  kind: "points_limit" | "band_max" | "band_min" | "no_ally_row";
+  kind:
+    "points_limit" | "band_max" | "band_min" | "ally_points" | "no_ally_row";
   listId: number;
   governs: RowRef | null;
   allowed: number;
@@ -35,7 +36,11 @@ export type TotalsContext = {
   hostListId: number;
   pointsLimit: number;
   variantId?: number | null;
-  removed?: { total: number; bands: ReadonlyMap<number, number> };
+  removed?: {
+    total: number;
+    bands: ReadonlyMap<number, number>;
+    allies?: ReadonlyMap<number, number>;
+  };
 };
 
 // LB-110
@@ -126,6 +131,55 @@ export function bandLimit(
         kind: percent === band.max_percent ? "max" : "min",
         points: (pointsLimit * percent) / 100,
       };
+}
+
+export type AllyLimit = {
+  allyId: number;
+  percent: number;
+  allowed: number;
+  taken: number;
+  units: UnitTaken[];
+};
+
+// LB-308
+export function allyLimits(
+  catalogue: Catalogue,
+  units: UnitTaken[],
+  price: ListPrice,
+  pointsLimit: number,
+  variantId: number | null = null,
+  removed: ReadonlyMap<number, number> = new Map(),
+): AllyLimit[] {
+  if (variantOf(catalogue, variantId) !== null) {
+    return [];
+  }
+  const prices = new Map(
+    price.units.map((unitPrice) => [unitPrice.unitKey, unitPrice.total]),
+  );
+  return catalogue.requirements.flatMap((row): AllyLimit[] => {
+    if (
+      row.kind !== "ally_scope" ||
+      row.mode !== "points" ||
+      row.ally_id === null ||
+      row.count === null
+    ) {
+      return [];
+    }
+    const counted = units.filter((unit) => unit.allyId === row.ally_id);
+    return [
+      {
+        allyId: row.ally_id,
+        percent: row.count,
+        allowed: (pointsLimit * row.count) / 100,
+        taken:
+          counted.reduce(
+            (total, unit) => total + (prices.get(unit.key) ?? 0),
+            0,
+          ) + (removed.get(row.ally_id) ?? 0),
+        units: counted,
+      },
+    ];
+  });
 }
 
 export function bandShares(
@@ -345,6 +399,26 @@ export function checkTotals(
         decided,
       );
     }
+  }
+
+  for (const limit of allyLimits(
+    catalogue,
+    units,
+    price,
+    context.pointsLimit,
+    variantId,
+    context.removed?.allies,
+  )) {
+    const over = limit.taken * 100 > context.pointsLimit * limit.percent;
+    decide(
+      "ally_points",
+      { table: "army_list_allies", id: limit.allyId },
+      limit.units,
+      limit.taken,
+      limit.percent,
+      over,
+      over || incomplete(limit.units).length === 0,
+    );
   }
 
   return finish();

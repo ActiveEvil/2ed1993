@@ -53,7 +53,7 @@ const loadList = (client: Client, listId: number) =>
   client
     .from("army_lists")
     .select(
-      "id, name, slug, source, faction_id, factions(id, slug, parent_faction_id)",
+      "id, name, slug, source, faction_id, factions(id, name, slug, parent_faction_id)",
     )
     .eq("id", listId)
     .single();

@@ -365,7 +365,205 @@ const magazines = printed(
   { 602: "White Dwarf 190", 604: "Citadel Journal 9", 605: "White Dwarf 191" },
 );
 
+const ALLIES_SOURCE = "LB-304, LB-305, LB-309";
+const AVATAR = "Allies may not include an Avatar.";
+
+const named = (
+  catalogue: Catalogue,
+  name: string,
+  factionId: number,
+  faction: string,
+): Catalogue =>
+  ({
+    ...catalogue,
+    list: {
+      id: catalogue.list.id,
+      name,
+      faction_id: factionId,
+      factions: {
+        id: factionId,
+        name: faction,
+        slug: faction.toLowerCase(),
+        parent_faction_id: null,
+      },
+    },
+  }) as unknown as Catalogue;
+
+const allyRow = (id: number, ally_faction_id: number, mode: string | null) => ({
+  id,
+  ally_faction_id,
+  ally_army_list_id: null,
+  display: true,
+  mode,
+  position: id,
+});
+
+const NAMES_FRIENDS = 31;
+const NAMES_AGENTS = 32;
+const LOOTS_MACHINES = 38;
+
+const hosting = named(
+  warned(
+    21,
+    [
+      { id: 211, category: "Characters" },
+      { id: 212, category: "Squads" },
+      { id: 213, category: "Support", max_percent: 50 },
+      { id: 214, category: "Auxilia" },
+    ],
+    [
+      [2101, 211, "Warlord", 100],
+      [2102, 211, "Captain", 50, ONE],
+      [2103, 212, "Squad", 100],
+      [2104, 213, "Tank", 80],
+      [2105, 214, "Hounds", 30],
+    ],
+    {
+      allies: [
+        allyRow(NAMES_FRIENDS, 2, null),
+        allyRow(NAMES_AGENTS, 5, null),
+        allyRow(LOOTS_MACHINES, 3, "looted"),
+      ],
+      requirements: [
+        need(61, "ally_scope", "points", 0, {
+          entry_id: null,
+          ally_id: NAMES_AGENTS,
+          count: 25,
+        }),
+      ],
+    },
+  ),
+  "Codex: Hosts",
+  1,
+  "Hosts",
+);
+
+const bare = named(
+  warned(
+    22,
+    [
+      { id: 221, category: "Characters" },
+      { id: 222, category: "Squads" },
+    ],
+    [
+      [2201, 221, "Chief", 100],
+      [2202, 222, "Band", 60],
+    ],
+  ),
+  "Codex: Bare",
+  9,
+  "Bare",
+);
+
+const friends = printed(
+  named(
+    warned(
+      23,
+      [
+        { id: 232, category: "Squads" },
+        { id: 231, category: "Characters" },
+        { id: 233, category: "Support" },
+      ],
+      [
+        [2301, 231, "Captain", 50, { allowance_min: 1, allowance_max: 1 }],
+        [2302, 232, "Squad", 100],
+        [2303, 231, "Avatar", 300, { ...ONE, allowed_as_ally: false }],
+        [2304, 233, "Tank", 80],
+        [2305, 231, "Command HQ", 40],
+        [2306, 231, "Kamir", 45],
+        [2307, 231, "Warboss", 60],
+        [2308, 231, "Nazdreg", 65],
+        [2309, 231, "Priest", 30, ONE],
+        [2310, 231, "Old Tam", 35, ONE],
+        [2311, 231, "Guard", 20],
+        [2312, 232, "Centurius", 60],
+      ],
+      {
+        allowanceSets: [
+          set(11, "command HQs", "command HQ"),
+          set(12, null, null),
+          set(13, "priests", "priest", true),
+        ],
+        allowanceSetEntries: [
+          ...members(11, [2305, 2306]),
+          ...members(12, [2307, 2308]),
+          ...members(13, [2309, 2310]),
+        ],
+        allowanceRules: [
+          rule(21, { set_id: 11, min_count: 1 }),
+          rule(22, { set_id: 12 }),
+        ],
+        requirements: [
+          need(71, "attachment", "must", 2311, { target_entry_id: 2301 }),
+        ],
+      },
+    ),
+    "Codex: Friends",
+    2,
+    "Friends",
+  ),
+  { 2312: "White Dwarf 190" },
+);
+
+const cousins = named(
+  warned(
+    24,
+    [{ id: 241, category: "Characters" }],
+    [
+      [2401, 241, "Captain", 55, ONE],
+      [2402, 241, "Avatar", 310, { ...ONE, allowed_as_ally: false }],
+    ],
+  ),
+  "Codex Army Lists: Friends",
+  2,
+  "Friends",
+);
+
+const machines = printed(
+  named(
+    warned(
+      25,
+      [
+        { id: 251, category: "Characters" },
+        { id: 253, category: "Support" },
+      ],
+      [
+        [2501, 251, "Mek", 40],
+        [2502, 253, "Wagon", 70],
+        [2503, 253, "Gun", 25],
+        [2504, 253, "Engine", 90, { allowed_as_ally: false }],
+      ],
+    ),
+    "Codex: Machines",
+    3,
+    "Machines",
+  ),
+  { 2502: "White Dwarf 200" },
+);
+
+const agents = named(
+  warned(
+    26,
+    [{ id: 261, category: "Characters" }],
+    [
+      [2601, 261, "Canoness", 77],
+      [2602, 261, "Assassin", 100],
+      [2603, 261, "Judge", 84],
+      [2604, 261, "Preacher", 10, { points: null }],
+    ],
+  ),
+  "Codex Army Lists: Agents",
+  5,
+  "Agents",
+);
+
 const catalogues = new Map([
+  [21, hosting],
+  [22, bare],
+  [23, friends],
+  [24, cousins],
+  [25, machines],
+  [26, agents],
   [60, magazines],
   [70, most],
   [80, least],
@@ -418,6 +616,50 @@ const linked = (result: ReturnType<typeof listWarnings>) =>
       count,
       units.map((unit) => [unit.name, unit.blockKey]),
     ]),
+  ]);
+
+const through = (allyId: number, units: UnitTaken[]): UnitTaken[] =>
+  units.map((unit) => ({ ...unit, allyId }));
+
+const grouped = (
+  listId: number,
+  army: UnitTaken[],
+  gone: GoneRow[] = [],
+  rest: Partial<SavedList> = {},
+) =>
+  bandGroups(
+    catalogues,
+    listOf({ armyListId: listId, pointsLimit: 1000, ...rest }),
+    army,
+    gone,
+    priceList(catalogues, army),
+  );
+
+const heads = (groups: ReturnType<typeof bandGroups>) =>
+  groups.map((group) => [group.name, group.note]);
+
+const standingIn = (groups: ReturnType<typeof bandGroups>, name: string) => {
+  const group = groups.find((each) => each.name === name);
+  return (
+    group && {
+      units: group.units.map((unit) => unit.key),
+      gone: group.gone.map((row) => row.unitId),
+      lists: group.lists.map((each) => [
+        each.listId,
+        each.name,
+        each.note,
+        each.units.map((unit) => unit.key),
+        each.gone.map((row) => row.unitId),
+      ]),
+    }
+  );
+};
+
+const underAllies = (result: ReturnType<typeof listWarnings>) =>
+  result.allies.map(({ count, rule, units }) => [
+    count,
+    rule,
+    units.map((unit) => [unit.name, unit.blockKey]),
   ]);
 
 const tied = (
@@ -739,7 +981,7 @@ export const listWarningCases: ListEditorCase[] = [
     source: SOURCE,
     run: () => {
       const problems: string[] = [];
-      const gone = [goneUnit("lost", "Characters", 250)];
+      const gone = [goneUnit("lost", "Characters", 250, { army_list_id: 70 })];
       const result = of(70, taking(70, [701]), { pointsLimit: 340 }, gone);
       expect(problems, "lines", lines(result), [
         [
@@ -756,7 +998,11 @@ export const listWarningCases: ListEditorCase[] = [
       expect(
         problems,
         "alone",
-        warningsLine(of(80, [], {}, gone)),
+        warningsLine(
+          of(80, [], {}, [
+            goneUnit("lost", "Characters", 250, { army_list_id: 80 }),
+          ]),
+        ),
         "The list has 3 warnings.",
       );
       return problems;
@@ -1365,6 +1611,628 @@ export const listWarningCases: ListEditorCase[] = [
       ]);
       expect(problems, "count", result.count, 2);
       expect(problems, "bar", warningsLine(result), "The list has 2 warnings.");
+      return problems;
+    },
+  },
+  {
+    id: "LE-306",
+    label:
+      "Allies stands directly after Support, last on a host with no Support band, and not at all with no ally; its head is its count, and the allied points are in Support's",
+    source: ALLIES_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const own = taking(21, [2101, 2104, 2105]);
+      const allied = through(NAMES_FRIENDS, taking(23, [2301, 2302]));
+      expect(problems, "with allies", heads(grouped(21, [...own, ...allied])), [
+        ["Characters", "1 unit · 100pts"],
+        ["Squads", null],
+        ["Support", "1 unit · 230pts · limit 500pts"],
+        ["Allies", "2 units"],
+        ["Auxilia", "1 unit · 30pts"],
+      ]);
+      expect(problems, "one ally", heads(grouped(21, [allied[0]])).at(-2), [
+        "Allies",
+        "1 unit",
+      ]);
+      expect(
+        problems,
+        "no ally",
+        heads(grouped(21, own)).map(([name]) => name),
+        ["Characters", "Squads", "Support", "Auxilia"],
+      );
+      const groups = grouped(21, [...own, ...allied]);
+      expect(
+        problems,
+        "points",
+        groups.find((each) => each.key === "allies")?.points,
+        0,
+      );
+      expect(
+        problems,
+        "not in a host band of the same name",
+        [
+          standingIn(groups, "Characters")?.units,
+          standingIn(groups, "Squads")?.units,
+          standingIn(groups, "Allies")?.units,
+        ],
+        [[own[0].key], [], [allied[1].key, allied[0].key]],
+      );
+      const lost = goneUnit("lost", "Auxilia", 20, { army_list_id: 22 });
+      expect(
+        problems,
+        "no Support band",
+        heads(
+          grouped(22, [...taking(22, [2201]), ...taking(23, [2302])], [lost]),
+        ),
+        [
+          ["Characters", "1 unit · 100pts"],
+          ["Squads", null],
+          ["Auxilia", "1 unit · 20pts"],
+          ["Allies", "1 unit"],
+        ],
+      );
+      expect(
+        problems,
+        "the order saved",
+        bandGroups(
+          catalogues,
+          listOf({ armyListId: 21 }),
+          [...allied, ...own],
+          [],
+          priceList(catalogues, [...allied, ...own]),
+        )
+          .flatMap((group) => group.units)
+          .map((unit) => unit.key),
+        [own[0].key, own[1].key, allied[1].key, allied[0].key, own[2].key],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-307",
+    label:
+      "two allied lists make two groups in list order, each under its army list's name with its units in its own list's order, band and then entry",
+    source: ALLIES_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const [mek, gun] = taking(25, [2501, 2503]);
+      const [tank, captain, squad, guard] = through(
+        NAMES_FRIENDS,
+        taking(23, [2304, 2301, 2302, 2311]),
+      );
+      const groups = grouped(21, [mek, tank, gun, guard, captain, squad]);
+      expect(problems, "Allies", standingIn(groups, "Allies"), {
+        units: [squad.key, captain.key, guard.key, tank.key, mek.key, gun.key],
+        gone: [],
+        lists: [
+          [
+            23,
+            "Codex: Friends",
+            null,
+            [squad.key, captain.key, guard.key, tank.key],
+            [],
+          ],
+          [25, "Codex: Machines", null, [mek.key, gun.key], []],
+        ],
+      });
+      expect(problems, "a host band has none", standingIn(groups, "Support"), {
+        units: [],
+        gone: [],
+        lists: [],
+      });
+      return problems;
+    },
+  },
+  {
+    id: "LE-308",
+    label:
+      "loot stands in Support after the host's own units, in a group named for its list; the same list's units taken as allies stand in Allies",
+    source: "LB-309, LB-304",
+    run: () => {
+      const problems: string[] = [];
+      const [tank] = taking(21, [2104]);
+      const [wagon, gun, mek, second] = taking(25, [2502, 2503, 2501, 2502]);
+      const loot = through(LOOTS_MACHINES, [wagon, gun]);
+      const groups = grouped(21, [mek, ...loot, second, tank]);
+      expect(problems, "Support", standingIn(groups, "Support"), {
+        units: [tank.key, wagon.key, gun.key],
+        gone: [],
+        lists: [[25, "Codex: Machines", null, [wagon.key, gun.key], []]],
+      });
+      expect(problems, "Allies", standingIn(groups, "Allies"), {
+        units: [mek.key, second.key],
+        gone: [],
+        lists: [[25, "Codex: Machines", null, [mek.key, second.key], []]],
+      });
+      expect(problems, "heads", heads(groups).slice(2, 4), [
+        ["Support", "3 units · 285pts · limit 500pts"],
+        ["Allies", "2 units"],
+      ]);
+      expect(
+        problems,
+        "loot on a host with no Support band",
+        standingIn(grouped(22, loot), "Allies")?.units,
+        [wagon.key, gun.key],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-309",
+    label:
+      "a removed ally stands in Allies under its list and a removed looted unit in Support, by its saved row; each adds to Support's points and to the totals checked",
+    source: "LB-304, LB-309",
+    run: () => {
+      const problems: string[] = [];
+      const [tank] = taking(21, [2104]);
+      const ally = goneUnit("ally", "Characters", 150, {
+        army_list_id: 23,
+        ally_id: NAMES_FRIENDS,
+      });
+      const loot = goneUnit("loot", "Squads", 300, {
+        army_list_id: 25,
+        ally_id: LOOTS_MACHINES,
+      });
+      const groups = grouped(21, [tank], [ally, loot]);
+      expect(problems, "heads", heads(groups), [
+        ["Characters", null],
+        ["Squads", null],
+        ["Support", "2 units · 530pts · limit 500pts"],
+        ["Allies", "1 unit"],
+        ["Auxilia", null],
+      ]);
+      expect(problems, "Support", standingIn(groups, "Support"), {
+        units: [tank.key],
+        gone: ["loot"],
+        lists: [[25, "Codex: Machines", null, [], ["loot"]]],
+      });
+      expect(problems, "Allies", standingIn(groups, "Allies"), {
+        units: [],
+        gone: ["ally"],
+        lists: [[23, "Codex: Friends", null, [], ["ally"]]],
+      });
+      const result = of(21, [tank], { pointsLimit: 1000 }, [ally, loot]);
+      expect(problems, "checked", lines(result), [
+        [213, [["The limit for Support is 500 points. The army has 530.", []]]],
+      ]);
+      expect(problems, "nothing under Allies", underAllies(result), []);
+      expect(
+        problems,
+        "stated",
+        statedBands(groups, result, false).map((group) => group.name),
+        ["Support", "Allies"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-310",
+    label:
+      "a list no ally row names is warned of under Allies by its faction: two lists of one faction share a strip, two factions make two, and a named list makes none",
+    source: "LB-307",
+    run: () => {
+      const problems: string[] = [];
+      const [mek] = taking(25, [2501]);
+      const [squad] = taking(23, [2302]);
+      const [captain] = taking(24, [2401]);
+      const [chief] = taking(22, [2201]);
+      const result = of(22, [chief, mek, captain, squad]);
+      expect(problems, "strips", underAllies(result), [
+        [
+          "Codex: Bare does not name Friends as allies.",
+          null,
+          [
+            ["Captain", captain.key],
+            ["Squad", squad.key],
+          ],
+        ],
+        [
+          "Codex: Bare does not name Machines as allies.",
+          null,
+          [["Mek", mek.key]],
+        ],
+      ]);
+      expect(problems, "bands", lines(result), []);
+      expect(problems, "bar", warningsLine(result), "The list has 2 warnings.");
+      expect(
+        problems,
+        "named",
+        underAllies(of(21, through(NAMES_FRIENDS, [squad, captain]))),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-311",
+    label:
+      "the quarter an ally row sets on a list's points: silent under it, warned over it in the band's sentence with the group's head giving the limit, undecided with a unit not priced, and unchecked on a host with no such row",
+    source: "LB-308",
+    run: () => {
+      const problems: string[] = [];
+      const [warlord] = taking(21, [2101]);
+      const [canoness, assassin, judge, preacher] = through(
+        NAMES_AGENTS,
+        taking(26, [2601, 2602, 2603, 2604]),
+      );
+      const [squad] = through(NAMES_FRIENDS, taking(23, [2302]));
+      const limit = { pointsLimit: 1000 };
+      const notes = (army: UnitTaken[], listId = 21) =>
+        standingIn(grouped(listId, army), "Allies")?.lists.map(
+          ([, name, note]) => [name, note],
+        );
+      const under = [warlord, squad, canoness, assassin];
+      expect(problems, "under", underAllies(of(21, under, limit)), []);
+      expect(problems, "under, heads", notes(under), [
+        ["Codex: Friends", null],
+        ["Codex Army Lists: Agents", "2 units · 177pts · limit 250pts"],
+      ]);
+      const over = [...under, judge];
+      const result = of(21, over, limit);
+      expect(problems, "over", underAllies(result), [
+        [
+          "The limit for Codex Army Lists: Agents is 250 points. The army has 261.",
+          null,
+          [],
+        ],
+      ]);
+      expect(problems, "over, heads", notes(over)?.[1], [
+        "Codex Army Lists: Agents",
+        "3 units · 261pts · limit 250pts",
+      ]);
+      expect(
+        problems,
+        "over, bar",
+        warningsLine(result),
+        "The list has 1 warning.",
+      );
+      expect(
+        problems,
+        "not priced, under",
+        underAllies(of(21, [...under, preacher], limit)),
+        [],
+      );
+      expect(
+        problems,
+        "not priced, over",
+        underAllies(of(21, [...over, preacher], limit)).map(([count]) => count),
+        [
+          "The limit for Codex Army Lists: Agents is 250 points. The army has 261.",
+        ],
+      );
+      const removed = goneUnit("lost", "Characters", 90, {
+        army_list_id: 26,
+        ally_id: NAMES_AGENTS,
+      });
+      expect(
+        problems,
+        "with a removed unit",
+        underAllies(of(21, under, limit, [removed])).map(([count]) => count),
+        [
+          "The limit for Codex Army Lists: Agents is 250 points. The army has 267.",
+        ],
+      );
+      expect(
+        problems,
+        "with a removed unit, head",
+        standingIn(grouped(21, under, [removed]), "Allies")?.lists[1]?.[2],
+        "3 units · 267pts · limit 250pts",
+      );
+      const loose = taking(26, [2601, 2602, 2603]);
+      expect(
+        problems,
+        "a host with no such row",
+        underAllies(of(22, loose, limit)).map(([count]) => count),
+        ["Codex: Bare does not name Agents as allies."],
+      );
+      expect(problems, "a host with no such row, head", notes(loose, 22), [
+        ["Codex Army Lists: Agents", null],
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-312",
+    label:
+      "an entry not allowed as an ally is warned of in one strip for every such unit, beside the strip for a faction not named; loot raises none",
+    source: "LB-310 and its Later",
+    run: () => {
+      const problems: string[] = [];
+      const [first] = taking(23, [2303]);
+      const [second] = taking(24, [2402]);
+      const roomy = { pointsLimit: 2000 };
+      const named = of(21, through(NAMES_FRIENDS, [first, second]), roomy);
+      expect(problems, "one strip", underAllies(named), [
+        [
+          AVATAR,
+          null,
+          [
+            ["Avatar 1", first.key],
+            ["Avatar 2", second.key],
+          ],
+        ],
+      ]);
+      expect(problems, "bar", warningsLine(named), "The list has 1 warning.");
+      const unnamed = of(22, [first, second], roomy);
+      expect(
+        problems,
+        "beside a faction not named",
+        underAllies(unnamed).map(([count]) => count),
+        ["Codex: Bare does not name Friends as allies.", AVATAR],
+      );
+      expect(
+        problems,
+        "bar, two",
+        warningsLine(unnamed),
+        "The list has 2 warnings.",
+      );
+      const [engine] = taking(25, [2504]);
+      const looted = of(21, through(LOOTS_MACHINES, [engine]));
+      expect(problems, "loot", underAllies(looted), []);
+      expect(problems, "loot, bar", warningsLine(looted), null);
+      expect(
+        problems,
+        "the same entry as an ally",
+        underAllies(of(21, [engine])).map(([count]) => count),
+        ["Codex: Hosts does not name Machines as allies.", AVATAR],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-313",
+    label:
+      "an allied entry over its maximum is warned of under Allies with its army list named first, apart from the host's own entry of the same name and from another allied list's",
+    source: "LB-313, LB-314",
+    run: () => {
+      const problems: string[] = [];
+      const own = taking(21, [2102, 2102]);
+      const friendly = through(NAMES_FRIENDS, taking(23, [2301, 2301]));
+      const cousinly = through(NAMES_FRIENDS, taking(24, [2401, 2401]));
+      const result = of(21, [...own, ...friendly, ...cousinly]);
+      expect(problems, "the host's own", linked(result), [
+        [
+          211,
+          [
+            [
+              "The limit for Captain is 1. The army has 2.",
+              [
+                ["Captain 1", own[0].key],
+                ["Captain 2", own[1].key],
+              ],
+            ],
+          ],
+        ],
+      ]);
+      expect(problems, "allied", underAllies(result), [
+        [
+          "In Codex: Friends the limit for Captain is 1. The army has 2.",
+          null,
+          [
+            ["Captain 3", friendly[0].key],
+            ["Captain 4", friendly[1].key],
+          ],
+        ],
+        [
+          "In Codex Army Lists: Friends the limit for Captain is 1. The army has 2.",
+          null,
+          [
+            ["Captain 5", cousinly[0].key],
+            ["Captain 6", cousinly[1].key],
+          ],
+        ],
+      ]);
+      expect(problems, "bar", warningsLine(result), "The list has 3 warnings.");
+      expect(
+        problems,
+        "one of each",
+        warningsLine(of(21, [own[0], friendly[0], cousinly[0]])),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-314",
+    label:
+      "an allied list's army-wide cap and stand-in are worded with the set as subject, by its name or its members, and no rule line; the allied list's minima raise nothing",
+    source: "LB-314, LB-66",
+    run: () => {
+      const problems: string[] = [];
+      const allied = (...entryIds: number[]) =>
+        through(NAMES_FRIENDS, taking(23, entryIds));
+      const capped = allied(2305, 2306, 2307, 2308, 2309, 2310, 2301);
+      expect(
+        problems,
+        "caps",
+        underAllies(of(21, capped)).map(([count, rule, units]) => [
+          count,
+          rule,
+          (units as string[][]).map(([name]) => name),
+        ]),
+        [
+          [
+            "In Codex: Friends the limit for Command HQs is 1. The army has 2.",
+            null,
+            ["Command HQ", "Kamir"],
+          ],
+          [
+            "In Codex: Friends the limit for Warboss or Nazdreg is 1. The army has 2.",
+            null,
+            ["Warboss", "Nazdreg"],
+          ],
+          [
+            "In Codex: Friends the limit for Priests is 1. The army has 2.",
+            null,
+            ["Priest", "Old Tam"],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "the host's own cap keeps its rule line",
+        lines(of(23, taking(23, [2305, 2306, 2301]))),
+        [
+          [
+            231,
+            [
+              [
+                "The limit is 1. The army has 2. The army takes exactly one command HQ (Command HQ or Kamir).",
+                ["Command HQ", "Kamir"],
+              ],
+            ],
+          ],
+        ],
+      );
+      expect(
+        problems,
+        "minima, as the host",
+        warningsLine(of(23, taking(23, [2302]))),
+        "The list has 2 warnings.",
+      );
+      expect(problems, "minima, allied", underAllies(of(21, allied(2302))), []);
+      expect(
+        problems,
+        "minima, allied, bar",
+        warningsLine(of(21, allied(2302))),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-315",
+    label:
+      "an allied character whose attachment row is unmet is warned of under Allies in the built sentence",
+    source: "LB-313",
+    run: () => {
+      const problems: string[] = [];
+      const [guard, captain] = through(NAMES_FRIENDS, taking(23, [2311, 2301]));
+      const result = of(21, [guard, captain]);
+      expect(problems, "unmet", underAllies(result), [
+        ["Guard must join Captain.", null, [["Guard", guard.key]]],
+      ]);
+      expect(problems, "bands", lines(result), []);
+      expect(problems, "bar", warningsLine(result), "The list has 1 warning.");
+      expect(
+        problems,
+        "met",
+        underAllies(of(21, [tied(guard, captain, "must"), captain])),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-316",
+    label:
+      "a magazine unit taken as an ally with the magazine off is warned of last under Allies, and taken as loot under Support",
+    source: "LB-303, LB-313",
+    run: () => {
+      const problems: string[] = [];
+      const off = { includeWhiteDwarf: false };
+      const [centurius] = through(NAMES_FRIENDS, taking(23, [2312]));
+      const [wagon] = taking(25, [2502]);
+      const allied = of(21, [centurius, wagon], off);
+      expect(problems, "allies", underAllies(allied), [
+        [
+          "Codex: Hosts does not name Machines as allies.",
+          null,
+          [["Wagon", wagon.key]],
+        ],
+        [
+          NO_WHITE_DWARF,
+          null,
+          [
+            ["Centurius", centurius.key],
+            ["Wagon", wagon.key],
+          ],
+        ],
+      ]);
+      expect(problems, "allies, bands", lines(allied), []);
+      const looted = of(21, through(LOOTS_MACHINES, [wagon]), off);
+      expect(problems, "loot", linked(looted), [
+        [213, [[NO_WHITE_DWARF, [["Wagon", wagon.key]]]]],
+      ]);
+      expect(problems, "loot, allies", underAllies(looted), []);
+      expect(
+        problems,
+        "on",
+        warningsLine(of(21, [centurius, ...through(LOOTS_MACHINES, [wagon])])),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-317",
+    label:
+      "under the Allies head the quarter stands first, then the factions not named, the entry not allowed, each list's own and the magazine's; the bar counts them with a band's",
+    source: "LB-313, LB-303",
+    run: () => {
+      const problems: string[] = [];
+      const own = taking(21, [2102, 2102]);
+      const quarter = through(NAMES_AGENTS, taking(26, [2601, 2602, 2603]));
+      const friendly = through(
+        NAMES_FRIENDS,
+        taking(23, [2303, 2311, 2301, 2301, 2312]),
+      );
+      const cousinly = through(NAMES_FRIENDS, taking(24, [2401, 2401]));
+      const [mek] = taking(25, [2501]);
+      const army = [...own, ...quarter, ...friendly, ...cousinly, mek];
+      const result = of(21, army, {
+        pointsLimit: 1000,
+        includeWhiteDwarf: false,
+      });
+      expect(
+        problems,
+        "order",
+        result.allies.map((warning) => warning.count),
+        [
+          "The limit for Codex Army Lists: Agents is 250 points. The army has 261.",
+          "Codex: Hosts does not name Machines as allies.",
+          AVATAR,
+          "In Codex: Friends the limit for Captain is 1. The army has 2.",
+          "Guard must join Captain.",
+          "In Codex Army Lists: Friends the limit for Captain is 1. The army has 2.",
+          NO_WHITE_DWARF,
+        ],
+      );
+      expect(
+        problems,
+        "keys apart",
+        new Set(result.allies.map((warning) => warning.key)).size,
+        7,
+      );
+      expect(
+        problems,
+        "bands",
+        lines(result).map(([band, held]) => [
+          band,
+          (held as unknown[][]).map(([count]) => count),
+        ]),
+        [
+          [213, ["The limit for Support is 500 points. The army has 891."]],
+          [211, ["The limit for Captain is 1. The army has 2."]],
+        ],
+      );
+      expect(problems, "count", result.count, 9);
+      expect(problems, "bar", warningsLine(result), "The list has 9 warnings.");
+      expect(
+        problems,
+        "bar, over the limit as well",
+        warningsLine(
+          of(21, army, { pointsLimit: 900, includeWhiteDwarf: false }),
+        ),
+        "The list is 91 points over its limit. It has 9 more warnings.",
+      );
+      const groups = grouped(21, army);
+      expect(
+        problems,
+        "stated",
+        statedBands(groups, result, false).map((group) => group.name),
+        ["Characters", "Support", "Allies"],
+      );
       return problems;
     },
   },

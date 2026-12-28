@@ -49,6 +49,14 @@ export type HeldCard = {
 
 export type UnitHolder = { key: string; name: string };
 
+export type ListGroup = {
+  listId: number;
+  name: string;
+  units: UnitTaken[];
+  gone: GoneUnit[];
+  note: string | null;
+};
+
 export type BandGroup = {
   key: string;
   bandId: number | null;
@@ -60,6 +68,7 @@ export type BandGroup = {
   points: number;
   note: string | null;
   lines: OfferedLine[];
+  lists: ListGroup[];
 };
 
 export type CountField = {

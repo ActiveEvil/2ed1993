@@ -383,11 +383,12 @@ export const goneUnit = (
   unitId: string,
   band: string,
   total: number,
+  row: { army_list_id?: number; ally_id?: number | null } = {},
 ): GoneRow =>
   ({
     unitId,
     snapshot: { name: "Griffon", band, total },
-    row: { id: unitId },
+    row: { id: unitId, army_list_id: 1, ally_id: null, ...row },
   }) as unknown as GoneRow;
 
 const goneChoice = (unitId: string, choiceId: string, price: number): GoneRow =>

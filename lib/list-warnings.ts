@@ -4,12 +4,16 @@ import { type AllowanceBreach, countAllowances } from "@/lib/counting";
 import {
   type BandGroup,
   type UnitHolder,
+  SUPPORT_BAND,
+  armyListName,
   cardName,
   cardSource,
   isGoneUnit,
   listTotal,
   magazineOff,
+  removedPoints,
   shownName,
+  standingOf,
   vehicleCardSource,
 } from "@/lib/list-editor";
 import type { ListPrice } from "@/lib/pricing";
@@ -32,6 +36,7 @@ export type Warning = {
 export type ListWarnings = {
   over: number;
   bands: ReadonlyMap<number, Warning[]>;
+  allies: Warning[];
   count: number;
 };
 
@@ -39,7 +44,7 @@ const ENTRY = "army_list_entries";
 const SET = "army_list_allowance_sets";
 const BAND = "unit_categories";
 
-const NONE: ListWarnings = { over: 0, bands: new Map(), count: 0 };
+const NONE: ListWarnings = { over: 0, bands: new Map(), allies: [], count: 0 };
 
 const figure = (value: number) => value.toLocaleString("en-GB");
 
@@ -49,8 +54,9 @@ const stated = (
   allowed: string,
   holder: string,
   taken: number,
+  within: string | null = null,
 ) =>
-  `The ${minimum ? "minimum" : "limit"}${lead ? ` for ${lead}` : ""} is ${allowed}. ${holder} has ${taken === 0 ? "none" : figure(taken)}.`;
+  `${within ? `In ${within} the` : "The"} ${minimum ? "minimum" : "limit"}${lead ? ` for ${lead}` : ""} is ${allowed}. ${holder} has ${taken === 0 ? "none" : figure(taken)}.`;
 
 export function warningsLine({ over, count }: ListWarnings): string | null {
   const outside = count - (over > 0 ? 1 : 0);
@@ -207,6 +213,38 @@ function wording(catalogue: Catalogue) {
       rule: rule === "" ? null : rule,
     };
   };
+}
+
+// LB-314
+function alliedWording(catalogue: Catalogue, within: string) {
+  const subject = ({ governs }: AllowanceBreach): string | null => {
+    if (governs.table === ENTRY) {
+      return entryName(catalogue, governs.id);
+    }
+    if (governs.table === SET) {
+      const set = byId(catalogue, "allowanceSets", governs.id);
+      return set?.name
+        ? capitalise(set.name)
+        : join(
+            membersOf(catalogue, governs.id).map((entryId) =>
+              entryName(catalogue, entryId),
+            ),
+            "or",
+          );
+    }
+    return byId(catalogue, "bands", governs.id)?.category ?? null;
+  };
+  return (breach: AllowanceBreach): Pick<Warning, "count" | "rule"> => ({
+    count: stated(
+      isMinimum(breach.kind),
+      subject(breach),
+      figure(breach.allowed),
+      "The army",
+      breach.taken,
+      within,
+    ),
+    rule: null,
+  });
 }
 
 function placeOf(
@@ -372,27 +410,24 @@ function magazineWarnings(
   list: SavedList,
   army: UnitTaken[],
   warned: (key: string) => WarnedUnit[],
-): { bandId: number; warning: Warning }[] {
+): { bandId: number | null; warning: Warning }[] {
   const host = catalogues.get(list.armyListId);
-  const bandOf = (unit: UnitTaken): number | null => {
-    const catalogue = catalogues.get(unit.listId);
-    const own = byId(
-      catalogue,
-      "bands",
-      byId(catalogue, "entries", unit.entryId)?.unit_category_id,
-    );
-    return unit.listId === list.armyListId
-      ? (own?.id ?? null)
-      : (host?.bands.find((band) => band.category === own?.category)?.id ??
-          null);
+  const bandOf = (unit: UnitTaken): number | null | undefined => {
+    const standing = standingOf(catalogues, list, unit);
+    if (standing === "ally") {
+      return null;
+    }
+    return standing === "loot"
+      ? host?.bands.find((band) => band.category === SUPPORT_BAND)?.id
+      : byId(host, "entries", unit.entryId)?.unit_category_id;
   };
-  const strips = new Map<string, { bandId: number; warning: Warning }>();
+  const strips = new Map<string, { bandId: number | null; warning: Warning }>();
   for (const unit of army) {
     const catalogue = catalogues.get(unit.listId);
     const blockKey = unit.mountFor ?? unit.transportFor ?? unit.key;
     const block = army.find((each) => each.key === blockKey) ?? unit;
     const bandId = bandOf(block);
-    if (!catalogue || bandId === null) {
+    if (!catalogue || bandId === undefined) {
       continue;
     }
     const row = byId(
@@ -479,31 +514,22 @@ export function listWarnings(
   }
   const context = { hostListId: list.armyListId, variantId: list.variantId };
   const total = listTotal(prices, gone);
-  const removed = {
-    total: total - prices.total,
-    bands: new Map(
-      catalogue.bands.map((band) => [
-        band.id,
-        lost
-          .filter((row) => row.snapshot.band === band.category)
-          .reduce((points, row) => points + row.snapshot.total, 0),
-      ]),
-    ),
-  };
   const totals = checkTotals(catalogues, army, prices, {
     ...context,
     pointsLimit: list.pointsLimit,
-    removed,
+    removed: {
+      total: total - prices.total,
+      ...removedPoints(catalogues, list, gone),
+    },
   }).breaches;
-  const counted = withoutCovered(
-    catalogue,
-    countAllowances(catalogues, army, context).filter(
-      (breach) => breach.listId === list.armyListId,
-    ),
+  const counts = countAllowances(catalogues, army, context);
+  const requirements = checkRequirements(catalogues, army, context).filter(
+    (breach) => REPORTED.has(breach.kind),
   );
 
+  const unitOf = (key: string) => army.find((each) => each.key === key);
   const warned = (key: string): WarnedUnit[] => {
-    const unit = army.find((each) => each.key === key);
+    const unit = unitOf(key);
     return unit
       ? [
           {
@@ -514,10 +540,16 @@ export function listWarnings(
         ]
       : [];
   };
+  const standing = (unit: UnitTaken) => standingOf(catalogues, list, unit);
+  const nameOf = (listId: number) => armyListName(catalogues, list, listId);
 
   const bands = new Map<number, Warning[]>();
   const place = (bandId: number, warning: Warning) =>
     bands.set(bandId, [...(bands.get(bandId) ?? []), warning]);
+  const allies: Warning[] = [];
+  const support = catalogue.bands.find(
+    (band) => band.category === SUPPORT_BAND,
+  )?.id;
 
   for (const breach of totals) {
     if (breach.governs?.table === BAND) {
@@ -536,35 +568,150 @@ export function listWarnings(
     }
   }
 
-  const word = counted.length > 0 ? wording(catalogue) : null;
-  [
-    ...counted.flatMap((breach): Placed[] => {
-      const at = placeOf(catalogue, breach.governs);
-      return at && word
-        ? [
-            {
-              at,
-              warning: {
-                key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
-                ...word(breach),
-                units: breach.unitKeys.flatMap(warned),
+  // LB-308
+  for (const breach of totals) {
+    if (breach.kind !== "ally_points" || !breach.governs) {
+      continue;
+    }
+    const allyId = breach.governs.id;
+    const listId =
+      army.find((unit) => unit.allyId === allyId)?.listId ??
+      lost.find((row) => row.row.ally_id === allyId)?.row.army_list_id;
+    if (listId !== undefined) {
+      allies.push({
+        key: `${breach.kind}-${allyId}`,
+        count: stated(
+          false,
+          nameOf(listId),
+          `${figure(breach.allowed)} points`,
+          "The army",
+          breach.taken,
+        ),
+        rule: null,
+        units: [],
+      });
+    }
+  }
+
+  // LB-307
+  const unnamed = new Map<number, { first: number; warning: Warning }>();
+  for (const breach of totals) {
+    const faction =
+      breach.kind === "no_ally_row" && breach.governs
+        ? catalogues.get(breach.governs.id)?.list.factions
+        : null;
+    if (!breach.governs || !faction) {
+      continue;
+    }
+    const strip = unnamed.get(faction.id);
+    unnamed.set(faction.id, {
+      first: Math.min(strip?.first ?? breach.governs.id, breach.governs.id),
+      warning: {
+        key: `${breach.kind}-${faction.id}`,
+        count: `${nameOf(list.armyListId)} does not name ${faction.name} as allies.`,
+        rule: null,
+        units: [
+          ...(strip?.warning.units ?? []),
+          ...breach.unitKeys.flatMap(warned),
+        ],
+      },
+    });
+  }
+  allies.push(
+    ...[...unnamed.values()]
+      .sort((a, b) => a.first - b.first)
+      .map((strip) => strip.warning),
+  );
+
+  // LB-310
+  const barred = army.filter(
+    (unit) =>
+      standing(unit) === "ally" &&
+      byId(catalogues.get(unit.listId), "entries", unit.entryId)
+        ?.allowed_as_ally === false,
+  );
+  if (barred.length > 0) {
+    allies.push({
+      key: "not_allowed_as_ally",
+      count: "Allies may not include an Avatar.",
+      rule: null,
+      units: barred.flatMap((unit) => warned(unit.key)),
+    });
+  }
+
+  // LB-313
+  const raisedOn = (listId: number): Warning[] => {
+    const own = catalogues.get(listId);
+    if (!own) {
+      return [];
+    }
+    const host = listId === list.armyListId;
+    const counted = withoutCovered(
+      own,
+      counts.filter((breach) => breach.listId === listId),
+    );
+    const word =
+      counted.length === 0
+        ? null
+        : host
+          ? wording(own)
+          : alliedWording(own, nameOf(listId));
+    return [
+      ...counted.flatMap((breach): Placed[] => {
+        const at = placeOf(own, breach.governs);
+        return at && word
+          ? [
+              {
+                at,
+                warning: {
+                  key: `${breach.kind}-${breach.governs.table}-${breach.governs.id}`,
+                  ...word(breach),
+                  units: breach.unitKeys.flatMap(warned),
+                },
               },
-            },
-          ]
-        : [];
-    }),
-    ...requirementWarnings(
-      catalogue,
-      army,
-      checkRequirements(catalogues, army, context).filter(
-        (breach) =>
-          breach.listId === list.armyListId && REPORTED.has(breach.kind),
+            ]
+          : [];
+      }),
+      ...requirementWarnings(
+        own,
+        army,
+        requirements.filter((breach) => breach.listId === listId),
+        warned,
       ),
-      warned,
-    ),
-  ]
-    .sort((a, b) => a.at.order - b.at.order)
-    .forEach(({ at, warning }) => place(at.bandId, warning));
+    ]
+      .sort((a, b) => a.at.order - b.at.order)
+      .map(({ at, warning }) =>
+        host
+          ? { at, warning }
+          : { at, warning: { ...warning, key: `${listId}-${warning.key}` } },
+      )
+      .flatMap(({ at, warning }) => {
+        if (host) {
+          place(at.bandId, warning);
+          return [];
+        }
+        const looted =
+          support !== undefined &&
+          warning.units.length > 0 &&
+          warning.units.every((each) => {
+            const unit = unitOf(each.key);
+            return unit !== undefined && standing(unit) === "loot";
+          });
+        if (looted) {
+          place(support, warning);
+          return [];
+        }
+        return [warning];
+      });
+  };
+
+  raisedOn(list.armyListId);
+  allies.push(
+    ...[...new Set(army.map((unit) => unit.listId))]
+      .filter((listId) => listId !== list.armyListId)
+      .sort((a, b) => a - b)
+      .flatMap(raisedOn),
+  );
 
   for (const { bandId, warning } of magazineWarnings(
     catalogues,
@@ -572,7 +719,11 @@ export function listWarnings(
     army,
     warned,
   )) {
-    place(bandId, warning);
+    if (bandId === null) {
+      allies.push(warning);
+    } else {
+      place(bandId, warning);
+    }
   }
 
   const over = totals.some((breach) => breach.kind === "points_limit")
@@ -582,5 +733,10 @@ export function listWarnings(
     (count, each) => count + each.length,
     0,
   );
-  return { over, bands, count: inBands + (over > 0 ? 1 : 0) };
+  return {
+    over,
+    bands,
+    allies,
+    count: inBands + allies.length + (over > 0 ? 1 : 0),
+  };
 }

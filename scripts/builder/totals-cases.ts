@@ -104,6 +104,14 @@ const list10 =
 const list11 =
   "list 11 bands: 24 Characters max 50, 25 Squads min 25, 26 Support max 50, 27 Daemons max 50; rows 265 and 274 to 276 (band 26, Juggernauts, Steeds and Discs of Tzeentch, to 24); entry 101 Chaos Space Marine Commander 97, entry 102 Chaos Space Marine Hero 66, entry 103 Chaos Space Marine Champion 40 and entry 104 Noise Marine Champion 40, per entry; entry 114 Bloodthirster 275, entry 117 Juggernauts 36, entry 121 Steeds 19 and entry 129 Discs of Tzeentch 16, a model; entry 168 Rhino 50 a vehicle from its datafax";
 
+const list3 =
+  "list 3 entries: 51 Canoness 77, 56 Assassin 100, 47 Judge 84, each per entry with one model; requirement 62 on list 5 (ally_scope, points, 25, ally row 2)";
+const agents = [
+  allied(unit("canoness", 3, 51, { models: { 71: 1 } }), 2),
+  allied(unit("assassin", 3, 56, { models: { 79: 1 } }), 2),
+  allied(unit("judge", 3, 47, { models: { 65: 1 } }), 2),
+];
+
 export const totalsCases: TotalsCase[] = [
   {
     id: "lb57-a",
@@ -1157,5 +1165,36 @@ export const totalsCases: TotalsCase[] = [
     ],
     expectedUnchecked: [],
     source: `LB-110; as lb110-f with profile 26 on the item; the Power Fist is the Sergeant's: Characters 20, Squads 320 under 325; total 340`,
+  },
+  {
+    id: "lb308-a",
+    label:
+      "List 5 with a Canoness, an Assassin and a Judge through ally row 2, 1000 points",
+    listIds: [5, 3],
+    units: [characters[0], tactical, ...agents],
+    context: { hostListId: 5, pointsLimit: 1000 },
+    expected: [
+      {
+        kind: "ally_points",
+        listId: 5,
+        governs: { table: "army_list_allies", id: 2 },
+        allowed: 250,
+        taken: 261,
+        unitKeys: ["canoness", "assassin", "judge"],
+      },
+    ],
+    expectedUnchecked: [],
+    source: `LB-308; ${prices}; ${characterPrices}; ${list3}; the quarter 77 + 100 + 84 = 261 over 250; Characters 90 of 500; Squads 300 of at least 250; Support 261 of 500; total 651`,
+  },
+  {
+    id: "lb308-b",
+    label:
+      "List 5 with a Canoness and an Assassin through ally row 2, 1000 points",
+    listIds: [5, 3],
+    units: [characters[0], tactical, agents[0], agents[1]],
+    context: { hostListId: 5, pointsLimit: 1000 },
+    expected: [],
+    expectedUnchecked: [],
+    source: `LB-308; ${prices}; ${characterPrices}; ${list3}; the quarter 77 + 100 = 177 of 250; Support 177 of 500; total 567`,
   },
 ];
