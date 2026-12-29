@@ -82,12 +82,10 @@ export const AlliesPicker: React.FC<{
       : null;
   const choice = (factions: AllyChooser["named"]) => (
     <ArmyListChoice
+      form="button"
       factions={factions}
-      name={GROUP}
       idPrefix={GROUP}
-      picked={picked}
       onPick={pick}
-      required={false}
       headAs="h4"
     />
   );
