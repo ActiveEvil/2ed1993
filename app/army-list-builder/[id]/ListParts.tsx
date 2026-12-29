@@ -130,6 +130,23 @@ export const UnitHead: React.FC<{
   </div>
 );
 
+// LB-305
+export const ListHead: React.FC<{
+  name: string;
+  note: string | null;
+  first: boolean;
+}> = ({ name, note, first }): React.JSX.Element => (
+  <h3
+    className={clsx(
+      "font-subtitle text-sm uppercase tracking-widest flex flex-col sm:flex-row sm:justify-between sm:gap-4 px-4 md:px-8 pt-4",
+      !first && "border-t-4 border-frame",
+    )}
+  >
+    <span>{name}</span>
+    {note && <span className="sm:whitespace-nowrap">{note}</span>}
+  </h3>
+);
+
 export const BlockFrame: React.FC<
   { unitKey: string | null; first: boolean } & React.PropsWithChildren
 > = ({ unitKey, first, children }): React.JSX.Element => (

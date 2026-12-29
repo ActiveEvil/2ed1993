@@ -238,6 +238,7 @@ export function bandGroups(
   units: UnitTaken[],
   gone: GoneRow[],
   prices: ListPrice,
+  alliesOpen = false,
 ): BandGroup[] {
   const bands = [...(catalogues.get(list.armyListId)?.bands ?? [])].sort(
     (a, b) => a.position - b.position,
@@ -399,7 +400,7 @@ export function bandGroups(
     const live = lists.flatMap((each) => each.units);
     const lost = lists.flatMap((each) => each.gone);
     const count = live.length + lost.length;
-    return count === 0
+    return count === 0 && !alliesOpen
       ? []
       : [
           {
@@ -411,7 +412,7 @@ export function bandGroups(
             gone: lost,
             count,
             points: 0,
-            note: unitsNote(count),
+            note: count === 0 ? null : unitsNote(count),
             lines: [],
             lists,
           },
@@ -444,7 +445,11 @@ export function bandGroups(
           },
     )
     .filter(
-      (band) => band.count > 0 || band.points > 0 || band.lines.length > 0,
+      (band) =>
+        band.count > 0 ||
+        band.points > 0 ||
+        band.lines.length > 0 ||
+        (alliesOpen && band.key === ALLIES.key),
     );
 }
 

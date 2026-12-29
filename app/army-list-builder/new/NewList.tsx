@@ -1,14 +1,14 @@
 "use client";
 
+import { ArmyListChoice } from "../ArmyListChoice";
 import { ListFields } from "../ListFields";
 import {
-  CHOICE_CLASS,
   FIELD_LABEL_CLASS,
   Note,
   PRIMARY_BUTTON_CLASS,
 } from "@/components/Controls";
 import type { Image } from "@/components/ImageWithCredit";
-import { EYEBROW_CLASS, TitleBand } from "@/components/TitleBand";
+import { TitleBand } from "@/components/TitleBand";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
@@ -103,42 +103,15 @@ export const NewList: React.FC<{
         <fieldset className="w-full min-w-0">
           <legend className={clsx(FIELD_LABEL_CLASS, "mb-4")}>Army list</legend>
           {factions ? (
-            <div className="grid md:grid-cols-3 gap-x-8 gap-y-6">
-              {factions.map((faction) => (
-                <div key={faction.name} className="flex flex-col gap-2">
-                  <h2 className="font-title text-xl uppercase tracking-wide">
-                    {faction.name}
-                  </h2>
-                  {faction.lists.map((list) => (
-                    <div key={list.id} className="flex items-start gap-2">
-                      <input
-                        type="radio"
-                        name="army-list"
-                        id={`list-${list.id}`}
-                        value={list.id}
-                        required
-                        checked={armyList === list.id}
-                        onChange={() => setArmyList(list.id)}
-                        className={clsx(CHOICE_CLASS, "mt-2.5")}
-                      />
-                      <label
-                        htmlFor={`list-${list.id}`}
-                        className="flex flex-col justify-center gap-1 min-h-11"
-                      >
-                        <span className="font-subtitle text-lg leading-tight">
-                          {list.name}
-                        </span>
-                        {list.published && (
-                          <span className={EYEBROW_CLASS}>
-                            {list.published}
-                          </span>
-                        )}
-                      </label>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+            <ArmyListChoice
+              factions={factions}
+              name="army-list"
+              idPrefix="list"
+              picked={armyList}
+              onPick={setArmyList}
+              required
+              headAs="h2"
+            />
           ) : (
             <Note note="The army lists could not be read." />
           )}

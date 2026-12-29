@@ -1,6 +1,6 @@
 import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
-import { allyLists } from "@/lib/ally-lists";
+import { allyChooser, allyLists } from "@/lib/ally-lists";
 import type { Catalogue } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
 import {
@@ -15698,6 +15698,133 @@ const otherListCases: ListEditorCase[] = [
         unitToAdd(otherCatalogues, otherList, 2102, undefined, "made", [], from)
           ?.listId,
         202,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-318",
+    label:
+      "the lists the Allies picker offers, in two groups by faction: the lists the ally rows open with their rows, then every other list with none; factions by name, lists by the newest published",
+    source: "LB-306, LB-24, LB-18 · Later, LB-311",
+    run: () => {
+      const problems: string[] = [];
+      const lists = (
+        [
+          [1, 1, null, true, "Codex: Guard", "Guard", 1995, 2],
+          [2, 1, null, true, "Codex Army Lists: Guard", "Guard", 1993, 10],
+          [3, 2, null, true, "Codex: Marines", "Marines", 1995, 8],
+          [4, 3, 2, true, "Codex: Wolves", "Wolves", 1994, 2],
+          [5, 4, null, true, "Codex: Eldar", "Eldar", 1994, 3],
+          [6, 4, null, true, "Codex Army Lists: Eldar", "Eldar", 1993, 10],
+          [7, 5, null, false, "Codex: Nobody", "Nobody", 1996, 1],
+          [8, 6, null, true, "Codex Army Lists: Agents", "Agents", 1993, 10],
+          [9, 7, null, true, "Codex: Orks", "Orks", 1994, 9],
+          [10, 4, null, true, "Eldar of 1994", "Eldar", 1994, null],
+          [11, 4, null, true, "Eldar undated", "Eldar", null, null],
+          [12, 4, null, true, "Another Eldar", "Eldar", 1994, 3],
+        ] as const
+      ).map(
+        ([
+          id,
+          faction_id,
+          parent_faction_id,
+          entries,
+          name,
+          faction,
+          published_year,
+          published_month,
+        ]) => ({
+          id,
+          faction_id,
+          parent_faction_id,
+          entries,
+          name,
+          faction,
+          published_year,
+          published_month,
+        }),
+      );
+      const rows = [
+        allyRow(52, 1, { ally_faction_id: 2 }),
+        allyRow(56, 2, { ally_faction_id: 7, mode: "looted" }),
+      ];
+      const shown = (result: ReturnType<typeof allyChooser>) =>
+        [result.named, result.other].map((group) =>
+          group.map((faction) => [
+            faction.name,
+            faction.lists.map((list) => [list.id, list.allyId]),
+          ]),
+        );
+      const host = { id: 1, faction_id: 1 };
+      const chooser = allyChooser(allyLists(host, rows, lists), lists);
+      expect(problems, "groups", shown(chooser), [
+        [
+          ["Marines", [[3, 52]]],
+          ["Wolves", [[4, 52]]],
+        ],
+        [
+          ["Agents", [[8, null]]],
+          [
+            "Eldar",
+            [
+              [12, null],
+              [5, null],
+              [10, null],
+              [6, null],
+              [11, null],
+            ],
+          ],
+          ["Orks", [[9, null]]],
+        ],
+      ]);
+      expect(
+        problems,
+        "a list as it is offered",
+        [chooser.named[0].lists[0], ...chooser.other[1].lists.slice(2, 5)],
+        [
+          {
+            id: 3,
+            name: "Codex: Marines",
+            published: "August 1995",
+            allyId: 52,
+          },
+          { id: 10, name: "Eldar of 1994", published: "1994", allyId: null },
+          {
+            id: 6,
+            name: "Codex Army Lists: Eldar",
+            published: "October 1993",
+            allyId: null,
+          },
+          { id: 11, name: "Eldar undated", published: null, allyId: null },
+        ],
+      );
+      expect(
+        problems,
+        "the host's faction, named",
+        shown(
+          allyChooser(
+            allyLists(
+              host,
+              [...rows, allyRow(53, 3, { ally_army_list_id: 2 })],
+              lists,
+            ),
+            lists,
+          ),
+        )[0],
+        [
+          ["Guard", [[2, 53]]],
+          ["Marines", [[3, 52]]],
+          ["Wolves", [[4, 52]]],
+        ],
+      );
+      expect(
+        problems,
+        "no rows",
+        shown(allyChooser(allyLists(host, [], lists), lists)).map((group) =>
+          group.map(([name]) => name),
+        ),
+        [[], ["Agents", "Eldar", "Marines", "Orks", "Wolves"]],
       );
       return problems;
     },

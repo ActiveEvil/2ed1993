@@ -16,7 +16,7 @@ import { priceList } from "@/lib/pricing";
 import { commanderRating } from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 import { type UnitTaken } from "@/lib/taken";
-import { bandLimit } from "@/lib/totals";
+import { bandLimit, checkTotals } from "@/lib/totals";
 import {
   type ListEditorCase,
   entry,
@@ -626,6 +626,7 @@ const grouped = (
   army: UnitTaken[],
   gone: GoneRow[] = [],
   rest: Partial<SavedList> = {},
+  open?: boolean,
 ) =>
   bandGroups(
     catalogues,
@@ -633,7 +634,11 @@ const grouped = (
     army,
     gone,
     priceList(catalogues, army),
+    open,
   );
+
+const orderOf = (groups: ReturnType<typeof bandGroups>) =>
+  groups.flatMap((group) => group.units).map((unit) => unit.key);
 
 const heads = (groups: ReturnType<typeof bandGroups>) =>
   groups.map((group) => [group.name, group.note]);
@@ -2233,6 +2238,133 @@ export const listWarningCases: ListEditorCase[] = [
         statedBands(groups, result, false).map((group) => group.name),
         ["Characters", "Support", "Allies"],
       );
+      return problems;
+    },
+  },
+  {
+    id: "LE-319",
+    label:
+      "where the Allies section is open it stands with no ally taken, after Support or last, with no note and no groups; where it is not, or an ally is taken, the bands are as they were",
+    source: "LB-304, LB-306",
+    run: () => {
+      const problems: string[] = [];
+      const own = taking(21, [2101]);
+      const open = grouped(21, own, [], {}, true);
+      expect(problems, "open", heads(open), [
+        ["Characters", "1 unit · 100pts"],
+        ["Squads", null],
+        ["Support", null],
+        ["Allies", null],
+        ["Auxilia", null],
+      ]);
+      const allies = open.find((group) => group.key === "allies");
+      expect(
+        problems,
+        "the group",
+        allies && [
+          allies.bandId,
+          allies.count,
+          allies.points,
+          allies.units,
+          allies.gone,
+          allies.lists,
+          allies.lines,
+        ],
+        [null, 0, 0, [], [], [], []],
+      );
+      expect(
+        problems,
+        "open, nothing taken",
+        heads(grouped(21, [], [], {}, true)).map(([name]) => name),
+        ["Characters", "Squads", "Support", "Allies", "Auxilia"],
+      );
+      const lost = goneUnit("lost", "Auxilia", 20, { army_list_id: 22 });
+      expect(
+        problems,
+        "open, no Support band",
+        heads(grouped(22, taking(22, [2201]), [lost], {}, true)),
+        [
+          ["Characters", "1 unit · 100pts"],
+          ["Squads", null],
+          ["Auxilia", "1 unit · 20pts"],
+          ["Allies", null],
+        ],
+      );
+      for (const flag of [undefined, false]) {
+        expect(
+          problems,
+          `not open (${flag})`,
+          heads(grouped(21, own, [], {}, flag)).map(([name]) => name),
+          ["Characters", "Squads", "Support", "Auxilia"],
+        );
+      }
+      const army = [...own, ...through(NAMES_FRIENDS, taking(23, [2302]))];
+      expect(
+        problems,
+        "with an ally",
+        JSON.stringify(grouped(21, army, [], {}, true)) ===
+          JSON.stringify(grouped(21, army)),
+        true,
+      );
+      expect(
+        problems,
+        "with an ally, the head",
+        heads(grouped(21, army, [], {}, true))[3],
+        ["Allies", "1 unit"],
+      );
+      expect(
+        problems,
+        "the order saved",
+        orderOf(open),
+        own.map((unit) => unit.key),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-320",
+    label:
+      "the quarter is left undecided where a unit it counts is not fully priced and the points known are under it",
+    source: "LB-308",
+    run: () => {
+      const problems: string[] = [];
+      const [warlord] = taking(21, [2101]);
+      const allied = through(NAMES_AGENTS, taking(26, [2601, 2604]));
+      const check = (army: UnitTaken[]) => {
+        const result = checkTotals(
+          catalogues,
+          army,
+          priceList(catalogues, army),
+          {
+            hostListId: 21,
+            pointsLimit: 1000,
+          },
+        );
+        const quarter = ({ kind }: { kind: string }) => kind === "ally_points";
+        return {
+          breaches: result.breaches
+            .filter(quarter)
+            .map((breach) => [breach.allowed, breach.taken]),
+          unchecked: result.unchecked
+            .filter(quarter)
+            .map((each) => [each.governs, each.unitKeys]),
+        };
+      };
+      expect(problems, "not priced, under", check([warlord, ...allied]), {
+        breaches: [],
+        unchecked: [
+          [{ table: "army_list_allies", id: NAMES_AGENTS }, [allied[1].key]],
+        ],
+      });
+      expect(problems, "priced, under", check([warlord, allied[0]]), {
+        breaches: [],
+        unchecked: [],
+      });
+      const over = through(NAMES_AGENTS, taking(26, [2601, 2602, 2603, 2604]));
+      expect(problems, "not priced, over", check([warlord, ...over]), {
+        breaches: [[250, 261]],
+        unchecked: [],
+      });
       return problems;
     },
   },

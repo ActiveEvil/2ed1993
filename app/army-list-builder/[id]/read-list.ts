@@ -1,6 +1,7 @@
 import type { ListEditor } from "./ListEditor";
 import { dimensionsOf } from "@/components/ImageWithCredit";
 import type { Image } from "@/components/ImageWithCredit";
+import { type AllyChooser, allyChooser, allyLists } from "@/lib/ally-lists";
 import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
 import {
   type LoadedList,
@@ -38,17 +39,43 @@ export const NOTES: Record<Exclude<Read["state"], "ready">, string> = {
 
 type Client = Awaited<ReturnType<typeof supabaseServer>>;
 
-const cachedCatalogue = (listId: number, redirects: number) =>
+export const cachedCatalogue = (listId: number, redirects: number) =>
   unstable_cache(
     () => loadCatalogue(supabase, listId),
     ["catalogue", String(listId), String(redirects)],
     { revalidate: 3600 },
   )();
 
-export const readList = async (id: string): Promise<Read> =>
+export const readList = async (id: string, toEdit = false): Promise<Read> =>
   UUID.test(id)
-    ? read((client) => loadSavedList(client, id))
+    ? read((client) => loadSavedList(client, id), toEdit)
     : { state: "missing" };
+
+// LB-306
+async function readChooser(
+  client: Client,
+  own: Catalogue,
+): Promise<AllyChooser> {
+  const { data, error } = await client
+    .from("army_lists")
+    .select(
+      "id, name, published_year, published_month, faction_id, factions(id, name, parent_faction_id), unit_categories(army_list_entries(id))",
+    );
+  if (error) throw error;
+  const lists = data.map((list) => ({
+    id: list.id,
+    name: list.name,
+    published_year: list.published_year,
+    published_month: list.published_month,
+    faction_id: list.faction_id,
+    parent_faction_id: list.factions.parent_faction_id,
+    faction: list.factions.name,
+    entries: list.unit_categories.some(
+      ({ army_list_entries }) => army_list_entries.length,
+    ),
+  }));
+  return allyChooser(allyLists(own.list, own.allies, lists), lists);
+}
 
 export const readSharedList = async (token: string): Promise<Read> =>
   isShareToken(token)
@@ -57,6 +84,7 @@ export const readSharedList = async (token: string): Promise<Read> =>
 
 async function read(
   load: (client: Client) => Promise<LoadedList | null>,
+  toEdit = false,
 ): Promise<Read> {
   const client = await supabaseServer();
 
@@ -73,6 +101,7 @@ async function read(
 
   const catalogues = new Map<number, Catalogue>();
   let own: Catalogue | null;
+  let allies: AllyChooser = { named: [], other: [] };
   try {
     own = await cachedCatalogue(
       resolved.list.armyListId,
@@ -91,6 +120,7 @@ async function read(
     rows.forEach((catalogue, index) => {
       if (catalogue) catalogues.set(listIds[index], catalogue);
     });
+    if (toEdit) allies = await readChooser(client, own);
   } catch {
     return { state: "unreadable", name };
   }
@@ -128,6 +158,8 @@ async function read(
       updated: [...new Set([...resolved.updated, ...checked.updated])],
       snapshots: resolved.rows.units.map((unit) => [unit.id, unit.snapshot]),
       catalogues: [...catalogues],
+      allies,
+      redirects: saved.redirects.length,
     },
   };
 }

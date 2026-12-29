@@ -20,7 +20,7 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
     redirect(`/sign-in?next=/army-list-builder/${encodeURIComponent(id)}/edit`);
   }
 
-  const read = await readList(id);
+  const read = await readList(id, true);
   const title = "name" in read ? read.name : "Saved list";
 
   return (

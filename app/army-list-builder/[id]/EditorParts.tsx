@@ -112,6 +112,57 @@ export const lineReasons = (reasonId: string, line: OfferedLine) =>
     ...(line.held ?? []).map((each) => `${reasonId}-${each.cardId}`),
   ]);
 
+export const PickerLines: React.FC<{
+  lines: OfferedLine[];
+  reasonPrefix: string;
+  onAdd: (entryId: number, grade?: number) => void;
+}> = ({ lines, reasonPrefix, onAdd }): React.JSX.Element => (
+  <>
+    {lines.flatMap((line) => {
+      const reasonId = `${reasonPrefix}-${line.entryId}`;
+      return line.grades
+        ? [
+            <PickerLine
+              key={line.entryId}
+              name={line.name}
+              source={line.source}
+              allowance={line.allowance}
+              disabled={Boolean(line.disabled || line.held)}
+              why={whyOff(line)}
+              held={line.held}
+              reasonId={reasonId}
+            />,
+            ...line.grades.map((grade) => (
+              <PickerLine
+                key={`${line.entryId}-${grade.profileId}`}
+                name={grade.name}
+                price={grade.price}
+                indented
+                reasons={lineReasons(reasonId, line)}
+                disabled={Boolean(line.disabled || line.held)}
+                onAdd={() => onAdd(line.entryId, grade.profileId)}
+              />
+            )),
+          ]
+        : [
+            <PickerLine
+              key={line.entryId}
+              name={line.name}
+              source={line.source}
+              allowance={line.allowance}
+              price={line.price}
+              disabled={Boolean(line.disabled || line.held)}
+              why={whyOff(line)}
+              held={line.held}
+              reasonId={reasonId}
+              reasons={lineReasons(reasonId, line)}
+              onAdd={() => onAdd(line.entryId)}
+            />,
+          ];
+    })}
+  </>
+);
+
 export const CardRow: React.FC<
   {
     card: {

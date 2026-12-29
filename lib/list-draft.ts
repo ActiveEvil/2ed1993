@@ -219,6 +219,23 @@ export const fitsCatalogue = (
     );
   });
 
+// LB-315
+export const draftLists = (
+  storage: DraftStorage | null,
+  listId: string,
+): number[] => {
+  try {
+    const draft: unknown = JSON.parse(
+      storage?.getItem(keyOf(listId)) ?? "null",
+    );
+    return isDraft(draft)
+      ? [...new Set(draft.units.map((unit) => unit.listId))]
+      : [];
+  } catch {
+    return [];
+  }
+};
+
 export const readDraft = (
   storage: DraftStorage | null,
   listId: string,

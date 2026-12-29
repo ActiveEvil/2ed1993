@@ -2,6 +2,7 @@ import type { Catalogue } from "@/lib/catalogue";
 import {
   type DraftStorage,
   clearDrafts,
+  draftLists,
   goneId,
   readDraft,
   removeDraft,
@@ -649,6 +650,44 @@ const listDraftCases: ListDraftCase[] = [
           null,
         );
       }
+      return problems;
+    },
+  },
+  {
+    id: "LD-16",
+    label:
+      "the army lists a stored draft names are read without removing it; no draft, or one that does not parse, names none (LB-315)",
+    run: () => {
+      const problems: string[] = [];
+      const draft = stored({}, [
+        unit(),
+        unit({ key: "ally", listId: 2 }),
+        unit({ key: "second", listId: 2 }),
+        unit({ key: "more" }),
+      ]);
+      const storage = memory({ [KEY]: draft });
+      expect(problems, "two lists", draftLists(storage, "list"), [1, 2]);
+      expect(problems, "kept", storage.held.get(KEY), draft);
+      expect(problems, "no draft", draftLists(memory(), "list"), []);
+      expect(problems, "no storage", draftLists(null, "list"), []);
+      expect(problems, "storage refuses", draftLists(throwing, "list"), []);
+      for (const broken of ["{", "null", stored({ version: 2 })]) {
+        const held = memory({ [KEY]: broken });
+        expect(
+          problems,
+          `cannot be read: ${broken}`,
+          draftLists(held, "list"),
+          [],
+        );
+        expect(problems, `not removed: ${broken}`, held.held.get(KEY), broken);
+      }
+      expect(
+        problems,
+        "a list the page does not hold, then read",
+        readDraft(storage, "list", SAVED_AT, catalogues, gone),
+        null,
+      );
+      expect(problems, "removed by the read", storage.held.has(KEY), false);
       return problems;
     },
   },

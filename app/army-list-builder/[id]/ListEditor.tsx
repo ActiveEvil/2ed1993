@@ -1,15 +1,14 @@
 "use client";
 
+import { AlliesPicker } from "./AlliesPicker";
 import {
   type Change,
   type ChangeArmy,
   LINE_CLASS,
-  PickerLine,
+  PickerLines,
   ROW_CLASS,
   Reason,
   TakenRow,
-  lineReasons,
-  whyOff,
 } from "./EditorParts";
 import {
   BandWarnings,
@@ -21,12 +20,14 @@ import {
   HolderLinks,
   INDENTS,
   Labelled,
+  ListHead,
   SECTION_CLASS,
   UnitHead,
   figure,
   isFixedLine,
 } from "./ListParts";
 import { UnitOptions } from "./UnitOptions";
+import { readCatalogue } from "./read-catalogue";
 import { ListFields } from "@/app/army-list-builder/ListFields";
 import { ChipButton, MINUS } from "@/components/ChipButton";
 import {
@@ -42,8 +43,10 @@ import {
 import { replaceLocation } from "@/components/RouterHistory";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
+import type { AllyChooser } from "@/lib/ally-lists";
 import type { Catalogue } from "@/lib/catalogue";
 import {
+  draftLists,
   draftStorage,
   goneId,
   readDraft,
@@ -56,6 +59,7 @@ import {
   type CountLine,
   type GoneChoice,
   type ListDetails,
+  type ListSource,
   type TypedDetails,
   bandGroups,
   blockGroups,
@@ -133,7 +137,14 @@ import { type UnitTaken } from "@/lib/taken";
 import { clsx } from "clsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 const FOOT_CLASS = "flex items-baseline gap-x-3";
 const NAME_PAUSE = 200;
@@ -694,6 +705,7 @@ const Band: React.FC<{
   onCommander: (key: string | null) => void;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
+  picker?: React.ReactNode;
 }> = ({
   group,
   warnings,
@@ -711,6 +723,7 @@ const Band: React.FC<{
   onCommander,
   onRemoveUnit,
   onRemoveGone,
+  picker,
 }): React.JSX.Element => {
   const [open, setOpen] = useState(false);
   const moved = useRef(false);
@@ -728,80 +741,83 @@ const Band: React.FC<{
     setOpen(next);
   };
 
-  const blocks = [
-    ...group.units.map((unit) => (
-      <UnitBlock
-        key={unit.key}
-        unit={unit}
-        army={army}
-        list={list}
-        catalogues={catalogues}
-        price={blockPrice(prices, army, unit)}
-        prices={prices}
-        saved={was.get(unit.key)}
-        updated={updated.has(unit.key)}
-        goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
-        onChange={onChange}
-        onArmy={onArmy}
-        commander={commander}
-        onCommander={onCommander}
-        onRemoveUnit={onRemoveUnit}
-        onRemoveGone={onRemoveGone}
+  const unitBlock = (unit: UnitTaken) => (
+    <UnitBlock
+      unit={unit}
+      army={army}
+      list={list}
+      catalogues={catalogues}
+      price={blockPrice(prices, army, unit)}
+      prices={prices}
+      saved={was.get(unit.key)}
+      updated={updated.has(unit.key)}
+      goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
+      onChange={onChange}
+      onArmy={onArmy}
+      commander={commander}
+      onCommander={onCommander}
+      onRemoveUnit={onRemoveUnit}
+      onRemoveGone={onRemoveGone}
+    />
+  );
+  const goneBlock = (row: BandGroup["gone"][number]) => (
+    <>
+      <UnitHead
+        name={row.snapshot.name}
+        price={formatPoints(row.snapshot.total)}
       />
-    )),
-    ...group.gone.map((row) => (
-      <>
-        <UnitHead
-          name={row.snapshot.name}
-          price={formatPoints(row.snapshot.total)}
-        />
-        <p className={ROW_CLASS}>
-          {goneNote(
-            armyListName(catalogues, list, row.row.army_list_id),
-            row.snapshot.name,
-          )}
-        </p>
-        <div className={FOOT_CLASS}>
-          <span className="grow" />
-          <button
-            type="button"
-            aria-label={`Remove ${row.snapshot.name}`}
-            onClick={() => onRemoveGone(row)}
-            className={TEXT_BUTTON_CLASS}
-          >
-            Remove
-          </button>
-        </div>
-      </>
-    )),
-  ];
-  const keys = [
-    ...group.units.map((unit) => unit.key),
-    ...group.gone.map((row) => row.unitId),
-  ];
+      <p className={ROW_CLASS}>
+        {goneNote(
+          armyListName(catalogues, list, row.row.army_list_id),
+          row.snapshot.name,
+        )}
+      </p>
+      <div className={FOOT_CLASS}>
+        <span className="grow" />
+        <button
+          type="button"
+          aria-label={`Remove ${row.snapshot.name}`}
+          onClick={() => onRemoveGone(row)}
+          className={TEXT_BUTTON_CLASS}
+        >
+          Remove
+        </button>
+      </div>
+    </>
+  );
+  const blocks = group.units.length + group.gone.length;
 
   return (
     <section className="border-t-4 border-frame">
       <SectionBar as="h2" title={group.name} note={group.note} />
       <BandWarnings warnings={warnings} />
-      {blocks.map((block, index) => {
-        const live = index < group.units.length;
-        return (
-          <BlockFrame
-            key={keys[index]}
-            unitKey={live ? keys[index] : null}
-            first={index === 0}
-          >
-            {block}
-          </BlockFrame>
-        );
-      })}
-      {group.lines.length > 0 &&
+      {(group.key === "allies" ? group.lists : [group]).map((held, at) => (
+        <Fragment key={"listId" in held ? held.listId : held.key}>
+          {"listId" in held && (
+            <ListHead name={held.name} note={held.note} first={at === 0} />
+          )}
+          {held.units.map((unit, index) => (
+            <BlockFrame key={unit.key} unitKey={unit.key} first={index === 0}>
+              {unitBlock(unit)}
+            </BlockFrame>
+          ))}
+          {held.gone.map((row, index) => (
+            <BlockFrame
+              key={row.unitId}
+              unitKey={null}
+              first={held.units.length + index === 0}
+            >
+              {goneBlock(row)}
+            </BlockFrame>
+          ))}
+        </Fragment>
+      ))}
+      {(group.lines.length > 0 || picker) &&
         (open ? (
           <div
             className={clsx(
               "flex flex-col gap-2 px-4 md:px-8 py-4",
-              blocks.length > 0 && "border-t-4 border-frame",
+              blocks > 0 && "border-t-4 border-frame",
             )}
           >
             <div className="flex justify-between items-center gap-4">
@@ -820,61 +836,21 @@ const Band: React.FC<{
                 Close
               </button>
             </div>
-            <ul className="flex flex-col gap-1">
-              {group.lines.flatMap((line) =>
-                line.grades
-                  ? [
-                      <PickerLine
-                        key={line.entryId}
-                        name={line.name}
-                        source={line.source}
-                        allowance={line.allowance}
-                        disabled={Boolean(line.disabled || line.held)}
-                        why={whyOff(line)}
-                        held={line.held}
-                        reasonId={`reason-${group.key}-${line.entryId}`}
-                      />,
-                      ...line.grades.map((grade) => (
-                        <PickerLine
-                          key={`${line.entryId}-${grade.profileId}`}
-                          name={grade.name}
-                          price={grade.price}
-                          indented
-                          reasons={lineReasons(
-                            `reason-${group.key}-${line.entryId}`,
-                            line,
-                          )}
-                          disabled={Boolean(line.disabled || line.held)}
-                          onAdd={() => onAdd(line.entryId, grade.profileId)}
-                        />
-                      )),
-                    ]
-                  : [
-                      <PickerLine
-                        key={line.entryId}
-                        name={line.name}
-                        source={line.source}
-                        allowance={line.allowance}
-                        price={line.price}
-                        disabled={Boolean(line.disabled || line.held)}
-                        why={whyOff(line)}
-                        held={line.held}
-                        reasonId={`reason-${group.key}-${line.entryId}`}
-                        reasons={lineReasons(
-                          `reason-${group.key}-${line.entryId}`,
-                          line,
-                        )}
-                        onAdd={() => onAdd(line.entryId)}
-                      />,
-                    ],
-              )}
-            </ul>
+            {picker ?? (
+              <ul className="flex flex-col gap-1">
+                <PickerLines
+                  lines={group.lines}
+                  reasonPrefix={`reason-${group.key}`}
+                  onAdd={onAdd}
+                />
+              </ul>
+            )}
           </div>
         ) : (
           <div
             className={clsx(
               "px-4 md:px-8 py-4",
-              blocks.length > 0 && "border-t-4 border-frame",
+              blocks > 0 && "border-t-4 border-frame",
             )}
           >
             <button
@@ -947,6 +923,8 @@ export const ListEditor: React.FC<{
   updated: string[];
   snapshots: [string, { total: number }][];
   catalogues: [number, Catalogue][];
+  allies: AllyChooser;
+  redirects: number;
 }> = (props): React.JSX.Element => {
   const router = useRouter();
 
@@ -957,8 +935,33 @@ export const ListEditor: React.FC<{
     () => ({ ...props.list, ...details }),
     [props.list, details],
   );
-  const [catalogues] = useState<ReadonlyMap<number, Catalogue>>(
+  const [catalogues, setCatalogues] = useState<ReadonlyMap<number, Catalogue>>(
     () => new Map(props.catalogues),
+  );
+  const known = useRef(catalogues);
+  const reading = useRef(new Map<number, Promise<boolean>>());
+  const { redirects } = props;
+  // LB-315
+  const hold = useCallback(
+    (listId: number): Promise<boolean> => {
+      if (known.current.has(listId)) return Promise.resolve(true);
+      const running = reading.current.get(listId);
+      if (running) return running;
+      const next = readCatalogue(listId, redirects)
+        .then(
+          (catalogue) => {
+            if (!catalogue) return false;
+            known.current = new Map(known.current).set(listId, catalogue);
+            setCatalogues(known.current);
+            return true;
+          },
+          () => false,
+        )
+        .finally(() => reading.current.delete(listId));
+      reading.current.set(listId, next);
+      return next;
+    },
+    [redirects],
   );
   const [units, setUnits] = useState<UnitTaken[]>(() =>
     props.units.map((unit) => inPanelOrder(catalogues, unit)),
@@ -1006,29 +1009,50 @@ export const ListEditor: React.FC<{
   };
 
   useEffect(() => {
-    const draft = readDraft(
-      draftStorage(),
-      list.id,
-      loaded.savedAt,
-      catalogues,
-      loaded.gone,
+    const storage = draftStorage();
+    const apply = () => {
+      const draft = readDraft(
+        storage,
+        list.id,
+        loaded.savedAt,
+        known.current,
+        loaded.gone,
+      );
+      if (!draft) return;
+      const kept = new Set(draft.gone);
+      changes.current += 1;
+      setUnits(draft.units);
+      setNominated(draft.commander ?? null);
+      setDetails((typed) => ({
+        name: draft.name ?? typed.name,
+        pointsLimit: draft.pointsLimit ?? typed.pointsLimit,
+        includeWhiteDwarf: draft.includeWhiteDwarf ?? typed.includeWhiteDwarf,
+        includeCitadelJournal:
+          draft.includeCitadelJournal ?? typed.includeCitadelJournal,
+      }));
+      setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
+      setUnsaved(true);
+    };
+    const wanted = draftLists(storage, list.id).filter(
+      (listId) => !known.current.has(listId),
     );
-    if (!draft) return;
-    const kept = new Set(draft.gone);
-    changes.current += 1;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the draft is browser-only, so it is read after hydration
-    setUnits(draft.units);
-    setNominated(draft.commander ?? null);
-    setDetails((held) => ({
-      name: draft.name ?? held.name,
-      pointsLimit: draft.pointsLimit ?? held.pointsLimit,
-      includeWhiteDwarf: draft.includeWhiteDwarf ?? held.includeWhiteDwarf,
-      includeCitadelJournal:
-        draft.includeCitadelJournal ?? held.includeCitadelJournal,
-    }));
-    setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
-    setUnsaved(true);
-  }, [catalogues, list.id, loaded]);
+    if (wanted.length === 0) {
+      apply();
+      return;
+    }
+    let live = true;
+    Promise.all(wanted.map(hold)).then((read) => {
+      if (!live) return;
+      if (read.every(Boolean)) {
+        apply();
+      } else {
+        setNote("The army list could not be read.");
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [hold, list.id, loaded]);
 
   useEffect(() => {
     if (!unsaved) return;
@@ -1045,9 +1069,11 @@ export const ListEditor: React.FC<{
     () => priceList(catalogues, units),
     [catalogues, units],
   );
+  const offersAllies =
+    props.allies.named.length + props.allies.other.length > 0;
   const groups = useMemo(
-    () => bandGroups(catalogues, list, units, gone, prices),
-    [catalogues, list, prices, units, gone],
+    () => bandGroups(catalogues, list, units, gone, prices, offersAllies),
+    [catalogues, list, prices, units, gone, offersAllies],
   );
   const army = useMemo(() => orderForSaving(groups), [groups]);
   // LB-285
@@ -1123,7 +1149,7 @@ export const ListEditor: React.FC<{
     }
   }, [units]);
 
-  const add = (entryId: number, grade?: number) => {
+  const add = (entryId: number, grade?: number, from?: ListSource) => {
     const unit = unitToAdd(
       catalogues,
       list,
@@ -1131,6 +1157,7 @@ export const ListEditor: React.FC<{
       grade,
       crypto.randomUUID(),
       army,
+      from,
     );
     if (!unit) return;
     landing.current = unit.key;
@@ -1454,6 +1481,19 @@ export const ListEditor: React.FC<{
           onCommander={nominate}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}
+          picker={
+            group.key === "allies" && offersAllies ? (
+              <AlliesPicker
+                chooser={props.allies}
+                host={armyListName(catalogues, list, list.armyListId)}
+                list={list}
+                catalogues={catalogues}
+                army={army}
+                onHold={hold}
+                onAdd={add}
+              />
+            ) : undefined
+          }
         />
       ))}
     </>

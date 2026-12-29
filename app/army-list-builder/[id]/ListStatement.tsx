@@ -10,6 +10,7 @@ import {
   INDENTS,
   LABEL_CLASS,
   Labelled,
+  ListHead,
   PLAIN_CLASS,
   PLAIN_LINE_CLASS,
   SECTION_CLASS,
@@ -56,6 +57,7 @@ import { type SavedList, priceNotes } from "@/lib/saved-list";
 import type { UnitTaken } from "@/lib/taken";
 import { clsx } from "clsx";
 import Link from "next/link";
+import { Fragment } from "react";
 
 type Shown = {
   army: UnitTaken[];
@@ -196,34 +198,45 @@ const StatedBand: React.FC<
   <section className="border-t-4 border-frame">
     <SectionBar as="h2" title={group.name} note={group.note} />
     <BandWarnings warnings={warnings} />
-    {group.units.map((unit, index) => (
-      <BlockFrame key={unit.key} unitKey={unit.key} first={index === 0}>
-        <StatedUnit
-          {...shown}
-          unit={unit}
-          saved={was.get(unit.key)}
-          updated={updated.has(unit.key)}
-          goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
-        />
-      </BlockFrame>
-    ))}
-    {group.gone.map((row, index) => (
-      <BlockFrame
-        key={row.unitId}
-        unitKey={null}
-        first={group.units.length + index === 0}
-      >
-        <UnitHead
-          name={row.snapshot.name}
-          price={formatPoints(row.snapshot.total)}
-        />
-        <p className={PLAIN_CLASS}>
-          {goneNote(
-            armyListName(shown.catalogues, shown.list, row.row.army_list_id),
-            row.snapshot.name,
-          )}
-        </p>
-      </BlockFrame>
+    {(group.key === "allies" ? group.lists : [group]).map((held, at) => (
+      <Fragment key={"listId" in held ? held.listId : held.key}>
+        {"listId" in held && (
+          <ListHead name={held.name} note={held.note} first={at === 0} />
+        )}
+        {held.units.map((unit, index) => (
+          <BlockFrame key={unit.key} unitKey={unit.key} first={index === 0}>
+            <StatedUnit
+              {...shown}
+              unit={unit}
+              saved={was.get(unit.key)}
+              updated={updated.has(unit.key)}
+              goneChoices={goneChoices.filter((row) => row.unitId === unit.key)}
+            />
+          </BlockFrame>
+        ))}
+        {held.gone.map((row, index) => (
+          <BlockFrame
+            key={row.unitId}
+            unitKey={null}
+            first={held.units.length + index === 0}
+          >
+            <UnitHead
+              name={row.snapshot.name}
+              price={formatPoints(row.snapshot.total)}
+            />
+            <p className={PLAIN_CLASS}>
+              {goneNote(
+                armyListName(
+                  shown.catalogues,
+                  shown.list,
+                  row.row.army_list_id,
+                ),
+                row.snapshot.name,
+              )}
+            </p>
+          </BlockFrame>
+        ))}
+      </Fragment>
     ))}
   </section>
 );

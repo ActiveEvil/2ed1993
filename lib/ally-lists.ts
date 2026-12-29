@@ -1,4 +1,5 @@
 import type { Catalogue } from "@/lib/catalogue";
+import { publishedLabel } from "@/lib/dates";
 
 type AllyRow = Pick<
   Catalogue["allies"][number],
@@ -19,6 +20,24 @@ export type AllyLists = {
   looted: OpenedList[];
   other: number[];
 };
+
+export type ChooserRow = AllyListRow & {
+  name: string;
+  faction: string;
+  published_year: number | null;
+  published_month: number | null;
+};
+
+export type OfferedList = {
+  id: number;
+  name: string;
+  published: string | null;
+  allyId: number | null;
+};
+
+export type OfferedFaction = { name: string; lists: OfferedList[] };
+
+export type AllyChooser = { named: OfferedFaction[]; other: OfferedFaction[] };
 
 const LOOTED = "looted";
 
@@ -54,5 +73,44 @@ export function allyLists(
           !named.some((opened) => opened.listId === list.id),
       )
       .map((list) => list.id),
+  };
+}
+
+const latestFirst = (a: number | null, b: number | null) =>
+  a === b ? 0 : a === null ? 1 : b === null ? -1 : b - a;
+
+// LB-306
+export function allyChooser(
+  opened: AllyLists,
+  lists: ChooserRow[],
+): AllyChooser {
+  const byFaction = (offered: { listId: number; allyId: number | null }[]) => {
+    const rows = offered.flatMap((each) => {
+      const row = lists.find((list) => list.id === each.listId);
+      return row ? [{ ...row, allyId: each.allyId }] : [];
+    });
+    return [...new Set(rows.map((row) => row.faction_id))]
+      .map((factionId) => rows.filter((row) => row.faction_id === factionId))
+      .map((held) => ({
+        name: held[0].faction,
+        lists: held
+          .sort(
+            (a, b) =>
+              latestFirst(a.published_year, b.published_year) ||
+              latestFirst(a.published_month, b.published_month) ||
+              a.name.localeCompare(b.name, "en-GB"),
+          )
+          .map((row) => ({
+            id: row.id,
+            name: row.name,
+            published: publishedLabel(row.published_year, row.published_month),
+            allyId: row.allyId,
+          })),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
+  };
+  return {
+    named: byFaction(opened.named),
+    other: byFaction(opened.other.map((listId) => ({ listId, allyId: null }))),
   };
 }
