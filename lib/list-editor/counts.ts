@@ -1,10 +1,12 @@
 import { FIRST_BATTLE_PACK, SECOND_BATTLE_PACK } from "./constants";
-import { entryOf, profilesOf } from "./names";
+import { SUPPORT_TYPE, entryOf, profilesOf, standingOf } from "./names";
 import { settleSets } from "./sets";
 import { type Catalogues, type CountField, type CountLine } from "./types";
+import { byId } from "@/lib/catalogue";
 import { DASH, TIMES } from "@/lib/option-scope";
 import { BASIS, sum } from "@/lib/pricing";
 import { mountOption } from "@/lib/requirements";
+import type { SavedList } from "@/lib/saved-list";
 import { type UnitTaken } from "@/lib/taken";
 
 export function countFields(
@@ -125,14 +127,41 @@ export function battlePackLines(
   ];
 }
 
+// LB-316
+function lootCrew(
+  catalogues: Catalogues,
+  list: SavedList | undefined,
+  unit: UnitTaken,
+): string | null {
+  if (!list || standingOf(catalogues, list, unit) !== "loot") {
+    return null;
+  }
+  const ofSupport = (listId: number, unitId: number | undefined) => {
+    const row = byId(catalogues.get(listId), "units", unitId);
+    return row?.unit_type_id === SUPPORT_TYPE ? row : undefined;
+  };
+  if (!ofSupport(unit.listId, entryOf(catalogues, unit)?.unit_id)) {
+    return null;
+  }
+  const crew = (catalogues.get(list.armyListId)?.entries ?? [])
+    .filter((entry) => entry.profile_reference_only)
+    .flatMap((entry) => ofSupport(list.armyListId, entry.unit_id) ?? [])[0];
+  return (
+    [...(crew?.unit_profiles ?? [])].sort((a, b) => a.position - b.position)[0]
+      ?.name ?? null
+  );
+}
+
 export function modelsLine(
   catalogues: Catalogues,
   unit: UnitTaken,
+  list?: SavedList,
 ): string | null {
   const entry = entryOf(catalogues, unit);
   if (entry?.points_basis_id === BASIS.seeDatafax) {
     return null;
   }
+  const crew = lootCrew(catalogues, list, unit);
   const stepped = new Set(
     countFields(catalogues, unit).map((field) => field.profileId),
   );
@@ -141,7 +170,7 @@ export function modelsLine(
       (profile) =>
         !stepped.has(profile.id) && (unit.models[profile.id] ?? 0) > 0,
     )
-    .map((profile) => `${profile.name} ×${unit.models[profile.id]}`)
+    .map((profile) => `${crew ?? profile.name} ×${unit.models[profile.id]}`)
     .join(", ");
   return line === "" ? null : line;
 }

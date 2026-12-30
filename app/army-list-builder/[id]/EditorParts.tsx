@@ -10,7 +10,7 @@ import {
 import { ChipButton, MINUS } from "@/components/ChipButton";
 import { TEXT_BUTTON_CLASS } from "@/components/Controls";
 import { MagazineMark } from "@/components/Heading";
-import { type OfferedLine } from "@/lib/list-editor";
+import { type ListSource, type OfferedLine } from "@/lib/list-editor";
 import { TIMES } from "@/lib/option-scope";
 import { type UnitTaken } from "@/lib/taken";
 import { clsx } from "clsx";
@@ -115,7 +115,7 @@ export const lineReasons = (reasonId: string, line: OfferedLine) =>
 export const PickerLines: React.FC<{
   lines: OfferedLine[];
   reasonPrefix: string;
-  onAdd: (entryId: number, grade?: number) => void;
+  onAdd: (entryId: number, grade?: number, from?: ListSource) => void;
 }> = ({ lines, reasonPrefix, onAdd }): React.JSX.Element => (
   <>
     {lines.flatMap((line) => {
@@ -140,7 +140,7 @@ export const PickerLines: React.FC<{
                 indented
                 reasons={lineReasons(reasonId, line)}
                 disabled={Boolean(line.disabled || line.held)}
-                onAdd={() => onAdd(line.entryId, grade.profileId)}
+                onAdd={() => onAdd(line.entryId, grade.profileId, line.from)}
               />
             )),
           ]
@@ -156,7 +156,7 @@ export const PickerLines: React.FC<{
               held={line.held}
               reasonId={reasonId}
               reasons={lineReasons(reasonId, line)}
-              onAdd={() => onAdd(line.entryId)}
+              onAdd={() => onAdd(line.entryId, undefined, line.from)}
             />,
           ];
     })}

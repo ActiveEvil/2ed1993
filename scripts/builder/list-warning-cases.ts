@@ -1731,7 +1731,7 @@ export const listWarningCases: ListEditorCase[] = [
   {
     id: "LE-308",
     label:
-      "loot stands in Support after the host's own units, in a group named for its list; the same list's units taken as allies stand in Allies",
+      "loot stands in Support after the host's own units, in name order under no head; the same list's units taken as allies stand in Allies",
     source: "LB-309, LB-304",
     run: () => {
       const problems: string[] = [];
@@ -1740,9 +1740,9 @@ export const listWarningCases: ListEditorCase[] = [
       const loot = through(LOOTS_MACHINES, [wagon, gun]);
       const groups = grouped(21, [mek, ...loot, second, tank]);
       expect(problems, "Support", standingIn(groups, "Support"), {
-        units: [tank.key, wagon.key, gun.key],
+        units: [tank.key, gun.key, wagon.key],
         gone: [],
-        lists: [[25, "Codex: Machines", null, [wagon.key, gun.key], []]],
+        lists: [],
       });
       expect(problems, "Allies", standingIn(groups, "Allies"), {
         units: [mek.key, second.key],
@@ -1789,7 +1789,7 @@ export const listWarningCases: ListEditorCase[] = [
       expect(problems, "Support", standingIn(groups, "Support"), {
         units: [tank.key],
         gone: ["loot"],
-        lists: [[25, "Codex: Machines", null, [], ["loot"]]],
+        lists: [],
       });
       expect(problems, "Allies", standingIn(groups, "Allies"), {
         units: [],
@@ -2365,6 +2365,53 @@ export const listWarningCases: ListEditorCase[] = [
         breaches: [[250, 261]],
         unchecked: [],
       });
+      return problems;
+    },
+  },
+  {
+    id: "LE-326",
+    label:
+      "Support's blocks are the host's own and then the loot by name, two of one name in the order held, under no head; its removed units are the host's own and then the loot's; its head counts them all",
+    source: "LB-309 · Later",
+    run: () => {
+      const problems: string[] = [];
+      const [tank] = taking(21, [2104]);
+      const [second, gun, first, engine] = through(
+        LOOTS_MACHINES,
+        taking(25, [2502, 2503, 2502, 2504]),
+      );
+      const own = goneUnit("own", "Support", 40, { army_list_id: 21 });
+      const loot = goneUnit("loot", "Squads", 300, {
+        army_list_id: 25,
+        ally_id: LOOTS_MACHINES,
+      });
+      const groups = grouped(
+        21,
+        [second, gun, tank, first, engine],
+        [loot, own],
+      );
+      expect(problems, "Support", standingIn(groups, "Support"), {
+        units: [tank.key, engine.key, gun.key, second.key, first.key],
+        gone: ["own", "loot"],
+        lists: [],
+      });
+      expect(problems, "head", heads(groups)[2], [
+        "Support",
+        "7 units · 675pts · limit 500pts",
+      ]);
+      expect(
+        problems,
+        "no Allies",
+        heads(groups).map(([name]) => name),
+        ["Characters", "Squads", "Support", "Auxilia"],
+      );
+      expect(problems, "the order saved", orderOf(groups), [
+        tank.key,
+        engine.key,
+        gun.key,
+        second.key,
+        first.key,
+      ]);
       return problems;
     },
   },

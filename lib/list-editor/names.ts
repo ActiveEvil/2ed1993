@@ -22,8 +22,33 @@ export const unitName = (catalogues: Catalogues, unit: UnitTaken): string =>
   byId(catalogues.get(unit.listId), "units", entryOf(catalogues, unit)?.unit_id)
     ?.name ?? "";
 
-const hasBlock = (unit: UnitTaken) =>
+export const hasBlock = (unit: UnitTaken) =>
   unit.mountFor === undefined && unit.transportFor === undefined;
+
+export const SUPPORT_BAND = "Support";
+
+export const SUPPORT_TYPE = 7;
+
+export type Standing = "host" | "loot" | "ally";
+
+// LB-304, LB-309
+export function standingOf(
+  catalogues: Catalogues,
+  list: SavedList,
+  from: { listId: number; allyId?: number | null },
+): Standing {
+  if (from.listId === list.armyListId) {
+    return "host";
+  }
+  const host = catalogues.get(list.armyListId);
+  return from.allyId != null &&
+    host?.allies.some(
+      (row) => row.id === from.allyId && row.mode === "looted",
+    ) &&
+    host.bands.some((band) => band.category === SUPPORT_BAND)
+    ? "loot"
+    : "ally";
+}
 
 // LB-277
 export function unitNumber(

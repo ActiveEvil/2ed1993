@@ -26,6 +26,7 @@ export type OfferedLine = {
   grades?: OfferedGrade[];
   disabled?: { initials: string; why: string };
   held?: HeldCard[];
+  from?: ListSource;
 };
 
 export type ListSource = {

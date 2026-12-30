@@ -63,6 +63,7 @@ import {
   listChoicesToMake,
   listTotal,
   loadDatafax,
+  lootLines,
   modelsLine,
   battlePackLines,
   splitPack,
@@ -15831,6 +15832,464 @@ const otherListCases: ListEditorCase[] = [
   },
 ];
 
+const VEHICLE = 3;
+const WEAPON = 7;
+
+const lootHead = (
+  id: number,
+  name: string,
+  factionId: number,
+  faction: string,
+  parent: number | null = null,
+) => ({
+  list: {
+    id,
+    name,
+    faction_id: factionId,
+    factions: {
+      id: factionId,
+      name: faction,
+      slug: faction.toLowerCase(),
+      parent_faction_id: parent,
+    },
+  },
+});
+
+const lootVehicle = (
+  id: number,
+  name: string,
+  points: number,
+  rest: object = {},
+) =>
+  unitRow(id, name, profiles([]), {
+    unit_type_id: VEHICLE,
+    datafaxes: { id, points, motive_type_id: null },
+    ...rest,
+  });
+
+const lootWeapon = (id: number, name: string, crew: number) =>
+  unitRow(id, name, profiles([[id * 10, "Servitor", crew, crew]]), {
+    unit_type_id: WEAPON,
+  });
+
+const lootFax = (unitId: number, bands: number[], rest: object[] = []) =>
+  bands.map((band, index) =>
+    entry(unitId * 10 + index, band, unitId, SEE_DATAFAX, null, {
+      unit_id: unitId,
+      ...rest[index],
+    }),
+  );
+
+const lootRow = (id: number, ally_faction_id: number) => ({
+  id,
+  ally_faction_id,
+  ally_army_list_id: null,
+  display: true,
+  mode: "looted",
+  position: id,
+});
+
+const LOOT_WEAPONS = [{ id: 1, name: "Lascannon", category_id: null }];
+
+const TANK = lootVehicle(9001, "Tank", 200);
+const MARINE_SKIMMER = lootVehicle(9012, "Skimmer", 55);
+
+const lootCatalogues = new Map([
+  [
+    301,
+    offerCatalogue(301, 0, {
+      ...lootHead(301, "Codex: Raiders", 30, "Raiders"),
+      bands: [
+        { id: 3011, category: "Mobs", position: 1 },
+        { id: 3012, category: "Support", position: 2 },
+      ],
+      entries: [
+        entry(30101, 3012, 1, SEE_DATAFAX, null, { unit_id: 9101 }),
+        entry(30102, 3012, 2, PER_ENTRY, 0, {
+          unit_id: 9102,
+          profile_reference_only: true,
+        }),
+      ],
+      units: [
+        lootVehicle(9101, "Tank", 120),
+        unitRow(
+          9102,
+          "Vehicle Crew",
+          profiles([
+            [91021, "Ork", 1, null],
+            [91022, "Snotling", 1, null],
+          ]).reverse(),
+          { unit_type_id: WEAPON },
+        ),
+      ],
+      weapons: LOOT_WEAPONS,
+      datafaxWeapons: [fax(91011, 9101, 1, 0, { targeter: true })],
+      allies: [lootRow(71, 31), lootRow(72, 32)],
+    }),
+  ],
+  [
+    302,
+    offerCatalogue(302, 0, {
+      ...lootHead(302, "Codex: Guard", 31, "Guard"),
+      bands: [
+        { id: 3021, category: "Battle Line", position: 1 },
+        { id: 3022, category: "Support", position: 2 },
+      ],
+      entries: [
+        ...lootFax(9001, [3021], [{ allowance_max: 3 }]),
+        ...lootFax(9002, [3022]),
+        entry(90030, 3022, 3, PER_ENTRY, 9, { unit_id: 9003 }),
+        ...lootFax(9004, [3022]),
+        entry(90050, 3021, 5, PER_ENTRY, 90, { unit_id: 9005 }),
+        entry(90060, 3021, 6, PER_ENTRY, 100, { unit_id: 9006 }),
+        entry(90070, 3022, 7, PER_ENTRY, 0, {
+          unit_id: 9007,
+          profile_reference_only: true,
+        }),
+        ...lootFax(9008, [3022], [{ requires_rider: true }]),
+      ],
+      units: [
+        TANK,
+        lootVehicle(9002, "Skimmer", 50),
+        lootWeapon(9003, "Field Gun", 1),
+        lootVehicle(9004, "Old Ironsides", 150, { named_character: true }),
+        unitRow(9005, "Captain", profiles([[90051, "Captain", 1, 1]]), {
+          unit_type_id: 1,
+        }),
+        unitRow(9006, "Squad", profiles([[90061, "Trooper", 5, 5]]), {
+          unit_type_id: 2,
+        }),
+        unitRow(9007, "Vehicle Crew", profiles([[90071, "Trooper", 1, null]]), {
+          unit_type_id: WEAPON,
+        }),
+        lootVehicle(9008, "Bike", 30),
+      ],
+      weapons: LOOT_WEAPONS,
+      datafaxWeapons: [fax(90011, 9001, 1, 0, { targeter: true })],
+    }),
+  ],
+  [
+    303,
+    offerCatalogue(303, 0, {
+      ...lootHead(303, "Codex: Marines", 32, "Marines"),
+      bands: [{ id: 3032, category: "Support", position: 1 }],
+      entries: [
+        ...lootFax(9001, [3032]).map((row) => ({ ...row, id: 90019 })),
+        ...lootFax(9012, [3032]),
+        entry(90130, 3032, 3, PER_ENTRY, 9, { unit_id: 9013 }),
+        entry(90140, 3032, 4, PER_ENTRY, 73, { unit_id: 9014 }),
+        ...lootFax(9015, [3032]),
+      ],
+      units: [
+        TANK,
+        MARINE_SKIMMER,
+        lootWeapon(9013, "Field Gun", 1),
+        lootWeapon(9014, "Laser", 2),
+        lootVehicle(9015, "Carrier", 60, { source: "White Dwarf 200" }),
+      ],
+      weapons: LOOT_WEAPONS,
+      datafaxWeapons: [
+        fax(90011, 9001, 1, 0, { targeter: true }),
+        fax(90151, 9015, 1, 0),
+      ],
+    }),
+  ],
+  [
+    304,
+    offerCatalogue(304, 0, {
+      ...lootHead(304, "Codex: Wolves", 33, "Wolves", 32),
+      bands: [{ id: 3042, category: "Support", position: 1 }],
+      entries: lootFax(9012, [3042]).map((row) => ({ ...row, id: 90129 })),
+      units: [MARINE_SKIMMER],
+    }),
+  ],
+]);
+
+const LOOTED = [
+  { listId: 304, allyId: 72 },
+  { listId: 302, allyId: 71 },
+  { listId: 303, allyId: 72 },
+];
+
+const lootHost = listOf({ armyListId: 301, includeWhiteDwarf: false });
+
+const lootUnit = (
+  listId: number,
+  entryId: number,
+  allyId: number | null,
+  loot = allyId !== null,
+) => {
+  const unit = unitToAdd(
+    lootCatalogues,
+    lootHost,
+    entryId,
+    undefined,
+    `unit-${entryId}`,
+    [],
+    listId === 301 ? undefined : { listId, allyId, loot },
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+};
+
+const lootCases: ListEditorCase[] = [
+  {
+    id: "LE-321",
+    label:
+      "the loot's lines: a unit sold by two looted lists is one line with the lower list's entry and ally row; two of one name with datafaxes are two, each with its faction; two of one name with none are one; they stand in name order, and the host's own lines are as built",
+    source: "LB-309 · Later, LB-312",
+    run: () => {
+      const problems: string[] = [];
+      const lines = lootLines(lootCatalogues, lootHost, LOOTED);
+      expect(
+        problems,
+        "lines",
+        lines.map((line) => [
+          line.name,
+          line.allowance,
+          line.price,
+          line.entryId,
+          line.from && [line.from.listId, line.from.allyId, line.from.loot],
+        ]),
+        [
+          ["Carrier", null, "60pts", 90150, [303, 72, true]],
+          ["Field Gun", null, "9pts", 90030, [302, 71, true]],
+          ["Laser", null, "73pts", 90140, [303, 72, true]],
+          ["Skimmer", "Guard", "50pts", 90020, [302, 71, true]],
+          ["Skimmer", "Marines", "55pts", 90120, [303, 72, true]],
+          ["Tank", "0–3", "200pts", 90010, [302, 71, true]],
+        ],
+      );
+      expect(
+        problems,
+        "the magazine's state",
+        lines.map((line) => line.disabled?.initials ?? null),
+        ["WD", null, null, null, null, null],
+      );
+      expect(
+        problems,
+        "as offered from its list",
+        lines.map((line) => JSON.stringify({ ...line, allowance: null })),
+        lines.map((line) =>
+          JSON.stringify({
+            ...offeredBands(lootCatalogues, lootHost, line.from!)
+              .flatMap((band) => band.lines)
+              .find((each) => each.entryId === line.entryId),
+            allowance: null,
+            from: line.from,
+          }),
+        ),
+      );
+      expect(
+        problems,
+        "the host's own",
+        offeredLines(lootCatalogues, lootHost, 3012).map((line) => [
+          line.name,
+          line.entryId,
+          line.from ?? null,
+        ]),
+        [["Tank", 30101, null]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-322",
+    label:
+      "no loot line is given while a looted list's catalogue is not held, or on a host with no looted list",
+    source: "LB-309 · Later, LB-315",
+    run: () => {
+      const problems: string[] = [];
+      const without = (listId: number) =>
+        new Map([...lootCatalogues].filter(([id]) => id !== listId));
+      for (const listId of [302, 303, 304]) {
+        expect(
+          problems,
+          `without ${listId}`,
+          lootLines(without(listId), lootHost, LOOTED),
+          [],
+        );
+      }
+      expect(
+        problems,
+        "no looted list",
+        lootLines(lootCatalogues, lootHost, []),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-323",
+    label:
+      "a unit made from a loot line is of the line's list and carries the line's ally row",
+    source: "LB-309 · Later",
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "made",
+        lootLines(lootCatalogues, lootHost, LOOTED)
+          .filter((line) => !line.disabled)
+          .map((line) => {
+            const unit = unitToAdd(
+              lootCatalogues,
+              lootHost,
+              line.entryId,
+              undefined,
+              "made",
+              [],
+              line.from,
+            );
+            return unit && [line.name, unit.listId, unit.entryId, unit.allyId];
+          }),
+        [
+          ["Field Gun", 302, 90030, 71],
+          ["Laser", 303, 90140, 72],
+          ["Skimmer", 302, 90020, 71],
+          ["Skimmer", 303, 90120, 72],
+          ["Tank", 302, 90010, 71],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-324",
+    label:
+      "a looted unit's block says it is crewed by Orks under Special, and that it carries no Targeter where its datafax fits one or it is a support weapon; an ally, the host's own vehicle and a ride say neither",
+    source: "LB-311 · Later, LB-311 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      const special = (unit: UnitTaken, commander: string | null = null) =>
+        blockGroups(
+          lootCatalogues,
+          lootHost,
+          unit,
+          priceList(lootCatalogues, [unit]).units[0],
+          [unit],
+          new Map(),
+          commander,
+        )
+          .filter((group) => group.label === "Special")
+          .flatMap((group) =>
+            group.lines.map((line) =>
+              line.kind === "plain" ? line.label : line.kind,
+            ),
+          );
+      const kinds = [
+        ["a Targeter on the datafax", 302, 90010, 71],
+        ["a datafax with none", 303, 90150, 72],
+        ["a support weapon", 303, 90140, 72],
+      ] as const;
+      expect(
+        problems,
+        "loot",
+        kinds.map(([, listId, entryId, allyId]) =>
+          special(lootUnit(listId, entryId, allyId)),
+        ),
+        [
+          ["Crewed by Orks. Carries no Targeter."],
+          ["Crewed by Orks."],
+          ["Crewed by Orks. Carries no Targeter."],
+        ],
+      );
+      for (const [what, listId, entryId] of kinds) {
+        expect(
+          problems,
+          `an ally, ${what}`,
+          special(lootUnit(listId, entryId, null)),
+          [],
+        );
+      }
+      expect(
+        problems,
+        "through a row that does not loot",
+        special({ ...lootUnit(302, 90010, null), allyId: 99 }),
+        [],
+      );
+      expect(
+        problems,
+        "the host's own",
+        special(lootUnit(301, 30101, null)),
+        [],
+      );
+      const tank = lootUnit(302, 90010, 71);
+      expect(
+        problems,
+        "a ride",
+        special({ ...tank, transportFor: "rider" }),
+        [],
+      );
+      expect(problems, "before the Commander's", special(tank, tank.key), [
+        "Crewed by Orks. Carries no Targeter.",
+        "Commands the army.",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-325",
+    label:
+      "a looted support weapon's crew is named by the first profile of the host's Vehicle Crew in its own number; as an ally, or on a host with no Vehicle Crew, it keeps its own",
+    source: "LB-316",
+    run: () => {
+      const problems: string[] = [];
+      const laser = lootUnit(303, 90140, 72);
+      expect(
+        problems,
+        "loot",
+        modelsLine(lootCatalogues, laser, lootHost),
+        "Ork ×2",
+      );
+      expect(
+        problems,
+        "one crew",
+        modelsLine(lootCatalogues, lootUnit(302, 90030, 71), lootHost),
+        "Ork ×1",
+      );
+      expect(
+        problems,
+        "an ally",
+        modelsLine(lootCatalogues, lootUnit(303, 90140, null), lootHost),
+        "Servitor ×2",
+      );
+      expect(
+        problems,
+        "no list given",
+        modelsLine(lootCatalogues, laser),
+        "Servitor ×2",
+      );
+      const host = lootCatalogues.get(301);
+      const crewless = new Map([
+        ...lootCatalogues,
+        [
+          301,
+          {
+            ...host,
+            entries: host?.entries.filter((row) => !row.profile_reference_only),
+          } as Catalogue,
+        ],
+      ]);
+      expect(
+        problems,
+        "a host with no Vehicle Crew",
+        modelsLine(crewless, laser, lootHost),
+        "Servitor ×2",
+      );
+      expect(
+        problems,
+        "a looted vehicle",
+        modelsLine(lootCatalogues, lootUnit(302, 90010, 71), lootHost),
+        null,
+      );
+      return problems;
+    },
+  },
+];
+
 const snapshotCases: ListEditorCase[] = [
   {
     id: "LE-291",
@@ -16338,4 +16797,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...snapshotCases,
   ...detailsCases,
   ...otherListCases,
+  ...lootCases,
 ];

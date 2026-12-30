@@ -101,7 +101,7 @@ const StatedUnit: React.FC<
   goneChoices,
 }): React.JSX.Element => {
   const price = blockPrice(prices, army, unit);
-  const models = modelsLine(catalogues, unit);
+  const models = modelsLine(catalogues, unit, list);
   const packs = battlePackLines(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const groups = blockGroups(

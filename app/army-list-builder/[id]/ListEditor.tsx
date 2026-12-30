@@ -1,6 +1,7 @@
 "use client";
 
 import { AlliesPicker } from "./AlliesPicker";
+import { Landed } from "./BlockLink";
 import {
   type Change,
   type ChangeArmy,
@@ -43,7 +44,7 @@ import {
 import { replaceLocation } from "@/components/RouterHistory";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
-import type { AllyChooser } from "@/lib/ally-lists";
+import type { AllyChooser, OpenedList } from "@/lib/ally-lists";
 import type { Catalogue } from "@/lib/catalogue";
 import {
   draftLists,
@@ -60,6 +61,7 @@ import {
   type GoneChoice,
   type ListDetails,
   type ListSource,
+  SUPPORT_BAND,
   type TypedDetails,
   bandGroups,
   blockGroups,
@@ -75,6 +77,7 @@ import {
   listChoicesToMake,
   listDetails,
   listTotal,
+  lootLines,
   modelsLine,
   battlePackLines,
   removeSet,
@@ -229,7 +232,7 @@ const UnitBlock: React.FC<{
 
   const name = shownName(catalogues, army, unit);
   const counts = countLines(catalogues, unit);
-  const models = modelsLine(catalogues, unit);
+  const models = modelsLine(catalogues, unit, list);
   const packs = battlePackLines(catalogues, unit);
   const toMake = toMakeLine(catalogues, unit);
   const groups = blockGroups(
@@ -688,6 +691,63 @@ const UnitBlock: React.FC<{
   );
 };
 
+// LB-309 · Later, LB-315
+const LootLines: React.FC<{
+  looted: OpenedList[];
+  list: SavedList;
+  catalogues: ReadonlyMap<number, Catalogue>;
+  army: UnitTaken[];
+  reasonPrefix: string;
+  onHold: (listId: number) => Promise<boolean>;
+  onAdd: (entryId: number, grade?: number, from?: ListSource) => void;
+}> = ({
+  looted,
+  list,
+  catalogues,
+  army,
+  reasonPrefix,
+  onHold,
+  onAdd,
+}): React.JSX.Element => {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all(looted.map(({ listId }) => onHold(listId))).then((read) => {
+      if (live && !read.every(Boolean)) setFailed(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [looted, onHold]);
+
+  return (
+    <>
+      <li className={ROW_CLASS}>
+        Imperial vehicles and support weapons are crewed by Orks and carry no
+        Targeter.
+      </li>
+      {failed ? (
+        <li>
+          <Note note="The army list could not be read." />
+        </li>
+      ) : looted.every(({ listId }) => catalogues.has(listId)) ? (
+        <PickerLines
+          lines={lootLines(catalogues, list, looted, army)}
+          reasonPrefix={reasonPrefix}
+          onAdd={onAdd}
+        />
+      ) : (
+        <li>
+          <p role="status" className={ROW_CLASS}>
+            Reading army list
+          </p>
+        </li>
+      )}
+    </>
+  );
+};
+
 const Band: React.FC<{
   group: BandGroup;
   warnings: Warning[];
@@ -698,14 +758,16 @@ const Band: React.FC<{
   was: ReadonlyMap<string, number>;
   updated: ReadonlySet<string>;
   goneChoices: GoneChoice[];
-  onAdd: (entryId: number, grade?: number) => void;
+  onAdd: (entryId: number, grade?: number, from?: ListSource) => void;
   onChange: Change;
   onArmy: ChangeArmy;
   commander: string | null;
   onCommander: (key: string | null) => void;
   onRemoveUnit: (key: string) => void;
   onRemoveGone: (row: GoneRow) => void;
+  unframed: boolean;
   picker?: React.ReactNode;
+  loot?: React.ReactNode;
 }> = ({
   group,
   warnings,
@@ -723,7 +785,9 @@ const Band: React.FC<{
   onCommander,
   onRemoveUnit,
   onRemoveGone,
+  unframed,
   picker,
+  loot,
 }): React.JSX.Element => {
   const [open, setOpen] = useState(false);
   const moved = useRef(false);
@@ -797,7 +861,12 @@ const Band: React.FC<{
             <ListHead name={held.name} note={held.note} first={at === 0} />
           )}
           {held.units.map((unit, index) => (
-            <BlockFrame key={unit.key} unitKey={unit.key} first={index === 0}>
+            <BlockFrame
+              key={unit.key}
+              unitKey={unit.key}
+              first={index === 0}
+              unframed={unframed}
+            >
               {unitBlock(unit)}
             </BlockFrame>
           ))}
@@ -812,7 +881,7 @@ const Band: React.FC<{
           ))}
         </Fragment>
       ))}
-      {(group.lines.length > 0 || picker) &&
+      {(group.lines.length > 0 || picker || loot) &&
         (open ? (
           <div
             className={clsx(
@@ -843,6 +912,7 @@ const Band: React.FC<{
                   reasonPrefix={`reason-${group.key}`}
                   onAdd={onAdd}
                 />
+                {loot}
               </ul>
             )}
           </div>
@@ -924,6 +994,7 @@ export const ListEditor: React.FC<{
   snapshots: [string, { total: number }][];
   catalogues: [number, Catalogue][];
   allies: AllyChooser;
+  looted: OpenedList[];
   redirects: number;
 }> = (props): React.JSX.Element => {
   const router = useRouter();
@@ -1137,6 +1208,27 @@ export const ListEditor: React.FC<{
     setUnsaved(true);
   };
 
+  // LB-276 · Later
+  const [unframed, setUnframed] = useState(false);
+  const landed = useCallback(() => setUnframed(false), []);
+  useEffect(() => {
+    const clear = (event: Event) => {
+      const framed = document.querySelector("article:target");
+      if (
+        framed &&
+        !(event.target instanceof Node && framed.contains(event.target))
+      ) {
+        setUnframed(true);
+      }
+    };
+    document.addEventListener("pointerdown", clear, true);
+    document.addEventListener("focusin", clear, true);
+    return () => {
+      document.removeEventListener("pointerdown", clear, true);
+      document.removeEventListener("focusin", clear, true);
+    };
+  }, []);
+
   // LB-276
   const landing = useRef<string | null>(null);
   useEffect(() => {
@@ -1161,6 +1253,7 @@ export const ListEditor: React.FC<{
     );
     if (!unit) return;
     landing.current = unit.key;
+    setUnframed(false);
     setUnits((held) => [...held, unit]);
     changed();
   };
@@ -1333,7 +1426,7 @@ export const ListEditor: React.FC<{
   };
 
   return (
-    <>
+    <Landed value={landed}>
       <div
         ref={barRef}
         aria-busy={pending}
@@ -1481,6 +1574,22 @@ export const ListEditor: React.FC<{
           onCommander={nominate}
           onRemoveUnit={removeUnit}
           onRemoveGone={removeGone}
+          unframed={unframed}
+          loot={
+            group.bandId !== null &&
+            group.name === SUPPORT_BAND &&
+            props.looted.length > 0 ? (
+              <LootLines
+                looted={props.looted}
+                list={list}
+                catalogues={catalogues}
+                army={army}
+                reasonPrefix={`reason-${group.key}-loot`}
+                onHold={hold}
+                onAdd={add}
+              />
+            ) : undefined
+          }
           picker={
             group.key === "allies" && offersAllies ? (
               <AlliesPicker
@@ -1496,6 +1605,6 @@ export const ListEditor: React.FC<{
           }
         />
       ))}
-    </>
+    </Landed>
   );
 };

@@ -148,16 +148,22 @@ export const ListHead: React.FC<{
 );
 
 export const BlockFrame: React.FC<
-  { unitKey: string | null; first: boolean } & React.PropsWithChildren
-> = ({ unitKey, first, children }): React.JSX.Element => (
+  {
+    unitKey: string | null;
+    first: boolean;
+    unframed?: boolean;
+  } & React.PropsWithChildren
+> = ({ unitKey, first, unframed, children }): React.JSX.Element => (
   <article
     id={unitKey === null ? undefined : `unit-${unitKey}`}
     tabIndex={unitKey === null ? undefined : -1}
     className={clsx(
       BLOCK_CLASS,
       !first && "border-t-4 border-frame",
+      unitKey !== null && "outline-none",
       unitKey !== null &&
-        "outline-none target:outline-solid target:outline-4 target:-outline-offset-4 target:outline-2ed-light-yellow",
+        !unframed &&
+        "target:outline-solid target:outline-4 target:-outline-offset-4 target:outline-2ed-light-yellow",
     )}
   >
     {children}

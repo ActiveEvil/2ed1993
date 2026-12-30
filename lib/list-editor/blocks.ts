@@ -34,7 +34,13 @@ import {
   type MountOptionLine,
   RIDE_LINE_KEYS,
 } from "./mounts";
-import { profilesOf, unitName } from "./names";
+import {
+  SUPPORT_TYPE,
+  hasBlock,
+  profilesOf,
+  standingOf,
+  unitName,
+} from "./names";
 import { itemLines, takenLines } from "./options";
 import { type JoinLines, joinLines, type RideLine } from "./rides";
 import { type Holder, setControl, setLabel } from "./sets";
@@ -748,6 +754,40 @@ const joinBlockLines = (
   ];
 };
 
+// LB-311 · Later, LB-311 · Later (2)
+function lootLine(
+  catalogues: Catalogues,
+  list: SavedList,
+  unit: UnitTaken,
+): [BlockLabel, BlockLine][] {
+  const held = heldOf(catalogues, unit);
+  if (
+    !held ||
+    !hasBlock(unit) ||
+    standingOf(catalogues, list, unit) !== "loot"
+  ) {
+    return [];
+  }
+  const own = byId(held.catalogue, "units", held.entry.unit_id);
+  const fitted =
+    own?.unit_type_id === SUPPORT_TYPE ||
+    held.catalogue.datafaxWeapons.some(
+      (row) => row.datafax_id === own?.datafaxes?.id && row.targeter,
+    );
+  return [
+    [
+      "Special",
+      {
+        kind: "plain",
+        key: "loot",
+        label: fitted
+          ? "Crewed by Orks. Carries no Targeter."
+          : "Crewed by Orks.",
+      },
+    ],
+  ];
+}
+
 export function blockGroups(
   catalogues: Catalogues,
   list: SavedList,
@@ -827,6 +867,7 @@ export function blockGroups(
     ...rideLines(catalogues, list, unit, army, prices),
     ...mountBlockLines(catalogues, list, unit, price, army, prices),
     ...joinBlockLines(catalogues, list, unit, army),
+    ...lootLine(catalogues, list, unit),
     ...(commander === unit.key
       ? [
           [

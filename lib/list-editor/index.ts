@@ -50,6 +50,9 @@ export {
   isGoneUnit,
   isGoneChoice,
   priceLabel,
+  SUPPORT_BAND,
+  type Standing,
+  standingOf,
 } from "./names";
 export { optionMost } from "./held";
 export {
@@ -180,9 +183,7 @@ export {
   offeredBands,
   unitToAdd,
   bandNote,
-  SUPPORT_BAND,
-  type Standing,
-  standingOf,
+  lootLines,
   removedPoints,
   bandGroups,
   orderForSaving,

@@ -1,7 +1,12 @@
 import type { ListEditor } from "./ListEditor";
 import { dimensionsOf } from "@/components/ImageWithCredit";
 import type { Image } from "@/components/ImageWithCredit";
-import { type AllyChooser, allyChooser, allyLists } from "@/lib/ally-lists";
+import {
+  type AllyChooser,
+  type OpenedList,
+  allyChooser,
+  allyLists,
+} from "@/lib/ally-lists";
 import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
 import {
   type LoadedList,
@@ -51,11 +56,11 @@ export const readList = async (id: string, toEdit = false): Promise<Read> =>
     ? read((client) => loadSavedList(client, id), toEdit)
     : { state: "missing" };
 
-// LB-306
-async function readChooser(
+// LB-306, LB-309 · Later
+async function readAllies(
   client: Client,
   own: Catalogue,
-): Promise<AllyChooser> {
+): Promise<{ allies: AllyChooser; looted: OpenedList[] }> {
   const { data, error } = await client
     .from("army_lists")
     .select(
@@ -74,7 +79,8 @@ async function readChooser(
       ({ army_list_entries }) => army_list_entries.length,
     ),
   }));
-  return allyChooser(allyLists(own.list, own.allies, lists), lists);
+  const opened = allyLists(own.list, own.allies, lists);
+  return { allies: allyChooser(opened, lists), looted: opened.looted };
 }
 
 export const readSharedList = async (token: string): Promise<Read> =>
@@ -102,6 +108,7 @@ async function read(
   const catalogues = new Map<number, Catalogue>();
   let own: Catalogue | null;
   let allies: AllyChooser = { named: [], other: [] };
+  let looted: OpenedList[] = [];
   try {
     own = await cachedCatalogue(
       resolved.list.armyListId,
@@ -120,7 +127,7 @@ async function read(
     rows.forEach((catalogue, index) => {
       if (catalogue) catalogues.set(listIds[index], catalogue);
     });
-    if (toEdit) allies = await readChooser(client, own);
+    if (toEdit) ({ allies, looted } = await readAllies(client, own));
   } catch {
     return { state: "unreadable", name };
   }
@@ -159,6 +166,7 @@ async function read(
       snapshots: resolved.rows.units.map((unit) => [unit.id, unit.snapshot]),
       catalogues: [...catalogues],
       allies,
+      looted,
       redirects: saved.redirects.length,
     },
   };
