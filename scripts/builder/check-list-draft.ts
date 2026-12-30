@@ -691,6 +691,60 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-17",
+    label:
+      "with a function given, the lists it returns for a stored draft's units are named with the lists the units name, each once; it is handed the draft's units, and is not called where there is no draft or one that does not parse (LB-309 · Later (2))",
+    run: () => {
+      const problems: string[] = [];
+      const units = [
+        unit(),
+        unit({ key: "loot", listId: 2, allyId: 7 }),
+        unit({ key: "more" }),
+      ];
+      const draft = stored({}, units);
+      const storage = memory({ [KEY]: draft });
+      const handed: UnitTaken[][] = [];
+      const more = (lists: number[]) => (drafted: UnitTaken[]) => {
+        handed.push(drafted);
+        return lists;
+      };
+      expect(
+        problems,
+        "more lists",
+        draftLists(storage, "list", more([4, 2, 3, 4])),
+        [1, 2, 4, 3],
+      );
+      expect(problems, "handed the draft's units", handed, [units]);
+      expect(problems, "kept", storage.held.get(KEY), draft);
+      expect(
+        problems,
+        "none more",
+        draftLists(storage, "list", more([])),
+        [1, 2],
+      );
+      expect(problems, "no function", draftLists(storage, "list"), [1, 2]);
+      handed.length = 0;
+      expect(problems, "no draft", draftLists(memory(), "list", more([4])), []);
+      expect(problems, "no storage", draftLists(null, "list", more([4])), []);
+      expect(
+        problems,
+        "storage refuses",
+        draftLists(throwing, "list", more([4])),
+        [],
+      );
+      for (const broken of ["{", "null", stored({ version: 2 })]) {
+        expect(
+          problems,
+          `cannot be read: ${broken}`,
+          draftLists(memory({ [KEY]: broken }), "list", more([4])),
+          [],
+        );
+      }
+      expect(problems, "not called", handed, []);
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;
