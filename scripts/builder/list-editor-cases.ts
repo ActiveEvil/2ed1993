@@ -16233,56 +16233,69 @@ const lootCases: ListEditorCase[] = [
   {
     id: "LE-325",
     label:
-      "a looted support weapon's crew is named by the first profile of the host's Vehicle Crew in its own number; as an ally, or on a host with no Vehicle Crew, it keeps its own",
+      "a looted support weapon's crew is named by the first profile of the host's Vehicle Crew in its own number, whatever other support weapon the host lists before it; as an ally, or on a host with no Vehicle Crew, it keeps its own",
     source: "LB-316",
     run: () => {
       const problems: string[] = [];
+      const host = lootCatalogues.get(301);
+      const hosted = (crewed: boolean) =>
+        new Map([
+          ...lootCatalogues,
+          [
+            301,
+            {
+              ...host,
+              entries: [
+                entry(30103, 3012, 3, PER_ENTRY, 15, { unit_id: 9103 }),
+                ...(host?.entries ?? []).filter(
+                  (row) => crewed || !row.profile_reference_only,
+                ),
+              ],
+              units: [
+                ...(host?.units ?? []),
+                unitRow(
+                  9103,
+                  "Big Gun",
+                  profiles([[91031, "Gretchin", 3, 3]]),
+                  {
+                    unit_type_id: WEAPON,
+                  },
+                ),
+              ],
+            } as Catalogue,
+          ],
+        ]);
+      const crewed = hosted(true);
       const laser = lootUnit(303, 90140, 72);
-      expect(
-        problems,
-        "loot",
-        modelsLine(lootCatalogues, laser, lootHost),
-        "Ork ×2",
-      );
+      expect(problems, "loot", modelsLine(crewed, laser, lootHost), "Ork ×2");
       expect(
         problems,
         "one crew",
-        modelsLine(lootCatalogues, lootUnit(302, 90030, 71), lootHost),
+        modelsLine(crewed, lootUnit(302, 90030, 71), lootHost),
         "Ork ×1",
       );
       expect(
         problems,
         "an ally",
-        modelsLine(lootCatalogues, lootUnit(303, 90140, null), lootHost),
+        modelsLine(crewed, lootUnit(303, 90140, null), lootHost),
         "Servitor ×2",
       );
       expect(
         problems,
         "no list given",
-        modelsLine(lootCatalogues, laser),
+        modelsLine(crewed, laser),
         "Servitor ×2",
       );
-      const host = lootCatalogues.get(301);
-      const crewless = new Map([
-        ...lootCatalogues,
-        [
-          301,
-          {
-            ...host,
-            entries: host?.entries.filter((row) => !row.profile_reference_only),
-          } as Catalogue,
-        ],
-      ]);
       expect(
         problems,
         "a host with no Vehicle Crew",
-        modelsLine(crewless, laser, lootHost),
+        modelsLine(hosted(false), laser, lootHost),
         "Servitor ×2",
       );
       expect(
         problems,
         "a looted vehicle",
-        modelsLine(lootCatalogues, lootUnit(302, 90010, 71), lootHost),
+        modelsLine(crewed, lootUnit(302, 90010, 71), lootHost),
         null,
       );
       return problems;

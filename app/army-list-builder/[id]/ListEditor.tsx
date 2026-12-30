@@ -1221,10 +1221,10 @@ export const ListEditor: React.FC<{
         setUnframed(true);
       }
     };
-    document.addEventListener("pointerdown", clear, true);
+    document.addEventListener("click", clear, true);
     document.addEventListener("focusin", clear, true);
     return () => {
-      document.removeEventListener("pointerdown", clear, true);
+      document.removeEventListener("click", clear, true);
       document.removeEventListener("focusin", clear, true);
     };
   }, []);
