@@ -8,6 +8,7 @@ import {
   allyLists,
 } from "@/lib/ally-lists";
 import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
+import { holdsLoot } from "@/lib/list-editor";
 import {
   type LoadedList,
   checkAgainstCatalogue,
@@ -116,18 +117,37 @@ async function read(
     );
     if (!own) return { state: "unreadable", name };
     catalogues.set(resolved.list.armyListId, own);
-    const listIds = await loadAlliedLists(
-      client,
-      resolved.list.armyListId,
-      resolved.rows.units,
+    const hold = async (listIds: number[]) => {
+      const wanted = listIds.filter((listId) => !catalogues.has(listId));
+      const rows = await Promise.all(
+        wanted.map((listId) => cachedCatalogue(listId, saved.redirects.length)),
+      );
+      rows.forEach((catalogue, index) => {
+        if (catalogue) catalogues.set(wanted[index], catalogue);
+      });
+    };
+    await hold(
+      await loadAlliedLists(
+        client,
+        resolved.list.armyListId,
+        resolved.rows.units,
+      ),
     );
-    const rows = await Promise.all(
-      listIds.map((listId) => cachedCatalogue(listId, saved.redirects.length)),
+    // LB-309 · Later (2)
+    const loot = holdsLoot(
+      catalogues,
+      resolved.list,
+      resolved.rows.units.map((unit) => ({
+        listId: unit.army_list_id,
+        allyId: unit.ally_id,
+      })),
     );
-    rows.forEach((catalogue, index) => {
-      if (catalogue) catalogues.set(listIds[index], catalogue);
-    });
-    if (toEdit) ({ allies, looted } = await readAllies(client, own));
+    if (toEdit || loot) {
+      const opened = await readAllies(client, own);
+      looted = opened.looted;
+      if (toEdit) allies = opened.allies;
+    }
+    if (loot) await hold(looted.map((opened) => opened.listId));
   } catch {
     return { state: "unreadable", name };
   }

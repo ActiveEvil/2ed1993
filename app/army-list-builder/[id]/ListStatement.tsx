@@ -21,6 +21,7 @@ import {
 import { NOTE_CLASS, WarningStrip } from "@/components/Controls";
 import { SectionBar } from "@/components/SectionBar";
 import { EYEBROW_CLASS } from "@/components/TitleBand";
+import type { OpenedList } from "@/lib/ally-lists";
 import type { Catalogue } from "@/lib/catalogue";
 import {
   type BandGroup,
@@ -30,7 +31,7 @@ import {
   battlePackLines,
   blockGroups,
   blockPrice,
-  defaultName,
+  eyebrowLine,
   inPanelOrder,
   isGoneChoice,
   listChoicesToMake,
@@ -62,6 +63,7 @@ import { Fragment } from "react";
 type Shown = {
   army: UnitTaken[];
   list: SavedList;
+  looted: OpenedList[];
   catalogues: ReadonlyMap<number, Catalogue>;
   prices: ReadonlyMap<string, UnitPrice>;
   commander: string | null;
@@ -93,6 +95,7 @@ const StatedUnit: React.FC<
   unit,
   army,
   list,
+  looted,
   catalogues,
   prices,
   commander,
@@ -100,6 +103,7 @@ const StatedUnit: React.FC<
   updated,
   goneChoices,
 }): React.JSX.Element => {
+  const eyebrow = eyebrowLine(catalogues, list, looted, army, unit);
   const price = blockPrice(prices, army, unit);
   const models = modelsLine(catalogues, unit, list);
   const packs = battlePackLines(catalogues, unit);
@@ -116,9 +120,7 @@ const StatedUnit: React.FC<
 
   return (
     <>
-      {unit.givenName !== undefined && (
-        <p className={EYEBROW_CLASS}>{defaultName(catalogues, army, unit)}</p>
-      )}
+      {eyebrow !== null && <p className={EYEBROW_CLASS}>{eyebrow}</p>}
       <UnitHead
         name={shownName(catalogues, army, unit)}
         was={saved === undefined ? undefined : formatPoints(saved)}
@@ -343,6 +345,7 @@ export const ListStatement: React.FC<
           }
           army={army}
           list={list}
+          looted={props.looted}
           catalogues={catalogues}
           prices={priceOf}
           was={was}

@@ -223,13 +223,19 @@ export const fitsCatalogue = (
 export const draftLists = (
   storage: DraftStorage | null,
   listId: string,
+  more: (units: UnitTaken[]) => number[] = () => [],
 ): number[] => {
   try {
     const draft: unknown = JSON.parse(
       storage?.getItem(keyOf(listId)) ?? "null",
     );
     return isDraft(draft)
-      ? [...new Set(draft.units.map((unit) => unit.listId))]
+      ? [
+          ...new Set([
+            ...draft.units.map((unit) => unit.listId),
+            ...more(draft.units),
+          ]),
+        ]
       : [];
   } catch {
     return [];

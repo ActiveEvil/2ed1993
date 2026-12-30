@@ -53,6 +53,7 @@ export {
   SUPPORT_BAND,
   type Standing,
   standingOf,
+  holdsLoot,
 } from "./names";
 export { optionMost } from "./held";
 export {
@@ -184,6 +185,8 @@ export {
   unitToAdd,
   bandNote,
   lootLines,
+  lootFaction,
+  eyebrowLine,
   removedPoints,
   bandGroups,
   orderForSaving,

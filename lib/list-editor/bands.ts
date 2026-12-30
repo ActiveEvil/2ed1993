@@ -7,6 +7,7 @@ import {
   SUPPORT_BAND,
   SUPPORT_TYPE,
   armyListName,
+  defaultName,
   entryOf,
   isGoneChoice,
   isGoneUnit,
@@ -155,20 +156,17 @@ const mergedByName = (loot: Loot[]): Loot[] =>
     return same.some((other) => other.datafax) || same[0] === each;
   });
 
-const withFaction = (loot: Loot[]): OfferedLine[] =>
-  loot.map((each) =>
-    namedAs(loot, each).length > 1
-      ? { ...each.line, allowance: each.faction }
-      : each.line,
-  );
+const factionOf = (loot: Loot[], each: Loot) =>
+  namedAs(loot, each).length > 1 ? each.faction : null;
 
-// LB-309 · Later
-export function lootLines(
+type Looted = { listId: number; allyId: number }[];
+
+function lootSold(
   catalogues: Catalogues,
   list: SavedList,
-  looted: { listId: number; allyId: number }[],
+  looted: Looted,
   army: UnitTaken[] = [],
-): OfferedLine[] {
+): Loot[] {
   if (looted.some((opened) => !catalogues.has(opened.listId))) {
     return [];
   }
@@ -202,7 +200,54 @@ export function lootLines(
     (each, at) =>
       sold.findIndex((other) => other.unitId === each.unitId) === at,
   );
-  return withFaction(mergedByName(units).sort(lootOrder));
+  return mergedByName(units).sort(lootOrder);
+}
+
+// LB-309 · Later
+export function lootLines(
+  catalogues: Catalogues,
+  list: SavedList,
+  looted: Looted,
+  army: UnitTaken[] = [],
+): OfferedLine[] {
+  const loot = lootSold(catalogues, list, looted, army);
+  return loot.map((each) => {
+    const faction = factionOf(loot, each);
+    return faction === null ? each.line : { ...each.line, allowance: faction };
+  });
+}
+
+// LB-309 · Later (2)
+export function lootFaction(
+  catalogues: Catalogues,
+  list: SavedList,
+  looted: Looted,
+  unit: UnitTaken,
+): string | null {
+  if (standingOf(catalogues, list, unit) !== "loot") {
+    return null;
+  }
+  const catalogue = catalogues.get(unit.listId);
+  const unitId = byId(catalogue, "entries", unit.entryId)?.unit_id;
+  const loot = lootSold(catalogues, list, looted);
+  const own = loot.find((each) => each.unitId === unitId);
+  return own ? factionOf(loot, own) : null;
+}
+
+// LB-309 · Later (2)
+export function eyebrowLine(
+  catalogues: Catalogues,
+  list: SavedList,
+  looted: Looted,
+  army: UnitTaken[],
+  unit: UnitTaken,
+): string | null {
+  const faction = lootFaction(catalogues, list, looted, unit);
+  if (unit.givenName === undefined) {
+    return faction;
+  }
+  const own = defaultName(catalogues, army, unit);
+  return faction === null ? own : `${own} · ${faction}`;
 }
 
 export function unitToAdd(

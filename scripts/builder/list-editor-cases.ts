@@ -64,6 +64,9 @@ import {
   listTotal,
   loadDatafax,
   lootLines,
+  lootFaction,
+  eyebrowLine,
+  holdsLoot,
   modelsLine,
   battlePackLines,
   splitPack,
@@ -16303,6 +16306,224 @@ const lootCases: ListEditorCase[] = [
   },
 ];
 
+const GUARD_SKIMMER = lootUnit(302, 90020, 71);
+const SKIMMER = lootUnit(303, 90120, 72);
+const LOOT_TANK = lootUnit(302, 90010, 71);
+const without = (listId: number) =>
+  new Map([...lootCatalogues].filter(([id]) => id !== listId));
+
+const factionCases: ListEditorCase[] = [
+  {
+    id: "LE-327",
+    label:
+      "a looted block's faction: each of two units of one name with datafaxes has its own, taken alone or together; a unit sold by two looted lists, one of a name no other shares, a merged one, the host's own and an ally have none; nor has any while a looted catalogue is not held",
+    source: "LB-309 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      const faction = (unit: UnitTaken, catalogues = lootCatalogues) =>
+        lootFaction(catalogues, lootHost, LOOTED, unit);
+      expect(problems, "one of the two", faction(GUARD_SKIMMER), "Guard");
+      expect(problems, "the other", faction(SKIMMER), "Marines");
+      expect(
+        problems,
+        "the other, held through its higher list",
+        faction(lootUnit(304, 90129, 72)),
+        "Marines",
+      );
+      expect(problems, "sold by two looted lists", faction(LOOT_TANK), null);
+      expect(
+        problems,
+        "a name no other shares",
+        faction(lootUnit(303, 90140, 72)),
+        null,
+      );
+      expect(
+        problems,
+        "merged, the line's own",
+        faction(lootUnit(302, 90030, 71)),
+        null,
+      );
+      expect(
+        problems,
+        "merged, the other",
+        faction(lootUnit(303, 90130, 72)),
+        null,
+      );
+      expect(
+        problems,
+        "the host's own",
+        faction(lootUnit(301, 30101, null)),
+        null,
+      );
+      expect(problems, "an ally", faction(lootUnit(302, 90020, null)), null);
+      for (const listId of [302, 303, 304]) {
+        expect(
+          problems,
+          `list ${listId} not held`,
+          [GUARD_SKIMMER, SKIMMER]
+            .filter((unit) => unit.listId !== listId)
+            .map((unit) => faction(unit, without(listId))),
+          listId === 304 ? [null, null] : [null],
+        );
+      }
+      expect(
+        problems,
+        "no looted list given",
+        lootFaction(lootCatalogues, lootHost, [], GUARD_SKIMMER),
+        null,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-328",
+    label:
+      "a looted block has a faction exactly when the line that makes it has one, and the same one: over every looted line, with all the looted lists and with one of the two same-named units' lists not looted",
+    source: "LB-309 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      for (const looted of [
+        LOOTED,
+        LOOTED.filter((opened) => opened.listId !== 302),
+        LOOTED.filter((opened) => opened.listId === 302),
+      ]) {
+        const lines = lootLines(lootCatalogues, lootHost, looted);
+        const onLine = lines.map((line) => {
+          const plain = offeredBands(lootCatalogues, lootHost, line.from!)
+            .flatMap((band) => band.lines)
+            .find((each) => each.entryId === line.entryId);
+          return line.allowance === plain?.allowance ? null : line.allowance;
+        });
+        const lists = looted.map((opened) => opened.listId).join(", ");
+        expect(
+          problems,
+          `lists ${lists}: lines with a faction`,
+          onLine.filter((each) => each !== null).length,
+          looted === LOOTED ? 2 : 0,
+        );
+        expect(
+          problems,
+          `lists ${lists}: the blocks`,
+          lines.map((line) => {
+            const unit = unitToAdd(
+              lootCatalogues,
+              lootHost,
+              line.entryId,
+              undefined,
+              `unit-${line.entryId}`,
+              [],
+              line.from,
+            );
+            return unit && lootFaction(lootCatalogues, lootHost, looted, unit);
+          }),
+          onLine,
+        );
+      }
+      return problems;
+    },
+  },
+  {
+    id: "LE-329",
+    label:
+      "the small line above a block's name: the faction alone; a renamed unit's default name alone; or the default name, a middle dot and the faction; none where there is neither, and the name and the numbers are as built",
+    source: "LB-309 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      const named = (unit: UnitTaken) => ({ ...unit, givenName: "Da Flyer" });
+      const line = (army: UnitTaken[], unit: UnitTaken) =>
+        eyebrowLine(lootCatalogues, lootHost, LOOTED, army, unit);
+      const both = [GUARD_SKIMMER, SKIMMER, LOOT_TANK];
+      expect(problems, "one taken", line([SKIMMER], SKIMMER), "Marines");
+      expect(
+        problems,
+        "both taken",
+        both.map((unit) => line(both, unit)),
+        ["Guard", "Marines", null],
+      );
+      expect(
+        problems,
+        "one taken, renamed",
+        line([named(SKIMMER)], named(SKIMMER)),
+        "Skimmer · Marines",
+      );
+      const renamed = both.map(named);
+      expect(
+        problems,
+        "both taken, renamed",
+        renamed.map((unit) => line(renamed, unit)),
+        ["Skimmer 1 · Guard", "Skimmer 2 · Marines", "Tank"],
+      );
+      expect(
+        problems,
+        "renamed, a looted catalogue not held",
+        eyebrowLine(without(304), lootHost, LOOTED, renamed, renamed[0]),
+        "Skimmer 1",
+      );
+      expect(
+        problems,
+        "the names",
+        both.map((unit) => shownName(lootCatalogues, both, unit)),
+        ["Skimmer 1", "Skimmer 2", "Tank"],
+      );
+      expect(
+        problems,
+        "the names, renamed",
+        renamed.map((unit) => shownName(lootCatalogues, renamed, unit)),
+        ["Da Flyer", "Da Flyer", "Da Flyer"],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-330",
+    label:
+      "a list holds loot where a unit came through a looted row of a host with a Support band; the host's own units and allies are none, nor is any on a host with no Support band",
+    source: "LB-309 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      const own = { listId: 301 };
+      const ally = { listId: 302, allyId: null };
+      const loot = { listId: 302, allyId: 71 };
+      expect(
+        problems,
+        "a looted unit among others",
+        holdsLoot(lootCatalogues, lootHost, [own, ally, loot]),
+        true,
+      );
+      expect(
+        problems,
+        "the host's own and an ally",
+        holdsLoot(lootCatalogues, lootHost, [own, ally]),
+        false,
+      );
+      expect(
+        problems,
+        "no units",
+        holdsLoot(lootCatalogues, lootHost, []),
+        false,
+      );
+      const host = lootCatalogues.get(301);
+      const bandless = new Map([
+        ...lootCatalogues,
+        [
+          301,
+          {
+            ...host,
+            bands: host?.bands.filter((band) => band.category !== "Support"),
+          } as Catalogue,
+        ],
+      ]);
+      expect(
+        problems,
+        "a host with no Support band",
+        holdsLoot(bandless, lootHost, [loot]),
+        false,
+      );
+      return problems;
+    },
+  },
+];
+
 const snapshotCases: ListEditorCase[] = [
   {
     id: "LE-291",
@@ -16811,4 +17032,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...detailsCases,
   ...otherListCases,
   ...lootCases,
+  ...factionCases,
 ];

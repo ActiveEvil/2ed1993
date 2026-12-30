@@ -112,11 +112,12 @@ import {
   summaryLine,
   unnominated,
   toMakeLine,
-  defaultName,
+  eyebrowLine,
   GIVEN_NAME_MAX,
   shownName,
   armyListName,
   somethingToSave,
+  holdsLoot,
   withGivenName,
   withListDetails,
   unitToAdd,
@@ -156,6 +157,7 @@ const UnitBlock: React.FC<{
   unit: UnitTaken;
   army: UnitTaken[];
   list: SavedList;
+  looted: OpenedList[];
   catalogues: ReadonlyMap<number, Catalogue>;
   price: UnitPrice | undefined;
   prices: ReadonlyMap<string, UnitPrice>;
@@ -172,6 +174,7 @@ const UnitBlock: React.FC<{
   unit,
   army,
   list,
+  looted,
   catalogues,
   price,
   prices,
@@ -231,6 +234,7 @@ const UnitBlock: React.FC<{
   };
 
   const name = shownName(catalogues, army, unit);
+  const eyebrow = eyebrowLine(catalogues, list, looted, army, unit);
   const counts = countLines(catalogues, unit);
   const models = modelsLine(catalogues, unit, list);
   const packs = battlePackLines(catalogues, unit);
@@ -539,9 +543,7 @@ const UnitBlock: React.FC<{
 
   return (
     <>
-      {unit.givenName !== undefined && (
-        <p className={EYEBROW_CLASS}>{defaultName(catalogues, army, unit)}</p>
-      )}
+      {eyebrow !== null && <p className={EYEBROW_CLASS}>{eyebrow}</p>}
       <UnitHead
         name={name}
         was={saved === undefined ? undefined : formatPoints(saved)}
@@ -753,6 +755,7 @@ const Band: React.FC<{
   warnings: Warning[];
   army: UnitTaken[];
   list: SavedList;
+  looted: OpenedList[];
   catalogues: ReadonlyMap<number, Catalogue>;
   prices: ReadonlyMap<string, UnitPrice>;
   was: ReadonlyMap<string, number>;
@@ -773,6 +776,7 @@ const Band: React.FC<{
   warnings,
   army,
   list,
+  looted,
   catalogues,
   prices,
   was,
@@ -810,6 +814,7 @@ const Band: React.FC<{
       unit={unit}
       army={army}
       list={list}
+      looted={looted}
       catalogues={catalogues}
       price={blockPrice(prices, army, unit)}
       prices={prices}
@@ -1055,6 +1060,8 @@ export const ListEditor: React.FC<{
   const [loaded] = useState(() => ({
     savedAt: props.savedAt,
     gone: props.gone,
+    list: props.list,
+    looted: props.looted,
   }));
   const [base, setBase] = useState(props.savedAt);
   const busy = useRef(false);
@@ -1104,9 +1111,12 @@ export const ListEditor: React.FC<{
       setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
       setUnsaved(true);
     };
-    const wanted = draftLists(storage, list.id).filter(
-      (listId) => !known.current.has(listId),
-    );
+    // LB-309 · Later (2)
+    const wanted = draftLists(storage, list.id, (drafted) =>
+      holdsLoot(known.current, loaded.list, drafted)
+        ? loaded.looted.map((opened) => opened.listId)
+        : [],
+    ).filter((listId) => !known.current.has(listId));
     if (wanted.length === 0) {
       apply();
       return;
@@ -1562,6 +1572,7 @@ export const ListEditor: React.FC<{
           }
           army={army}
           list={list}
+          looted={props.looted}
           catalogues={catalogues}
           prices={priceOf}
           was={was}

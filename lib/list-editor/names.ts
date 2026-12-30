@@ -50,6 +50,14 @@ export function standingOf(
     : "ally";
 }
 
+// LB-309 · Later (2)
+export const holdsLoot = (
+  catalogues: Catalogues,
+  list: SavedList,
+  units: { listId: number; allyId?: number | null }[],
+): boolean =>
+  units.some((unit) => standingOf(catalogues, list, unit) === "loot");
+
 // LB-277
 export function unitNumber(
   catalogues: Catalogues,
