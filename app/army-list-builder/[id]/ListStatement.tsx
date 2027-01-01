@@ -289,7 +289,7 @@ export const ListStatement: React.FC<
   const rating =
     commanderRating(catalogues, army, commander) ?? props.listRating;
   const ratingLine = rating !== null && (
-    <div className="flex items-baseline gap-3">
+    <div className="flex items-baseline gap-3 text-lg">
       <Link
         href="/rules/how-to-play#Default_Strategy_Ratings"
         className={clsx(LABEL_CLASS, "underline underline-offset-4")}
@@ -301,7 +301,7 @@ export const ListStatement: React.FC<
   );
   const commanding = commanderLine(catalogues, list, army, commander);
   const commanderPair = commanding && (
-    <div className="flex items-baseline gap-3 min-w-0">
+    <div className="flex items-baseline gap-3 min-w-0 text-lg">
       <span className={clsx(LABEL_CLASS, "shrink-0")}>Commander</span>
       <CommanderName holder={commanding.holder} />
     </div>
