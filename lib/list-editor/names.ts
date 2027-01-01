@@ -30,6 +30,12 @@ export const isStrict = (catalogues: Catalogues, list: SavedList): boolean =>
   list.mode === "strict" &&
   catalogues.get(list.armyListId)?.list.strict_ready === true;
 
+// LB-319
+export const offersMute = (
+  saved: SavedList["mode"],
+  held: SavedList["mode"],
+): boolean => saved === "free" && held === "free";
+
 export const SUPPORT_BAND = "Support";
 
 export const SUPPORT_TYPE = 7;

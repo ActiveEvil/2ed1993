@@ -45,6 +45,7 @@ import {
   withListDetails,
   listDetails,
   isStrict,
+  offersMute,
   leaveUnit,
   reconcileJoins,
   reconcileAffiliations,
@@ -17005,6 +17006,40 @@ const modeCases: ListEditorCase[] = [
           warningContext({ ...commandList, variantId: 4 }).variantId,
         ],
         [67, 4],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-340",
+    label:
+      "the mute button is drawn only where the list was last saved free and its details say Free: not on a list saved strict and changed to Free, nor on one saved free and changed to Strict",
+    source: MODE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      expect(
+        problems,
+        "saved free, held free",
+        offersMute("free", "free"),
+        true,
+      );
+      expect(
+        problems,
+        "saved free, held strict",
+        offersMute("free", "strict"),
+        false,
+      );
+      expect(
+        problems,
+        "saved strict, held free",
+        offersMute("strict", "free"),
+        false,
+      );
+      expect(
+        problems,
+        "saved strict, held strict",
+        offersMute("strict", "strict"),
+        false,
       );
       return problems;
     },

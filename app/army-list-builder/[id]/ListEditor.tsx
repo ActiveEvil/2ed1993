@@ -119,6 +119,7 @@ import {
   GIVEN_NAME_MAX,
   shownName,
   armyListName,
+  offersMute,
   somethingToSave,
   holdsLoot,
   withGivenName,
@@ -1070,6 +1071,7 @@ export const ListEditor: React.FC<{
     list.commanderUnitKey,
   );
   const [mutedHeld, setMuted] = useState(list.warningsMuted);
+  const [savedMode, setSavedMode] = useState(props.list.mode);
   // LB-319
   const muted = details.mode !== "strict" && mutedHeld;
   const [updated, setUpdated] = useState<ReadonlySet<string>>(
@@ -1455,6 +1457,7 @@ export const ListEditor: React.FC<{
     );
     setUpdated(new Set());
     setBase(savedAt);
+    setSavedMode(document.mode);
     if (document.mode === "strict") setMuted(false);
     if (changes.current === mark) {
       setUnsaved(false);
@@ -1534,7 +1537,7 @@ export const ListEditor: React.FC<{
               List details
             </button>
           )}
-          {details.mode !== "strict" && (
+          {offersMute(savedMode, details.mode) && (
             <button
               ref={muteRef}
               type="button"

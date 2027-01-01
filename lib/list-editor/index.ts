@@ -52,6 +52,7 @@ export {
   priceLabel,
   SUPPORT_BAND,
   isStrict,
+  offersMute,
   type Standing,
   standingOf,
   holdsLoot,
