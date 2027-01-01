@@ -6,6 +6,7 @@ import {
   type OpenedList,
   allyChooser,
   allyLists,
+  chooserOrder,
 } from "@/lib/ally-lists";
 import { type Catalogue, loadCatalogue } from "@/lib/catalogue";
 import { holdsLoot } from "@/lib/list-editor";
@@ -61,7 +62,7 @@ export const readList = async (id: string, toEdit = false): Promise<Read> =>
 async function readAllies(
   client: Client,
   own: Catalogue,
-): Promise<{ allies: AllyChooser; looted: OpenedList[] }> {
+): Promise<{ allies: AllyChooser; looted: OpenedList[]; order: number[] }> {
   const { data, error } = await client
     .from("army_lists")
     .select(
@@ -81,7 +82,8 @@ async function readAllies(
     ),
   }));
   const opened = allyLists(own.list, own.allies, lists);
-  return { allies: allyChooser(opened, lists), looted: opened.looted };
+  const allies = allyChooser(opened, lists);
+  return { allies, looted: opened.looted, order: chooserOrder(allies) };
 }
 
 export const readSharedList = async (token: string): Promise<Read> =>
@@ -110,6 +112,7 @@ async function read(
   let own: Catalogue | null;
   let allies: AllyChooser = { named: [], other: [] };
   let looted: OpenedList[] = [];
+  let allyOrder: number[] = [];
   try {
     own = await cachedCatalogue(
       resolved.list.armyListId,
@@ -142,9 +145,14 @@ async function read(
         allyId: unit.ally_id,
       })),
     );
-    if (toEdit || loot) {
+    // LB-305 · Later
+    const allied = resolved.rows.units.some(
+      (unit) => unit.army_list_id !== resolved.list.armyListId,
+    );
+    if (toEdit || loot || allied) {
       const opened = await readAllies(client, own);
-      looted = opened.looted;
+      allyOrder = opened.order;
+      if (toEdit || loot) looted = opened.looted;
       if (toEdit) allies = opened.allies;
     }
     if (loot) await hold(looted.map((opened) => opened.listId));
@@ -186,6 +194,7 @@ async function read(
       snapshots: resolved.rows.units.map((unit) => [unit.id, unit.snapshot]),
       catalogues: [...catalogues],
       allies,
+      allyOrder,
       looted,
       redirects: saved.redirects.length,
     },

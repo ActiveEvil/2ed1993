@@ -76,6 +76,12 @@ export function allyLists(
   };
 }
 
+// LB-305 · Later
+export const chooserOrder = (chooser: AllyChooser): number[] =>
+  [...chooser.named, ...chooser.other].flatMap((faction) =>
+    faction.lists.map((list) => list.id),
+  );
+
 const latestFirst = (a: number | null, b: number | null) =>
   a === b ? 0 : a === null ? 1 : b === null ? -1 : b - a;
 

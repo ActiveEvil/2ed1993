@@ -14,12 +14,14 @@ import {
 import {
   BandWarnings,
   BlockFrame,
+  CommanderName,
   FixedLine,
   changedNote,
   goneNote,
   GoneChoiceLine,
   HolderLinks,
   INDENTS,
+  LABEL_CLASS,
   Labelled,
   ListHead,
   SECTION_CLASS,
@@ -110,7 +112,7 @@ import {
   stepOption,
   stepVehicleCard,
   summaryLine,
-  unnominated,
+  commanderLine,
   toMakeLine,
   eyebrowLine,
   GIVEN_NAME_MAX,
@@ -693,7 +695,7 @@ const UnitBlock: React.FC<{
   );
 };
 
-// LB-309 · Later, LB-315
+// LB-309 · Later, LB-309 · Later (3), LB-315
 const LootLines: React.FC<{
   looted: OpenedList[];
   list: SavedList;
@@ -725,26 +727,26 @@ const LootLines: React.FC<{
 
   return (
     <>
-      <li className={ROW_CLASS}>
-        Imperial vehicles and support weapons are crewed by Orks and carry no
-        Targeter.
-      </li>
+      <h4 className={clsx(LABEL_CLASS, "pt-2")}>
+        Looted vehicles and support weapons
+      </h4>
+      <p className={ROW_CLASS}>
+        Each is crewed by Orks and carries no Targeter.
+      </p>
       {failed ? (
-        <li>
-          <Note note="The army list could not be read." />
-        </li>
+        <Note note="The army list could not be read." />
       ) : looted.every(({ listId }) => catalogues.has(listId)) ? (
-        <PickerLines
-          lines={lootLines(catalogues, list, looted, army)}
-          reasonPrefix={reasonPrefix}
-          onAdd={onAdd}
-        />
+        <ul className="flex flex-col gap-1">
+          <PickerLines
+            lines={lootLines(catalogues, list, looted, army)}
+            reasonPrefix={reasonPrefix}
+            onAdd={onAdd}
+          />
+        </ul>
       ) : (
-        <li>
-          <p role="status" className={ROW_CLASS}>
-            Reading army list
-          </p>
-        </li>
+        <p role="status" className={ROW_CLASS}>
+          Reading army list
+        </p>
       )}
     </>
   );
@@ -911,14 +913,18 @@ const Band: React.FC<{
               </button>
             </div>
             {picker ?? (
-              <ul className="flex flex-col gap-1">
-                <PickerLines
-                  lines={group.lines}
-                  reasonPrefix={`reason-${group.key}`}
-                  onAdd={onAdd}
-                />
+              <>
+                {group.lines.length > 0 && (
+                  <ul className="flex flex-col gap-1">
+                    <PickerLines
+                      lines={group.lines}
+                      reasonPrefix={`reason-${group.key}`}
+                      onAdd={onAdd}
+                    />
+                  </ul>
+                )}
                 {loot}
-              </ul>
+              </>
             )}
           </div>
         ) : (
@@ -999,6 +1005,7 @@ export const ListEditor: React.FC<{
   snapshots: [string, { total: number }][];
   catalogues: [number, Catalogue][];
   allies: AllyChooser;
+  allyOrder: number[];
   looted: OpenedList[];
   redirects: number;
 }> = (props): React.JSX.Element => {
@@ -1153,8 +1160,17 @@ export const ListEditor: React.FC<{
   const offersAllies =
     props.allies.named.length + props.allies.other.length > 0;
   const groups = useMemo(
-    () => bandGroups(catalogues, list, units, gone, prices, offersAllies),
-    [catalogues, list, prices, units, gone, offersAllies],
+    () =>
+      bandGroups(
+        catalogues,
+        list,
+        units,
+        gone,
+        prices,
+        offersAllies,
+        props.allyOrder,
+      ),
+    [catalogues, list, prices, units, gone, offersAllies, props.allyOrder],
   );
   const army = useMemo(() => orderForSaving(groups), [groups]);
   // LB-285
@@ -1165,6 +1181,11 @@ export const ListEditor: React.FC<{
   if (commander !== nominated) {
     setNominated(commander);
   }
+  // LB-287 · Later (2)
+  const commanding = useMemo(
+    () => commanderLine(catalogues, list, army, commander),
+    [army, catalogues, commander, list],
+  );
   const warnings = useMemo(
     () => listWarnings(catalogues, list, army, gone, prices),
     [army, catalogues, gone, list, prices],
@@ -1452,10 +1473,15 @@ export const ListEditor: React.FC<{
               prices,
               gone,
               listChoicesToMake(catalogues, units),
-              unnominated(catalogues, list, army, commander),
               muted ? warnings.count : 0,
             )}
           </p>
+          {commanding && (
+            <p className="flex flex-wrap items-baseline gap-x-3 text-lg">
+              <span className={LABEL_CLASS}>Commander</span>
+              <CommanderName holder={commanding.holder} />
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {unsaved && (

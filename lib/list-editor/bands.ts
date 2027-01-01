@@ -340,6 +340,7 @@ export function bandGroups(
   gone: GoneRow[],
   prices: ListPrice,
   alliesOpen = false,
+  order: number[] = [],
 ): BandGroup[] {
   const bands = [...(catalogues.get(list.armyListId)?.bands ?? [])].sort(
     (a, b) => a.position - b.position,
@@ -396,7 +397,10 @@ export function bandGroups(
       )
     : [];
 
-  // LB-305
+  const placeIn = (listId: number) =>
+    order.includes(listId) ? order.indexOf(listId) : order.length;
+
+  // LB-305, LB-305 · Later
   const byList = (): ListGroup[] => {
     const live = blocks.filter((unit) => standing(unit) === "ally");
     const lost = goneUnits.filter((row) => goneStanding(row) === "ally");
@@ -406,7 +410,7 @@ export function bandGroups(
         ...lost.map((row) => row.row.army_list_id),
       ]),
     ]
-      .sort((a, b) => a - b)
+      .sort((a, b) => placeIn(a) - placeIn(b) || a - b)
       .map((listId) => {
         const held = live
           .filter((unit) => unit.listId === listId)
@@ -591,7 +595,6 @@ export function summaryLine(
   prices: ListPrice,
   gone: GoneRow[],
   toMake = 0,
-  unnominated = false,
   muted = 0,
 ): string {
   const unpriced = prices.units.filter((price) => !price.complete).length;
@@ -602,7 +605,6 @@ export function summaryLine(
       ? []
       : [`${unpriced} ${unpriced === 1 ? "unit is" : "units are"} not priced`]),
     ...(toMake === 0 ? [] : [choicesLine(toMake)]),
-    ...(unnominated ? ["No Commander is nominated"] : []),
     ...(muted === 0
       ? []
       : [`${muted} ${muted === 1 ? "warning is" : "warnings are"} muted`]),

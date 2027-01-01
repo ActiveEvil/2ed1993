@@ -130,7 +130,7 @@ export {
   type JoinOffer,
   reconcileCommander,
   commanderOffer,
-  unnominated,
+  commanderLine,
   joinOffer,
   joinUnit,
   leaveUnit,

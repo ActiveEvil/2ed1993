@@ -3,6 +3,7 @@ import {
   BAR_SIDE_CLASS,
   BandWarnings,
   BlockFrame,
+  CommanderName,
   FixedLine,
   changedNote,
   goneNote,
@@ -43,7 +44,7 @@ import {
   armyListName,
   summaryLine,
   toMakeLine,
-  unnominated,
+  commanderLine,
 } from "@/lib/list-editor";
 import {
   type Warning,
@@ -257,7 +258,15 @@ export const ListStatement: React.FC<
   const catalogues: ReadonlyMap<number, Catalogue> = new Map(props.catalogues);
   const units = props.units.map((unit) => inPanelOrder(catalogues, unit));
   const prices = priceList(catalogues, units);
-  const groups = bandGroups(catalogues, list, units, gone, prices);
+  const groups = bandGroups(
+    catalogues,
+    list,
+    units,
+    gone,
+    prices,
+    false,
+    props.allyOrder,
+  );
   const army = orderForSaving(groups);
   const commander = reconcileCommander(
     catalogues,
@@ -290,6 +299,19 @@ export const ListStatement: React.FC<
       <span>{rating}</span>
     </div>
   );
+  const commanding = commanderLine(catalogues, list, army, commander);
+  const commanderPair = commanding && (
+    <div className="flex items-baseline gap-3 min-w-0">
+      <span className={clsx(LABEL_CLASS, "shrink-0")}>Commander</span>
+      <CommanderName holder={commanding.holder} />
+    </div>
+  );
+  const command = (ratingLine || commanderPair) && (
+    <div className="basis-full sm:basis-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-6 gap-y-2 min-w-0">
+      {ratingLine}
+      {commanderPair}
+    </div>
+  );
   const warningLine = barWarning && (
     <div className="basis-full">
       <WarningStrip>
@@ -311,16 +333,15 @@ export const ListStatement: React.FC<
               prices,
               gone,
               listChoicesToMake(catalogues, units),
-              unnominated(catalogues, list, army, commander),
               muted ? warnings.count : 0,
             )}
           </p>
         </div>
         {bar ? (
-          bar(ratingLine, warningLine)
+          bar(command, warningLine)
         ) : (
           <>
-            <div className={BAR_SIDE_CLASS}>{ratingLine}</div>
+            <div className={BAR_SIDE_CLASS}>{command}</div>
             {warningLine}
           </>
         )}

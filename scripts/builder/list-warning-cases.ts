@@ -627,6 +627,7 @@ const grouped = (
   gone: GoneRow[] = [],
   rest: Partial<SavedList> = {},
   open?: boolean,
+  order?: number[],
 ) =>
   bandGroups(
     catalogues,
@@ -635,6 +636,7 @@ const grouped = (
     gone,
     priceList(catalogues, army),
     open,
+    order,
   );
 
 const orderOf = (groups: ReturnType<typeof bandGroups>) =>
@@ -1058,7 +1060,6 @@ export const listWarningCases: ListEditorCase[] = [
           priceList(catalogues, army),
           [],
           0,
-          false,
           muted,
         );
       expect(problems, "none", bar(0), "10 of 600 points");
@@ -2412,6 +2413,70 @@ export const listWarningCases: ListEditorCase[] = [
         second.key,
         first.key,
       ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-333",
+    label:
+      "the Allies section's groups stand in the order handed over, a group whose army list it does not hold after the others by id, and the order saved follows; with no order they stand by id",
+    source: "LB-305 · Later",
+    run: () => {
+      const problems: string[] = [];
+      const [mek] = taking(25, [2501]);
+      const [squad] = through(NAMES_FRIENDS, taking(23, [2302]));
+      const [captain] = through(NAMES_FRIENDS, taking(24, [2401]));
+      const [judge] = taking(26, [2603]);
+      const lists = (army: UnitTaken[], order?: number[]) => {
+        const groups = grouped(21, army, [], {}, undefined, order);
+        return [
+          groups
+            .find((group) => group.name === "Allies")
+            ?.lists.map((each) => each.listId),
+          orderOf(groups),
+        ];
+      };
+      const two = [squad, mek];
+      expect(problems, "two, reversed", lists(two, [25, 23]), [
+        [25, 23],
+        [mek.key, squad.key],
+      ]);
+      expect(problems, "two, no order", lists(two), [
+        [23, 25],
+        [squad.key, mek.key],
+      ]);
+      const three = [squad, captain, judge];
+      expect(problems, "three", lists(three, [26, 24, 25, 23]), [
+        [26, 24, 23],
+        [judge.key, captain.key, squad.key],
+      ]);
+      expect(problems, "three, no order", lists(three), [
+        [23, 24, 26],
+        [squad.key, captain.key, judge.key],
+      ]);
+      const four = [mek, squad, captain, judge];
+      expect(problems, "two absent from the order", lists(four, [26, 24]), [
+        [26, 24, 23, 25],
+        [judge.key, captain.key, squad.key, mek.key],
+      ]);
+      expect(problems, "one absent from the order", lists(two, [25]), [
+        [25, 23],
+        [mek.key, squad.key],
+      ]);
+      const gone = grouped(
+        21,
+        [squad],
+        [goneUnit("lost", "Characters", 40, { army_list_id: 26 })],
+        {},
+        undefined,
+        [26, 23],
+      );
+      expect(
+        problems,
+        "a group of removed units alone",
+        standingIn(gone, "Allies")?.lists.map(([listId]) => listId),
+        [26, 23],
+      );
       return problems;
     },
   },

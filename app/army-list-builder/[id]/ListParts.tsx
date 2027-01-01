@@ -67,6 +67,18 @@ export const BandWarnings: React.FC<{ warnings: Warning[] }> = ({
     </div>
   ) : null;
 
+// LB-287 · Later (2)
+export const CommanderName: React.FC<{ holder: UnitHolder | null }> = ({
+  holder,
+}): React.JSX.Element =>
+  holder ? (
+    <span className="min-w-0">
+      <BlockLink blockKey={holder.key}>{holder.name}</BlockLink>
+    </span>
+  ) : (
+    <>None nominated</>
+  );
+
 export const JoinedLine: React.FC<{
   held: { led: UnitHolder[]; joined: UnitHolder[] };
   label: string | null;

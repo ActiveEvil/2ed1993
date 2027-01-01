@@ -1,6 +1,6 @@
 import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
-import { allyChooser, allyLists } from "@/lib/ally-lists";
+import { allyChooser, allyLists, chooserOrder } from "@/lib/ally-lists";
 import type { Catalogue } from "@/lib/catalogue";
 import { itemName, wordedItem } from "@/lib/item-words";
 import {
@@ -101,7 +101,7 @@ import {
   stepOption,
   stepVehicleCard,
   summaryLine,
-  unnominated,
+  commanderLine,
   takeBackWeapon,
   takeItem,
   takeOption,
@@ -15003,14 +15003,11 @@ const commandLines = (
     group.lines.map((line) => (line.kind === "plain" ? line.label : line.kind)),
   ]);
 
-const commandBar = (army: UnitTaken[], commander: string | null) =>
-  summaryLine(
-    commandList,
-    priceList(commandCatalogues, army),
-    [],
-    0,
-    unnominated(commandCatalogues, commandList, army, commander),
-  );
+const commandBar = (army: UnitTaken[]) =>
+  summaryLine(commandList, priceList(commandCatalogues, army), []);
+
+const commanding = (army: UnitTaken[], commander: string | null) =>
+  commanderLine(commandCatalogues, commandList, army, commander);
 
 const commandCases: ListEditorCase[] = [
   {
@@ -15035,30 +15032,23 @@ const commandCases: ListEditorCase[] = [
         commandLines(army, "priest", "lord"),
         [],
       );
-      expect(
-        problems,
-        "the bar",
-        commandBar(army, "lord"),
-        "160 of 600 points",
-      );
+      expect(problems, "the bar", commandBar(army), "160 of 600 points");
       return problems;
     },
   },
   {
     id: "LE-267",
     label:
-      "where several can command none is named, the bar says so, every row is live and a second row's press moves the nomination (LB-285, LB-287)",
+      "where several can command none is named, the commander's line says so and the bar does not, every row is live and a second row's press moves the nomination (LB-285, LB-287, LB-287 · Later (2))",
     source: COMMAND_SOURCE,
     run: () => {
       const problems: string[] = [];
       const army = [commandAdd(6702, "ragnar"), commandAdd(6703, "kyrl")];
       expect(problems, "named", commanderOf(army, null), null);
-      expect(
-        problems,
-        "the bar",
-        commandBar(army, null),
-        "380 of 600 points. No Commander is nominated.",
-      );
+      expect(problems, "the bar", commandBar(army), "380 of 600 points");
+      expect(problems, "the commander's line", commanding(army, null), {
+        holder: null,
+      });
       expect(problems, "rows", commandRows(army, null), [
         "Ragnar Blackmane open",
         "Kyrl Grimblood open",
@@ -15081,9 +15071,9 @@ const commandCases: ListEditorCase[] = [
       );
       expect(
         problems,
-        "the bar, nominated",
-        commandBar(army, "kyrl"),
-        "380 of 600 points",
+        "the commander's line, nominated",
+        commanding(army, "kyrl"),
+        { holder: { key: "kyrl", name: "Kyrl Grimblood" } },
       );
       return problems;
     },
@@ -15137,7 +15127,7 @@ const commandCases: ListEditorCase[] = [
       expect(
         problems,
         "the bar, nobody to command",
-        commandBar([boyz[0]], null),
+        commandBar([boyz[0]]),
         "4 of 600 points",
       );
       const rows = [
@@ -15150,6 +15140,99 @@ const commandCases: ListEditorCase[] = [
         "Ragnar Blackmane open",
         null,
       ]);
+      return problems;
+    },
+  },
+];
+
+const commanderCases: ListEditorCase[] = [
+  {
+    id: "LE-331",
+    label:
+      "the commander's line: the one unit that can command, or the one nominated, by its key and the name the page shows; none nominated where two can command and none is named; nothing where no unit can command; and the points line says nothing of a commander in any of them",
+    source: "LB-287 · Later (2)",
+    run: () => {
+      const problems: string[] = [];
+      const one = [commandAdd(6701, "lord"), commandAdd(6704, "priest")];
+      expect(problems, "one can command", commanding(one, "lord"), {
+        holder: { key: "lord", name: "Wolf Lord" },
+      });
+      expect(problems, "one, none handed over", commanding(one, null), {
+        holder: { key: "lord", name: "Wolf Lord" },
+      });
+      const two = [commandAdd(6702, "ragnar"), commandAdd(6703, "kyrl")];
+      expect(problems, "two, none named", commanding(two, null), {
+        holder: null,
+      });
+      expect(problems, "two, one named", commanding(two, "ragnar"), {
+        holder: { key: "ragnar", name: "Ragnar Blackmane" },
+      });
+      expect(
+        problems,
+        "two, a unit named that cannot command",
+        commanding([...two, commandAdd(6707, "boyz")], "boyz"),
+        { holder: null },
+      );
+      const none = [commandAdd(6707, "boyz")];
+      expect(problems, "none can command", commanding(none, null), null);
+      expect(problems, "no units", commanding([], null), null);
+      const named = [{ ...one[0], givenName: "Old Greymane" }, one[1]];
+      expect(problems, "a given name", commanding(named, "lord"), {
+        holder: { key: "lord", name: "Old Greymane" },
+      });
+      const twins = [commandAdd(6704, "first"), commandAdd(6704, "second")];
+      expect(problems, "one of two of a name", commanding(twins, "second"), {
+        holder: { key: "second", name: "Iron Priest 2" },
+      });
+      expect(
+        problems,
+        "the points line",
+        [one, two, none, named, twins].map(commandBar),
+        [
+          "160 of 600 points",
+          "380 of 600 points",
+          "4 of 600 points",
+          "160 of 600 points",
+          "80 of 600 points",
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-332",
+    label:
+      "a chooser flattens to its army lists in the picker's order: the host's allies, faction by faction and list by list, then the other army lists the same way",
+    source: "LB-305 · Later",
+    run: () => {
+      const problems: string[] = [];
+      const offered = (id: number, allyId: number | null) => ({
+        id,
+        name: `List ${id}`,
+        published: null,
+        allyId,
+      });
+      expect(
+        problems,
+        "the order",
+        chooserOrder({
+          named: [
+            { name: "Marines", lists: [offered(9, 52), offered(3, 52)] },
+            { name: "Wolves", lists: [offered(4, 52)] },
+          ],
+          other: [
+            { name: "Agents", lists: [offered(8, null)] },
+            { name: "Eldar", lists: [offered(12, null), offered(5, null)] },
+          ],
+        }),
+        [9, 3, 4, 8, 12, 5],
+      );
+      expect(
+        problems,
+        "nothing offered",
+        chooserOrder({ named: [], other: [] }),
+        [],
+      );
       return problems;
     },
   },
@@ -17028,6 +17111,7 @@ export const listEditorCases: ListEditorCase[] = [
   ...clanCases,
   ...officerCases,
   ...commandCases,
+  ...commanderCases,
   ...snapshotCases,
   ...detailsCases,
   ...otherListCases,

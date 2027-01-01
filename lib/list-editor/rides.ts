@@ -312,13 +312,24 @@ export function commanderOffer(
     : null;
 }
 
-export const unnominated = (
+// LB-287 · Later (2)
+export function commanderLine(
   catalogues: Catalogues,
   list: SavedList,
   army: UnitTaken[],
   commander: string | null,
-): boolean =>
-  commander === null && commanders(catalogues, list, army).length > 1;
+): { holder: UnitHolder | null } | null {
+  if (commanders(catalogues, list, army).length === 0) {
+    return null;
+  }
+  const key = reconcileCommander(catalogues, list, army, commander);
+  const unit = army.find((each) => each.key === key);
+  return {
+    holder: unit
+      ? { key: unit.key, name: shownName(catalogues, army, unit) }
+      : null,
+  };
+}
 
 const joinContext = (list: SavedList): RequirementContext => ({
   hostListId: list.armyListId,
