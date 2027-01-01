@@ -1108,6 +1108,7 @@ export type Database = {
           published_year: number | null
           slug: string
           source: string | null
+          strict_ready: boolean
           updated_at: string | null
         }
         ComputedFields: never
@@ -1122,6 +1123,7 @@ export type Database = {
           published_year?: number | null
           slug: string
           source?: string | null
+          strict_ready?: boolean
           updated_at?: string | null
         }
         Update: {
@@ -1135,6 +1137,7 @@ export type Database = {
           published_year?: number | null
           slug?: string
           source?: string | null
+          strict_ready?: boolean
           updated_at?: string | null
         }
         Relationships: [
