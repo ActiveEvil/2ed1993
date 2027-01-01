@@ -745,6 +745,49 @@ const listDraftCases: ListDraftCase[] = [
       return problems;
     },
   },
+  {
+    id: "LD-18",
+    label:
+      "a draft keeps the list's mode; one without it says nothing of it, and one whose mode is neither Strict nor Free is not read (LB-319)",
+    run: () => {
+      const problems: string[] = [];
+      for (const mode of ["strict", "free"] as const) {
+        const storage = memory();
+        writeDraft(storage, "list", {
+          base: SAVED_AT,
+          units: [unit()],
+          gone: [],
+          mode,
+        });
+        expect(
+          problems,
+          `round trip, ${mode}`,
+          readDraft(storage, "list", SAVED_AT, catalogues, [])?.mode,
+          mode,
+        );
+      }
+      const read = (rest: object = {}) =>
+        readDraft(
+          memory({ [KEY]: stored({ gone: [], ...rest }, [unit()]) }),
+          "list",
+          SAVED_AT,
+          catalogues,
+          [],
+        );
+      const none = read();
+      expect(problems, "none, read", none?.units.length, 1);
+      expect(problems, "none, no mode", none && "mode" in none, false);
+      for (const mode of ["", "Strict", "loose", 1, true, null]) {
+        expect(
+          problems,
+          `neither word: ${JSON.stringify(mode)}`,
+          read({ mode }),
+          null,
+        );
+      }
+      return problems;
+    },
+  },
 ];
 
 let failures = 0;

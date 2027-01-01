@@ -1311,12 +1311,12 @@ export const savedListCases: SavedListCase[] = [
   {
     id: "sl-29",
     label:
-      "the three fields of the evaluation are saved, and stay empty where none is given; the mute is no part of the document, and is read as the list's row holds it",
-    source: "LB-129, LB-291 · Later (2)",
+      "the three fields of the evaluation are saved, and stay empty where none is given; the mute is no part of a free list's document, and is read as the list's row holds it",
+    source: "LB-129, LB-291 · Later (2), LB-319",
     run: () => {
       const units = pricingUnits("q-i");
       const document = toSaveDocument(
-        { ...listOf(5), warningsMuted: true },
+        { ...listOf(5), mode: "free", warningsMuted: true },
         units,
         [],
         pricesOf(units),
@@ -1433,6 +1433,36 @@ export const savedListCases: SavedListCase[] = [
           "as held",
         ),
         ...differences(read(document).list, list, "read back"),
+      ];
+    },
+  },
+  {
+    id: "sl-35",
+    label:
+      "a strict list's document clears the mute, whatever the list holds; a free list's says nothing of it, and each saves its mode",
+    source: "LB-319; pricing case q-i",
+    run: () => {
+      const units = pricingUnits("q-i");
+      const saved = (mode: SavedList["mode"], warningsMuted: boolean) => {
+        const document = build(units, [], {
+          ...listOf(5),
+          mode,
+          warningsMuted,
+        });
+        return [
+          document.mode,
+          "warnings_muted" in document ? document.warnings_muted : "none",
+        ];
+      };
+      return [
+        ...differences(saved("strict", false), ["strict", false], "strict"),
+        ...differences(
+          saved("strict", true),
+          ["strict", false],
+          "strict, held muted",
+        ),
+        ...differences(saved("free", false), ["free", "none"], "free"),
+        ...differences(saved("free", true), ["free", "none"], "free, muted"),
       ];
     },
   },

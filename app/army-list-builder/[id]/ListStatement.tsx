@@ -274,7 +274,13 @@ export const ListStatement: React.FC<
     army,
     list.commanderUnitKey,
   );
-  const warnings = listWarnings(catalogues, list, army, gone, prices);
+  const warnings = listWarnings(
+    catalogues,
+    { ...list, commanderUnitKey: commander },
+    army,
+    gone,
+    prices,
+  );
   const priceOf = new Map(prices.units.map((price) => [price.unitKey, price]));
   const was = new Map(
     priceNotes(units, prices, new Map(props.snapshots)).map((priceNote) => [

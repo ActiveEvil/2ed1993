@@ -16,6 +16,7 @@ export type ListDraft = {
   pointsLimit?: number;
   includeWhiteDwarf?: boolean;
   includeCitadelJournal?: boolean;
+  mode?: "strict" | "free";
 };
 
 const PREFIX = "2ed1993:list-draft:";
@@ -124,7 +125,10 @@ const isDraft = (value: unknown): value is ListDraft & { version: number } =>
       (value.pointsLimit as number) >= 1)) &&
   [value.includeWhiteDwarf, value.includeCitadelJournal].every(
     (include) => include === undefined || typeof include === "boolean",
-  );
+  ) &&
+  (value.mode === undefined ||
+    value.mode === "strict" ||
+    value.mode === "free");
 
 export const fitsCatalogue = (
   catalogues: ReadonlyMap<number, Catalogue>,
@@ -295,6 +299,7 @@ export const readDraft = (
         ...(draft.includeCitadelJournal === undefined
           ? {}
           : { includeCitadelJournal: draft.includeCitadelJournal }),
+        ...(draft.mode === undefined ? {} : { mode: draft.mode }),
       };
     }
   } catch {}

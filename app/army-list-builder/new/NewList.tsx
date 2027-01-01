@@ -2,6 +2,7 @@
 
 import { ArmyListChoice } from "../ArmyListChoice";
 import { ListFields } from "../ListFields";
+import { ModeChoice, type PickedMode, modeForArmyList } from "../ModeChoice";
 import {
   FIELD_LABEL_CLASS,
   Note,
@@ -18,7 +19,12 @@ import { flushSync } from "react-dom";
 export type Faction = {
   name: string;
   image: Image | null;
-  lists: { id: number; name: string; published: string | null }[];
+  lists: {
+    id: number;
+    name: string;
+    published: string | null;
+    strictReady: boolean;
+  }[];
 };
 
 const SECTION_CLASS = "flex flex-col items-start gap-6 p-4 md:p-8";
@@ -34,13 +40,31 @@ export const NewList: React.FC<{
   const [whiteDwarf, setWhiteDwarf] = useState(true);
   const [citadelJournal, setCitadelJournal] = useState(false);
   const [armyList, setArmyList] = useState<number | null>(null);
+  const [picked, setPicked] = useState<PickedMode>({
+    mode: null,
+    byPage: false,
+  });
   const [note, setNote] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
+  const listOf = (id: number | null) =>
+    factions
+      ?.flatMap((faction) => faction.lists)
+      .find((list) => list.id === id);
+  const own = listOf(armyList);
+
+  // LB-319
+  const pickArmyList = (id: number) => {
+    setArmyList(id);
+    setPicked((held) =>
+      modeForArmyList(held, listOf(id)?.strictReady === true),
+    );
+  };
+
   const create = async () => {
-    if (busy.current || armyList === null) return;
+    if (busy.current || !own || picked.mode === null) return;
     const trimmed = name.trim();
     if (trimmed === "") {
       flushSync(() => setName(""));
@@ -52,10 +76,10 @@ export const NewList: React.FC<{
     const { data, error } = await supabaseBrowser
       .from("saved_lists")
       .insert({
-        army_list_id: armyList,
+        army_list_id: own.id,
         name: trimmed,
         points_limit: Number(points),
-        mode: "free",
+        mode: own.strictReady ? picked.mode : "free",
         include_white_dwarf: whiteDwarf,
         include_citadel_journal: citadelJournal,
       })
@@ -108,7 +132,7 @@ export const NewList: React.FC<{
               name="army-list"
               idPrefix="list"
               picked={armyList}
-              onPick={setArmyList}
+              onPick={pickArmyList}
               required
               headAs="h2"
             />
@@ -116,6 +140,12 @@ export const NewList: React.FC<{
             <Note note="The army lists could not be read." />
           )}
         </fieldset>
+        <ModeChoice
+          mode={picked.mode}
+          strictOffered={!own || own.strictReady}
+          armyList={own?.name ?? null}
+          onPick={(mode) => setPicked({ mode, byPage: false })}
+        />
         <Note note={note} />
         <button
           type="submit"

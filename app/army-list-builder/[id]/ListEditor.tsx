@@ -32,6 +32,7 @@ import {
 import { UnitOptions } from "./UnitOptions";
 import { readCatalogue } from "./read-catalogue";
 import { ListFields } from "@/app/army-list-builder/ListFields";
+import { ModeChoice } from "@/app/army-list-builder/ModeChoice";
 import { ChipButton, MINUS } from "@/components/ChipButton";
 import {
   FIELD_CLASS,
@@ -951,10 +952,19 @@ const Band: React.FC<{
 // LB-302
 const DetailsSection: React.FC<{
   details: ListDetails;
+  strictOffered: boolean;
+  armyList: string;
   headingRef: React.Ref<HTMLHeadingElement>;
   onApply: (typed: TypedDetails) => void;
   onClose: () => void;
-}> = ({ details, headingRef, onApply, onClose }): React.JSX.Element => {
+}> = ({
+  details,
+  strictOffered,
+  armyList,
+  headingRef,
+  onApply,
+  onClose,
+}): React.JSX.Element => {
   const [name, setName] = useState(details.name);
   const [points, setPoints] = useState(String(details.pointsLimit));
 
@@ -990,6 +1000,12 @@ const DetailsSection: React.FC<{
           onCitadelJournal={(include) =>
             onApply({ includeCitadelJournal: include })
           }
+        />
+        <ModeChoice
+          mode={details.mode}
+          strictOffered={strictOffered}
+          armyList={armyList}
+          onPick={(mode) => onApply({ mode })}
         />
       </div>
     </div>
@@ -1053,7 +1069,9 @@ export const ListEditor: React.FC<{
   const [nominated, setNominated] = useState<string | null>(
     list.commanderUnitKey,
   );
-  const [muted, setMuted] = useState(list.warningsMuted);
+  const [mutedHeld, setMuted] = useState(list.warningsMuted);
+  // LB-319
+  const muted = details.mode !== "strict" && mutedHeld;
   const [updated, setUpdated] = useState<ReadonlySet<string>>(
     () => new Set(props.updated),
   );
@@ -1114,6 +1132,7 @@ export const ListEditor: React.FC<{
         includeWhiteDwarf: draft.includeWhiteDwarf ?? typed.includeWhiteDwarf,
         includeCitadelJournal:
           draft.includeCitadelJournal ?? typed.includeCitadelJournal,
+        mode: draft.mode ?? typed.mode,
       }));
       setGone(loaded.gone.filter((row) => kept.has(goneId(row))));
       setUnsaved(true);
@@ -1187,8 +1206,15 @@ export const ListEditor: React.FC<{
     [army, catalogues, commander, list],
   );
   const warnings = useMemo(
-    () => listWarnings(catalogues, list, army, gone, prices),
-    [army, catalogues, gone, list, prices],
+    () =>
+      listWarnings(
+        catalogues,
+        { ...list, commanderUnitKey: commander },
+        army,
+        gone,
+        prices,
+      ),
+    [army, catalogues, commander, gone, list, prices],
   );
   const barWarning = muted ? null : warningsLine(warnings);
   const barRef = useRef<HTMLDivElement>(null);
@@ -1429,6 +1455,7 @@ export const ListEditor: React.FC<{
     );
     setUpdated(new Set());
     setBase(savedAt);
+    if (document.mode === "strict") setMuted(false);
     if (changes.current === mark) {
       setUnsaved(false);
       removeDraft(draftStorage(), list.id);
@@ -1507,15 +1534,17 @@ export const ListEditor: React.FC<{
               List details
             </button>
           )}
-          <button
-            ref={muteRef}
-            type="button"
-            disabled={pending || muting}
-            onClick={mute}
-            className={TEXT_BUTTON_CLASS}
-          >
-            {muted ? "Show warnings" : "Mute warnings"}
-          </button>
+          {details.mode !== "strict" && (
+            <button
+              ref={muteRef}
+              type="button"
+              disabled={pending || muting}
+              onClick={mute}
+              className={TEXT_BUTTON_CLASS}
+            >
+              {muted ? "Show warnings" : "Mute warnings"}
+            </button>
+          )}
           {toSave ? (
             <button
               type="button"
@@ -1573,6 +1602,10 @@ export const ListEditor: React.FC<{
         <DetailsSection
           key={resets}
           details={details}
+          strictOffered={
+            catalogues.get(list.armyListId)?.list.strict_ready === true
+          }
+          armyList={armyListName(catalogues, list, list.armyListId)}
           headingRef={detailsHeadRef}
           onApply={applyDetails}
           onClose={() => toggleDetails(false)}

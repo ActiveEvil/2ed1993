@@ -51,6 +51,7 @@ export {
   isGoneChoice,
   priceLabel,
   SUPPORT_BAND,
+  isStrict,
   type Standing,
   standingOf,
   holdsLoot,

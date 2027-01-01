@@ -1,3 +1,7 @@
+import {
+  type PickedMode,
+  modeForArmyList,
+} from "@/app/army-list-builder/ModeChoice";
 import { ItemWords } from "@/components/ItemWords";
 import { OptionSentence } from "@/components/OptionSentence";
 import { allyChooser, allyLists, chooserOrder } from "@/lib/ally-lists";
@@ -39,6 +43,8 @@ import {
   unitNumber,
   withGivenName,
   withListDetails,
+  listDetails,
+  isStrict,
   leaveUnit,
   reconcileJoins,
   reconcileAffiliations,
@@ -112,6 +118,7 @@ import {
   vehicleCardOffer,
   withCount,
 } from "@/lib/list-editor";
+import { warningContext } from "@/lib/list-warnings";
 import { equipmentOption, optionName } from "@/lib/option-words";
 import { formatAllowance, formatPoints } from "@/lib/points";
 import { priceList } from "@/lib/pricing";
@@ -6043,11 +6050,29 @@ function cardUnit(listId: number, entryId: number, grade?: number): UnitTaken {
   return unit;
 }
 
-const offerOf = (unit: UnitTaken, list = cardList(unit.listId)) =>
-  cardOffer(cardCatalogues, list, unit);
+// LB-320
+const marked = (from: ReadonlyMap<number, Catalogue>, ...listIds: number[]) =>
+  new Map(
+    [...from].map(([id, catalogue]): [number, Catalogue] => [
+      id,
+      listIds.includes(id)
+        ? { ...catalogue, list: { ...catalogue.list, strict_ready: true } }
+        : catalogue,
+    ]),
+  );
 
-const decksOf = (unit: UnitTaken, list = cardList(unit.listId)) =>
-  offerOf(unit, list).map((group) => [
+const offerOf = (
+  unit: UnitTaken,
+  list = cardList(unit.listId),
+  from: ReadonlyMap<number, Catalogue> = cardCatalogues,
+) => cardOffer(from, list, unit);
+
+const decksOf = (
+  unit: UnitTaken,
+  list = cardList(unit.listId),
+  from: ReadonlyMap<number, Catalogue> = cardCatalogues,
+) =>
+  offerOf(unit, list, from).map((group) => [
     group.profileId,
     group.limit,
     group.decks.map((deck) => [deck.name, deck.cards.map((card) => card.name)]),
@@ -6156,7 +6181,11 @@ const cardCases: ListEditorCase[] = [
       expect(
         problems,
         "decks",
-        decksOf(lord, cardList(12, { mode: "strict" })),
+        decksOf(
+          lord,
+          cardList(12, { mode: "strict" }),
+          marked(cardCatalogues, 12),
+        ),
         [
           [
             227,
@@ -6970,7 +6999,13 @@ const countCases: ListEditorCase[] = [
       expect(
         problems,
         "strict",
-        countCard(ranulf, army, 42, cardList(12, { mode: "strict" })),
+        countCard(
+          ranulf,
+          army,
+          42,
+          cardList(12, { mode: "strict" }),
+          marked(countCatalogues, 12),
+        ),
         [false, false, null, ["the Wolf Lord"]],
       );
       return problems;
@@ -15270,6 +15305,7 @@ const detailsCases: ListEditorCase[] = [
         pointsLimit: 600,
         includeWhiteDwarf: true,
         includeCitadelJournal: false,
+        mode: "free" as const,
       };
       const applied = (typed: Parameters<typeof withListDetails>[1]) =>
         withListDetails(held, typed);
@@ -16700,6 +16736,281 @@ const snapshotCases: ListEditorCase[] = [
   },
 ];
 
+const MODE_SOURCE = "LB-319";
+const STRICT_SOURCE = "LB-320";
+
+const modeCases: ListEditorCase[] = [
+  {
+    id: "LE-334",
+    label:
+      "a list is strict where its stored mode is strict and its own army list is marked; a stored strict list on an army list not marked, a free list on a marked one, and a list whose army list is not held are not",
+    source: STRICT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const strict = cardList(12, { mode: "strict" });
+      const ready = marked(cardCatalogues, 12);
+      expect(problems, "strict, marked", isStrict(ready, strict), true);
+      expect(
+        problems,
+        "strict, not marked",
+        isStrict(cardCatalogues, strict),
+        false,
+      );
+      expect(problems, "free, marked", isStrict(ready, cardList(12)), false);
+      expect(
+        problems,
+        "strict, another army list marked",
+        isStrict(marked(cardCatalogues, 14), strict),
+        false,
+      );
+      expect(
+        problems,
+        "strict, no army list held",
+        isStrict(new Map(), strict),
+        false,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-335",
+    label:
+      "a stored strict list on an army list not marked is offered its cards as a free list is, a special character's Unique cards among them; the mark read is the list's own army list's, not the unit's",
+    source: STRICT_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const lord = cardUnit(12, 219);
+      const strict = cardList(12, { mode: "strict" });
+      const names = (list: SavedList, from: ReadonlyMap<number, Catalogue>) =>
+        decksOf(lord, list, from);
+      expect(
+        problems,
+        "not marked",
+        names(strict, cardCatalogues),
+        decksOf(lord),
+      );
+      expect(
+        problems,
+        "the Unique cards",
+        offeredCards(lord)
+          .map((card) => card.name)
+          .filter(
+            (name) =>
+              !offerOf(lord, strict, marked(cardCatalogues, 12))
+                .flatMap((group) => group.decks.flatMap((deck) => deck.cards))
+                .some((card) => card.name === name),
+          ),
+        ["Axe Morkai", "Frostfang", "Pelt of Wulfen"],
+      );
+      const axe = offeredCards(lord).find((card) => card.name === "Axe Morkai");
+      const step = (from: ReadonlyMap<number, Catalogue>) =>
+        stepCard(from, strict, lord, 227, axe?.cardId ?? 0, 1).wargearCards
+          ?.length ?? 0;
+      expect(problems, "taken, not marked", step(cardCatalogues), 1);
+      expect(problems, "refused, marked", step(marked(cardCatalogues, 12)), 0);
+      const hosted = cardList(14, { mode: "strict" });
+      expect(
+        problems,
+        "the unit's army list marked, the list's not",
+        names(hosted, marked(cardCatalogues, 12)),
+        decksOf(lord, cardList(14)),
+      );
+      expect(
+        problems,
+        "the list's army list marked, the unit's not",
+        names(hosted, marked(cardCatalogues, 14)),
+        names(strict, marked(cardCatalogues, 12)),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-336",
+    label:
+      "a list's mode is applied where it is Strict or Free; any other value leaves what the list had, and the same mode leaves the details as they were",
+    source: MODE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const held = {
+        name: "Cadian 600",
+        pointsLimit: 600,
+        includeWhiteDwarf: true,
+        includeCitadelJournal: false,
+        mode: "free" as const,
+      };
+      const strict = withListDetails(held, { mode: "strict" });
+      expect(problems, "to strict", strict, { ...held, mode: "strict" });
+      expect(problems, "and back", withListDetails(strict, { mode: "free" }), {
+        ...held,
+        mode: "free",
+      });
+      expect(
+        problems,
+        "the same mode",
+        withListDetails(held, { mode: "free" }) === held,
+        true,
+      );
+      for (const mode of ["", "Strict", "loose"]) {
+        expect(
+          problems,
+          `neither word: ${JSON.stringify(mode)}`,
+          withListDetails(strict, { mode }) === strict,
+          true,
+        );
+      }
+      expect(
+        problems,
+        "another field leaves the mode",
+        withListDetails(strict, { name: "Test 9" }),
+        { ...held, name: "Test 9", mode: "strict" },
+      );
+      expect(
+        problems,
+        "the list's own",
+        listDetails(cardList(12)).mode,
+        "free",
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-337",
+    label:
+      "the new list page's mode as the army list changes: none is picked before one is; a picked Strict goes to Free on an army list not marked; a Free the page picked is dropped on a marked one and a Free the player pressed stays",
+    source: MODE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const none: PickedMode = { mode: null, byPage: false };
+      const strict: PickedMode = { mode: "strict", byPage: false };
+      const free: PickedMode = { mode: "free", byPage: false };
+      const byPage: PickedMode = { mode: "free", byPage: true };
+      expect(problems, "none, marked", modeForArmyList(none, true), none);
+      expect(
+        problems,
+        "none, not marked",
+        modeForArmyList(none, false),
+        byPage,
+      );
+      expect(problems, "Strict, marked", modeForArmyList(strict, true), strict);
+      expect(
+        problems,
+        "Strict, not marked",
+        modeForArmyList(strict, false),
+        byPage,
+      );
+      expect(
+        problems,
+        "Free pressed, marked",
+        modeForArmyList(free, true),
+        free,
+      );
+      expect(
+        problems,
+        "Free pressed, not marked",
+        modeForArmyList(free, false),
+        free,
+      );
+      expect(
+        problems,
+        "Free the page picked, marked",
+        modeForArmyList(byPage, true),
+        none,
+      );
+      expect(
+        problems,
+        "Free the page picked, not marked",
+        modeForArmyList(byPage, false),
+        byPage,
+      );
+      expect(
+        problems,
+        "Strict, not marked, then marked",
+        modeForArmyList(modeForArmyList(strict, false), true),
+        none,
+      );
+      expect(
+        problems,
+        "Free pressed, not marked, then marked",
+        modeForArmyList(modeForArmyList(free, false), true),
+        free,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-338",
+    label:
+      "the warnings' checks are handed the list's commander and its White Dwarf setting: a nominee named breaks nothing, none named does, and on a Space Marines list the setting changes who can command",
+    source: MODE_SOURCE,
+    run: () => {
+      const problems: string[] = [];
+      const kinds = (
+        from: ReadonlyMap<number, Catalogue>,
+        army: UnitTaken[],
+        rest: Partial<SavedList>,
+      ) =>
+        checkRequirements(
+          from,
+          army,
+          warningContext({ ...commandList, ...rest }),
+        )
+          .map((breach) => breach.kind)
+          .filter((kind) => kind.startsWith("commander"));
+      const two = [commandAdd(6702, "ragnar"), commandAdd(6703, "kyrl")];
+      expect(
+        problems,
+        "one named",
+        kinds(commandCatalogues, two, { commanderUnitKey: "ragnar" }),
+        [],
+      );
+      expect(
+        problems,
+        "none named",
+        kinds(commandCatalogues, two, { commanderUnitKey: null }),
+        ["commander_missing"],
+      );
+      const chapter = new Map(
+        [...commandCatalogues].map(([id, catalogue]): [number, Catalogue] => [
+          id,
+          {
+            ...catalogue,
+            list: { ...catalogue.list, faction_id: 2 },
+          },
+        ]),
+      );
+      const pair = [commandAdd(6702, "ragnar"), commandAdd(6706, "durfast")];
+      expect(
+        problems,
+        "without White Dwarf",
+        kinds(chapter, pair, {
+          commanderUnitKey: "durfast",
+          includeWhiteDwarf: false,
+        }),
+        ["commander_not_allowed"],
+      );
+      expect(
+        problems,
+        "with White Dwarf",
+        kinds(chapter, pair, {
+          commanderUnitKey: "durfast",
+          includeWhiteDwarf: true,
+        }),
+        [],
+      );
+      expect(
+        problems,
+        "the host and the variant",
+        [
+          warningContext({ ...commandList, variantId: 4 }).hostListId,
+          warningContext({ ...commandList, variantId: 4 }).variantId,
+        ],
+        [67, 4],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -17117,4 +17428,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...otherListCases,
   ...lootCases,
   ...factionCases,
+  ...modeCases,
 ];

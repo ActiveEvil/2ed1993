@@ -2480,4 +2480,65 @@ export const listWarningCases: ListEditorCase[] = [
       return problems;
     },
   },
+  {
+    id: "LE-339",
+    label:
+      "the warnings say whether the list is strict: a stored strict list on a marked army list is, one on an army list not marked and a free list on a marked one are not, and an empty army says the same",
+    source: "LB-320",
+    run: () => {
+      const problems: string[] = [];
+      const ready = new Map(
+        [...catalogues].map(([id, catalogue]): [number, Catalogue] => [
+          id,
+          id === 21
+            ? ({
+                ...catalogue,
+                list: { ...catalogue.list, strict_ready: true },
+              } as Catalogue)
+            : catalogue,
+        ]),
+      );
+      const army = taking(21, [2103]);
+      const said = (
+        from: ReadonlyMap<number, Catalogue>,
+        mode: SavedList["mode"],
+        units: UnitTaken[],
+      ) =>
+        listWarnings(
+          from,
+          listOf({ armyListId: 21, mode }),
+          units,
+          [],
+          priceList(from, units),
+        ).strict;
+      expect(problems, "strict, marked", said(ready, "strict", army), true);
+      expect(
+        problems,
+        "strict, not marked",
+        said(catalogues, "strict", army),
+        false,
+      );
+      expect(problems, "free, marked", said(ready, "free", army), false);
+      expect(
+        problems,
+        "empty, strict, marked",
+        said(ready, "strict", []),
+        true,
+      );
+      expect(
+        problems,
+        "empty, strict, not marked",
+        said(catalogues, "strict", []),
+        false,
+      );
+      expect(problems, "empty, free, marked", said(ready, "free", []), false);
+      expect(
+        problems,
+        "no army list held",
+        said(new Map(), "strict", []),
+        false,
+      );
+      return problems;
+    },
+  },
 ];

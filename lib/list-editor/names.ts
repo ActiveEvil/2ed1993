@@ -25,6 +25,11 @@ export const unitName = (catalogues: Catalogues, unit: UnitTaken): string =>
 export const hasBlock = (unit: UnitTaken) =>
   unit.mountFor === undefined && unit.transportFor === undefined;
 
+// LB-319, LB-320
+export const isStrict = (catalogues: Catalogues, list: SavedList): boolean =>
+  list.mode === "strict" &&
+  catalogues.get(list.armyListId)?.list.strict_ready === true;
+
 export const SUPPORT_BAND = "Support";
 
 export const SUPPORT_TYPE = 7;
@@ -112,7 +117,11 @@ export function withGivenName(unit: UnitTaken, typed: string): UnitTaken {
 // LB-302
 export type ListDetails = Pick<
   SavedList,
-  "name" | "pointsLimit" | "includeWhiteDwarf" | "includeCitadelJournal"
+  | "name"
+  | "pointsLimit"
+  | "includeWhiteDwarf"
+  | "includeCitadelJournal"
+  | "mode"
 >;
 
 export type TypedDetails = {
@@ -120,6 +129,7 @@ export type TypedDetails = {
   pointsLimit?: string;
   includeWhiteDwarf?: boolean;
   includeCitadelJournal?: boolean;
+  mode?: string;
 };
 
 export const listDetails = (list: ListDetails): ListDetails => ({
@@ -127,6 +137,7 @@ export const listDetails = (list: ListDetails): ListDetails => ({
   pointsLimit: list.pointsLimit,
   includeWhiteDwarf: list.includeWhiteDwarf,
   includeCitadelJournal: list.includeCitadelJournal,
+  mode: list.mode,
 });
 
 export function withListDetails(
@@ -145,11 +156,14 @@ export function withListDetails(
     includeWhiteDwarf: typed.includeWhiteDwarf ?? held.includeWhiteDwarf,
     includeCitadelJournal:
       typed.includeCitadelJournal ?? held.includeCitadelJournal,
+    mode:
+      typed.mode === "strict" || typed.mode === "free" ? typed.mode : held.mode,
   };
   return next.name === held.name &&
     next.pointsLimit === held.pointsLimit &&
     next.includeWhiteDwarf === held.includeWhiteDwarf &&
-    next.includeCitadelJournal === held.includeCitadelJournal
+    next.includeCitadelJournal === held.includeCitadelJournal &&
+    next.mode === held.mode
     ? held
     : next;
 }

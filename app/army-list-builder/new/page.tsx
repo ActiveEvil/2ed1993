@@ -19,7 +19,7 @@ async function readFactions(): Promise<Faction[] | null> {
   const { data: rows, error } = await client
     .from("factions")
     .select(
-      "name, images(file_name, artist, title, width, height), army_lists(id, name, published_year, published_month, unit_categories(army_list_entries(id)))",
+      "name, images(file_name, artist, title, width, height), army_lists(id, name, published_year, published_month, strict_ready, unit_categories(army_list_entries(id)))",
     )
     .eq("army_lists.ally_only", false)
     .order("name")
@@ -58,6 +58,7 @@ async function readFactions(): Promise<Faction[] | null> {
           id: list.id,
           name: list.name,
           published: publishedLabel(list.published_year, list.published_month),
+          strictReady: list.strict_ready,
         })),
     }))
     .filter((faction) => faction.lists.length);

@@ -118,6 +118,7 @@ export type SavedRows = {
 export type Evaluation = { at: string; total: number; breaches: number };
 
 export type SaveDocument = Omit<SavedListRow, "warnings_muted"> & {
+  warnings_muted?: false;
   evaluated_at: string | null;
   evaluated_total: number | null;
   breach_count: number | null;
@@ -483,6 +484,7 @@ export function toSaveDocument(
     name: list.name,
     points_limit: list.pointsLimit,
     mode: list.mode,
+    ...(list.mode === "strict" ? { warnings_muted: false as const } : {}),
     include_white_dwarf: list.includeWhiteDwarf,
     include_citadel_journal: list.includeCitadelJournal,
     variant_id: list.variantId,

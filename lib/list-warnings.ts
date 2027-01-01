@@ -9,6 +9,7 @@ import {
   cardName,
   cardSource,
   isGoneUnit,
+  isStrict,
   listTotal,
   magazineOff,
   removedPoints,
@@ -17,7 +18,11 @@ import {
   vehicleCardSource,
 } from "@/lib/list-editor";
 import type { ListPrice } from "@/lib/pricing";
-import { type RequirementBreach, checkRequirements } from "@/lib/requirements";
+import {
+  type RequirementBreach,
+  type RequirementContext,
+  checkRequirements,
+} from "@/lib/requirements";
 import type { GoneRow, SavedList } from "@/lib/saved-list";
 import type { UnitTaken } from "@/lib/taken";
 import { type TotalsBreach, checkTotals } from "@/lib/totals";
@@ -38,13 +43,27 @@ export type ListWarnings = {
   bands: ReadonlyMap<number, Warning[]>;
   allies: Warning[];
   count: number;
+  strict: boolean;
 };
 
 const ENTRY = "army_list_entries";
 const SET = "army_list_allowance_sets";
 const BAND = "unit_categories";
 
-const NONE: ListWarnings = { over: 0, bands: new Map(), allies: [], count: 0 };
+const NONE = {
+  over: 0,
+  bands: new Map<number, Warning[]>(),
+  allies: [],
+  count: 0,
+};
+
+// LB-319
+export const warningContext = (list: SavedList): RequirementContext => ({
+  hostListId: list.armyListId,
+  variantId: list.variantId,
+  commanderUnitKey: list.commanderUnitKey,
+  includeWhiteDwarf: list.includeWhiteDwarf,
+});
 
 const figure = (value: number) => value.toLocaleString("en-GB");
 
@@ -509,10 +528,11 @@ export function listWarnings(
 ): ListWarnings {
   const catalogue = catalogues.get(list.armyListId);
   const lost = gone.filter(isGoneUnit);
+  const strict = isStrict(catalogues, list);
   if (!catalogue || (army.length === 0 && lost.length === 0)) {
-    return NONE;
+    return { ...NONE, strict };
   }
-  const context = { hostListId: list.armyListId, variantId: list.variantId };
+  const context = warningContext(list);
   const total = listTotal(prices, gone);
   const totals = checkTotals(catalogues, army, prices, {
     ...context,
@@ -738,5 +758,6 @@ export function listWarnings(
     bands,
     allies,
     count: inBands + allies.length + (over > 0 ? 1 : 0),
+    strict,
   };
 }

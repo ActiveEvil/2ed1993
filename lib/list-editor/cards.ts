@@ -10,7 +10,7 @@ import {
   profileRow,
   upgradesOf,
 } from "./held";
-import { holderName, magazineOff } from "./names";
+import { holderName, isStrict, magazineOff } from "./names";
 import {
   type Catalogues,
   type HeldCard,
@@ -398,16 +398,21 @@ const decksOf = (catalogue: Catalogue): Deck[] =>
         a.position - b.position,
     );
 
-function cardGroups(held: Held, list: SavedList, unit: UnitTaken): CardGroup[] {
+function cardGroups(
+  catalogues: Catalogues,
+  held: Held,
+  list: SavedList,
+  unit: UnitTaken,
+): CardGroup[] {
   const { catalogue } = held;
   const decks = decksOf(catalogue);
+  const kept = isStrict(catalogues, list);
   return cardHolders(held, unit)
     .filter((holder) => holder.models > 0 && holder.room > 0)
     .map((holder) => {
-      const strict =
-        list.mode === "strict"
-          ? heldElsewhere(catalogue, holder.unitId)
-          : new Set<number>();
+      const strict = kept
+        ? heldElsewhere(catalogue, holder.unitId)
+        : new Set<number>();
       const mastery = hasMastery(held, unit, holder);
       const armour = wearsTerminatorArmour(held, unit, holder);
       const cards = catalogue.wargearCards.flatMap((card) => {
@@ -445,7 +450,7 @@ export function cardOffer(
     cardHolders(held, unit).filter(
       (holder) => holder.limit > 0 && holder.models > 0,
     ).length > 1;
-  return cardGroups(held, list, unit).map(({ holder, cards }) => {
+  return cardGroups(catalogues, held, list, unit).map(({ holder, cards }) => {
     const { profile } = holder;
     const taken = takenCards(unit, profile.id);
     const full = cardsUsed(unit, profile.id) >= holder.room;
@@ -539,7 +544,7 @@ export function stepCard(
   const held = heldOf(catalogues, unit);
   const group =
     held &&
-    cardGroups(held, list, unit).find(
+    cardGroups(catalogues, held, list, unit).find(
       (each) => each.holder.profile.id === profileId,
     );
   const offered = group?.cards.find((each) => each.card.id === cardId);
@@ -569,7 +574,7 @@ export function reconcileCards(
   if (!held || taken.length === 0) {
     return unit;
   }
-  const groups = cardGroups(held, list, unit);
+  const groups = cardGroups(catalogues, held, list, unit);
   const left = new Map(
     groups.map((group) => [group.holder.profile.id, group.holder.room]),
   );
