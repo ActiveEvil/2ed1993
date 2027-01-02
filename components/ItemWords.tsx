@@ -119,7 +119,8 @@ export const ItemWords: React.FC<{
   item: WordedItem;
   links?: boolean;
   after?: string;
-}> = ({ item, links = true, after }) => {
+  stacked?: boolean;
+}> = ({ item, links = true, after, stacked = false }) => {
   const target = itemTarget(item);
 
   if (!target) {
@@ -146,7 +147,7 @@ export const ItemWords: React.FC<{
         </Link>
       )}
       {(parts.length > 0 || item.restriction) && (
-        <span className="text-sm">
+        <span className={stacked ? "block text-sm" : "text-sm"}>
           (
           {parts.map((part, index) => (
             <Fragment key={part.id}>

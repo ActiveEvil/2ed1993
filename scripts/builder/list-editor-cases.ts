@@ -17046,6 +17046,69 @@ const modeCases: ListEditorCase[] = [
   },
 ];
 
+const bracketCases: ListEditorCase[] = [
+  {
+    id: "LE-341",
+    label:
+      "in the editor an item's bracket is a line of its own at 14px under the name; the army list page's stays beside it, and an item with no bracket gains nothing",
+    source: "LB-322",
+    run: () => {
+      const problems: string[] = [];
+      const markup = (itemId: number, rest: object = {}) => {
+        const item = worded.items.find((each) => each.id === itemId);
+        return item
+          ? renderToStaticMarkup(
+              createElement(ItemWords, {
+                item: wordedItem(worded, item),
+                links: false,
+                ...rest,
+              }),
+            )
+          : "";
+      };
+      const spans = (text: string) =>
+        [...text.matchAll(/<span class="([^"]*)">/g)].map(([, name]) => name);
+      expect(problems, "the editor's", spans(markup(103, { stacked: true })), [
+        "whitespace-nowrap",
+        "block text-sm",
+      ]);
+      expect(problems, "the army list page's", spans(markup(103)), [
+        "whitespace-nowrap",
+        "text-sm",
+      ]);
+      expect(
+        problems,
+        "the words are the same",
+        markup(103, { stacked: true }).replace(/<[^>]*>/g, ""),
+        markup(103).replace(/<[^>]*>/g, ""),
+      );
+      expect(
+        problems,
+        "a restriction alone",
+        spans(markup(379, { stacked: true })),
+        ["whitespace-nowrap", "block text-sm"],
+      );
+      expect(
+        problems,
+        "in place of another",
+        spans(markup(103, { stacked: true, after: ", in place of Boltgun" })),
+        ["whitespace-nowrap", "block text-sm"],
+      );
+      const plain = worded.items.find(
+        (each) => bracketOf(markup(each.id)) === null,
+      );
+      expect(problems, "an item with no bracket", plain !== undefined, true);
+      expect(
+        problems,
+        "no bracket, no line",
+        spans(markup(plain?.id ?? 0, { stacked: true })),
+        ["whitespace-nowrap"],
+      );
+      return problems;
+    },
+  },
+];
+
 export const listEditorCases: ListEditorCase[] = [
   {
     id: "LE-1",
@@ -17464,4 +17527,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...lootCases,
   ...factionCases,
   ...modeCases,
+  ...bracketCases,
 ];

@@ -986,10 +986,11 @@ export const UnitOptions: React.FC<{
                   key={`${offered.key}-${item.slot.itemId}`}
                   className={clsx(LINE_CLASS, INDENTS[at])}
                 >
-                  <div className="flex min-w-0 items-baseline gap-2">
+                  <div className="min-w-0">
                     <ItemWords
                       item={item.item}
                       links={false}
+                      stacked
                       after={
                         under && offered.inPlaceOf
                           ? `, in place of ${offered.inPlaceOf}`
