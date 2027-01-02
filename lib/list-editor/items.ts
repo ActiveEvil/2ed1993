@@ -1,5 +1,6 @@
 import {
   allModels,
+  allowsNoOther,
   alternatives,
   byPosition,
   capFrom,
@@ -10,13 +11,16 @@ import {
   type Held,
   heldOf,
   kitOf,
+  lacksNeeded,
   modelsOpen,
+  neededItem,
   type Opening,
   openingsOf,
   optionIn,
   profileRow,
   readsQuantity,
   type Rule,
+  sharersOf,
 } from "./held";
 import { armourName, weaponName } from "./names";
 import {
@@ -163,6 +167,234 @@ function allowed(
       Math.max(...counted.map(({ rule }) => rule.models)) *
         (opening.option.quantity ?? 0)
   );
+}
+
+const poolOf = (opening: Opening) => (opening.character ? 1 : opening.models);
+
+const beside = (a: Opening, b: Opening) =>
+  (a.character?.upgradeId ?? null) === (b.character?.upgradeId ?? null) &&
+  a.profileId === b.profileId;
+
+type Part = Opening["sections"][number];
+
+const holdersIn = (opening: Opening, part: Part, items: ItemTaken[]) =>
+  items
+    .filter(
+      (taken) =>
+        inSlot(taken, opening) &&
+        part.items.some((item) => item.id === taken.itemId),
+    )
+    .map((taken) => taken.holders);
+
+function modelsIn(
+  unit: UnitTaken,
+  opening: Opening,
+  part: Part,
+  items: ItemTaken[],
+): number {
+  const holders = holdersIn(opening, part, items);
+  if (holders.length === 0) {
+    return 0;
+  }
+  const rule = ruleOf(unit, opening, part.section);
+  if (rule.mode === "uniform") {
+    return rule.holder === "unit" ? 1 : poolOf(opening);
+  }
+  if (rule.mode === "pooled") {
+    return sum(holders) * (opening.option.models_per ?? 1);
+  }
+  if (repeats(opening, part.section)) {
+    return 1;
+  }
+  const limit = part.section.limit_max;
+  return limit === null
+    ? Math.max(...holders)
+    : Math.ceil(sum(holders) / limit);
+}
+
+function tiedUp(
+  catalogue: Catalogue,
+  unit: UnitTaken,
+  opening: Opening,
+  items: ItemTaken[],
+) {
+  const parts = opening.sections
+    .filter((part) => part.section.limit_scope !== "unit")
+    .map((part) => ({
+      pooled: ruleOf(unit, opening, part.section).mode === "pooled",
+      models: modelsIn(unit, opening, part, items),
+      holders: sum(holdersIn(opening, part, items)),
+    }));
+  const counted = parts.filter((part) => !part.pooled);
+  const each = readsQuantity(catalogue, opening.option)
+    ? (opening.option.quantity ?? 0)
+    : 0;
+  return (
+    sum(parts.filter((part) => part.pooled).map((part) => part.models)) +
+    Math.max(
+      0,
+      ...counted.map((part) => part.models),
+      each > 0 ? Math.ceil(sum(counted.map((part) => part.holders)) / each) : 0,
+    )
+  );
+}
+
+// LB-317
+function together(
+  held: Held,
+  unit: UnitTaken,
+  openings: Opening[],
+  items: ItemTaken[],
+): boolean {
+  if (held.pairings.length === 0) {
+    return true;
+  }
+  for (const opening of openings) {
+    const sharers = opening.character ? [] : sharersOf(held, opening.option);
+    for (const sharer of sharers) {
+      const other = openings.find(
+        (each) => each.character === null && each.option.id === sharer.id,
+      );
+      if (
+        other &&
+        tiedUp(held.catalogue, unit, opening, items) +
+          tiedUp(held.catalogue, unit, other, items) >
+          Math.max(opening.models, other.models)
+      ) {
+        return false;
+      }
+    }
+    for (const part of opening.sections) {
+      const barring = sum(
+        holdersIn(
+          opening,
+          part,
+          items.filter((taken) => allowsNoOther(held, taken.itemId)),
+        ),
+      );
+      if (barring === 0) {
+        continue;
+      }
+      const left = poolOf(opening) - Math.min(barring, poolOf(opening));
+      if (
+        openings
+          .filter((other) => beside(opening, other))
+          .some((other) =>
+            other.sections.some(
+              (otherPart) =>
+                otherPart.section.id !== part.section.id &&
+                modelsIn(unit, other, otherPart, items) > left,
+            ),
+          )
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+export const itemKey = (slot: ItemSlot): string =>
+  `${slot.viaOptionId}-${slot.profileId ?? ""}-${slot.itemId}`;
+
+// LB-321
+export function neededSlot(
+  held: Held,
+  openings: Opening[],
+  opening: Opening,
+  itemId: number,
+): ItemSlot | null {
+  const needed = neededItem(held, itemId);
+  const from =
+    needed === null
+      ? undefined
+      : [
+          opening,
+          ...openings.filter(
+            (other) => other !== opening && beside(opening, other),
+          ),
+        ].find((each) => partOf(each, needed));
+  return from && needed !== null ? slotOf(from, needed) : null;
+}
+
+const holdersOf = (items: ItemTaken[], slot: ItemSlot) =>
+  items.find((taken) => isSlot(taken, slot))?.holders ?? 0;
+
+// LB-321
+export function heldWith(
+  held: Held,
+  openings: Opening[],
+  unit: UnitTaken,
+  slot: ItemSlot,
+): number {
+  if (
+    !held.pairings.some((row) => row.target_wargear_item_id === slot.itemId)
+  ) {
+    return 0;
+  }
+  return sum(
+    openings.flatMap((opening) =>
+      opening.sections.flatMap((part) =>
+        part.items.map((item) => {
+          const needed = neededSlot(held, openings, opening, item.id);
+          return needed && itemKey(needed) === itemKey(slot)
+            ? holdersOf(unit.items, slotOf(opening, item.id))
+            : 0;
+        }),
+      ),
+    ),
+  );
+}
+
+// LB-321
+export function heldAlone(
+  held: Held,
+  openings: Opening[],
+  unit: UnitTaken,
+  slot: ItemSlot,
+): number {
+  const holders = holdersOf(unit.items, slot);
+  const paired = heldWith(held, openings, unit, slot);
+  return paired > holders ? holders : holders - paired;
+}
+
+// LB-321
+function withNeeded(
+  held: Held,
+  openings: Opening[],
+  items: ItemTaken[],
+): ItemTaken[] {
+  const left = new Map<string, number>();
+  return items.flatMap((taken) => {
+    const opening = openings.find((each) => inSlot(taken, each));
+    const needed = opening && neededSlot(held, openings, opening, taken.itemId);
+    if (!needed) {
+      return [taken];
+    }
+    const key = itemKey(needed);
+    const room = left.get(key) ?? holdersOf(items, needed);
+    const holders = Math.min(taken.holders, room);
+    left.set(key, room - holders);
+    return holders >= 1 ? [{ ...taken, holders }] : [];
+  });
+}
+
+// LB-317
+function withoutUnmet(held: Held, unit: UnitTaken): UnitTaken {
+  const gone = new Set(
+    held.options
+      .filter((option) => lacksNeeded(held, unit, option))
+      .map((option) => option.id),
+  );
+  const next = {
+    ...unit,
+    options: unit.options.filter((taken) => !gone.has(taken.unitOptionId)),
+    items: unit.items.filter((taken) => !gone.has(taken.viaOptionId)),
+  };
+  return next.options.length === unit.options.length &&
+    next.items.length === unit.items.length
+    ? unit
+    : withoutUnmet(held, next);
 }
 
 function withHolders(
@@ -358,34 +590,36 @@ function movedItems(
 
 export function reconcileItems(
   catalogues: Catalogues,
-  unit: UnitTaken,
+  given: UnitTaken,
   full: ItemTaken[] = [],
 ): UnitTaken {
-  const held = heldOf(catalogues, unit);
+  const held = heldOf(catalogues, given);
   if (!held) {
-    return unit;
+    return given;
   }
+  const unit = withoutUnmet(held, given);
   const openings = openingsOf(held, unit);
-  const kept: ItemTaken[] = [];
+  const trimmed: ItemTaken[] = [];
   for (const taken of movedItems(held, unit, openings, full)) {
     const opening = openings.find((each) => inSlot(taken, each));
     const part = opening && partOf(opening, taken.itemId);
     if (!opening || !part) {
-      kept.push(taken);
+      trimmed.push(taken);
       continue;
     }
     const rule = ruleOf(unit, opening, part.section);
     let holders = rule.mode === "uniform" ? rule.holders : taken.holders;
-    while (
-      holders >= 1 &&
-      !allowed(held.catalogue, unit, opening, [...kept, { ...taken, holders }])
-    ) {
+    const fits = (items: ItemTaken[]) =>
+      allowed(held.catalogue, unit, opening, items) &&
+      together(held, unit, openings, items);
+    while (holders >= 1 && !fits([...trimmed, { ...taken, holders }])) {
       holders = rule.mode === "uniform" ? 0 : holders - 1;
     }
     if (holders >= 1) {
-      kept.push({ ...taken, holders });
+      trimmed.push({ ...taken, holders });
     }
   }
+  const kept = withNeeded(held, openings, trimmed);
   const own = new Set(
     held.options.filter(opensSection).map((option) => option.id),
   );
@@ -394,7 +628,7 @@ export function reconcileItems(
       kept.map((taken) => taken.viaOptionId).filter((id) => own.has(id)),
     ),
   ];
-  return trimPutDown({
+  const settled = trimPutDown({
     ...unit,
     options: [
       ...unit.options.filter(
@@ -409,6 +643,9 @@ export function reconcileItems(
     ],
     items: kept,
   });
+  return withoutUnmet(held, settled) === settled
+    ? settled
+    : reconcileItems(catalogues, settled);
 }
 
 function locate(openings: Opening[], unit: UnitTaken, slot: ItemSlot) {
@@ -425,7 +662,7 @@ function locate(openings: Opening[], unit: UnitTaken, slot: ItemSlot) {
   return null;
 }
 
-export function itemStep(
+function stepAlone(
   held: Held,
   openings: Opening[],
   unit: UnitTaken,
@@ -457,6 +694,7 @@ export function itemStep(
   if (
     (taken && rule.mode === "uniform") ||
     next < 1 ||
+    lacksNeeded(held, unit, opening.option) ||
     clashes(
       held,
       unit,
@@ -471,7 +709,7 @@ export function itemStep(
       : clearBeside(held, unit, opening.option, false);
   const items = withHolders(start.items, slot, rule.holder, next);
   if (allowed(held.catalogue, unit, opening, items)) {
-    return { ...start, items };
+    return together(held, unit, openings, items) ? { ...start, items } : null;
   }
   if (holding || rule.mode === "pooled") {
     return null;
@@ -490,11 +728,55 @@ export function itemStep(
       donor.holder,
       donorRule.mode === "uniform" ? 0 : donor.holders - 1,
     );
-    if (allowed(held.catalogue, unit, opening, moved)) {
+    if (
+      allowed(held.catalogue, unit, opening, moved) &&
+      together(held, unit, openings, moved)
+    ) {
       return { ...start, items: moved };
     }
   }
   return null;
+}
+
+export function itemStep(
+  held: Held,
+  openings: Opening[],
+  unit: UnitTaken,
+  slot: ItemSlot,
+  by: 1 | -1,
+  holding: boolean,
+): UnitTaken | null {
+  const opening = locate(openings, unit, slot)?.opening;
+  const needed = opening && neededSlot(held, openings, opening, slot.itemId);
+  if (!needed) {
+    return by < 0 && heldAlone(held, openings, unit, slot) < 1
+      ? null
+      : stepAlone(held, openings, unit, slot, by, holding);
+  }
+  const first = stepAlone(held, openings, unit, slot, by, holding);
+  if (!first) {
+    return null;
+  }
+  const had = holdersOf(unit.items, needed);
+  if (by < 0) {
+    const fewer = holdersOf(unit.items, slot) - holdersOf(first.items, slot);
+    return {
+      ...first,
+      items: first.items.flatMap((taken) =>
+        !isSlot(taken, needed)
+          ? [taken]
+          : had - fewer >= 1
+            ? [{ ...taken, holders: had - fewer }]
+            : [],
+      ),
+    };
+  }
+  const both = stepAlone(held, openings, first, needed, 1, holding);
+  return both &&
+    holdersOf(both.items, slot) > holdersOf(unit.items, slot) &&
+    holdersOf(both.items, needed) > had
+    ? both
+    : null;
 }
 
 export function stepItem(
@@ -510,24 +792,45 @@ export function stepItem(
   return next ? reconcileItems(catalogues, next) : unit;
 }
 
-export const takeItem = (
+export function takeItem(
   catalogues: Catalogues,
   unit: UnitTaken,
   slot: ItemSlot,
-): UnitTaken =>
-  unit.items.some((taken) => isSlot(taken, slot))
-    ? unit
-    : stepItem(catalogues, unit, slot, 1);
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  return held && heldAlone(held, openingsOf(held, unit), unit, slot) < 1
+    ? stepItem(catalogues, unit, slot, 1)
+    : unit;
+}
 
-export const removeItem = (
+export function removeItem(
   catalogues: Catalogues,
   unit: UnitTaken,
   slot: ItemSlot,
-): UnitTaken =>
-  reconcileItems(catalogues, {
+): UnitTaken {
+  const held = heldOf(catalogues, unit);
+  const openings = held ? openingsOf(held, unit) : [];
+  const opening = locate(openings, unit, slot)?.opening;
+  const needed =
+    held && opening && neededSlot(held, openings, opening, slot.itemId);
+  const holders = holdersOf(unit.items, slot);
+  const paired = held ? heldWith(held, openings, unit, slot) : 0;
+  const left = needed ? holdersOf(unit.items, needed) - holders : 0;
+  return reconcileItems(catalogues, {
     ...unit,
-    items: unit.items.filter((taken) => !isSlot(taken, slot)),
+    items: unit.items.flatMap((taken) =>
+      needed && isSlot(taken, needed)
+        ? left >= 1
+          ? [{ ...taken, holders: left }]
+          : []
+        : !isSlot(taken, slot)
+          ? [taken]
+          : paired >= 1 && paired < holders
+            ? [{ ...taken, holders: paired }]
+            : [],
+    ),
   });
+}
 
 export const putsDown = (option: CatalogueOption) =>
   option.grant_mode === "add_or_replace" &&

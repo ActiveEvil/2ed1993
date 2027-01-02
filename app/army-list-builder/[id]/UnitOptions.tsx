@@ -286,6 +286,15 @@ export const UnitOptions: React.FC<{
               >
                 {part.head}
               </li>,
+              ...(part.reason === null
+                ? []
+                : [
+                    <li key={`${part.key}-reason`} className={INDENTS[at]}>
+                      <Reason id={`reason-${of.key}-${part.key}`}>
+                        {part.reason}
+                      </Reason>
+                    </li>,
+                  ]),
             ]),
         ...part.rows.flatMap((row) =>
           datafaxRow(row, part.head === null ? at : at + 1),
@@ -981,6 +990,25 @@ export const UnitOptions: React.FC<{
                       </li>,
                     ]
                   : [];
+              const needsId = `reason-${unit.key}-option-${offered.key}`;
+              const needs = describedBy([offered.reason !== null && needsId]);
+              const reasons = [
+                ...(offered.reason === null
+                  ? []
+                  : [
+                      <Reason key="needs" id={needsId}>
+                        {offered.reason}
+                      </Reason>,
+                    ]),
+                ...(offered.sections.length === 1 &&
+                offered.sections[0].reason !== null
+                  ? [
+                      <Reason key="section" id={`${needsId}-section`}>
+                        {offered.sections[0].reason}
+                      </Reason>,
+                    ]
+                  : []),
+              ];
               const itemRow = (item: OfferedItem, at: number) => (
                 <li
                   key={`${offered.key}-${item.slot.itemId}`}
@@ -992,9 +1020,12 @@ export const UnitOptions: React.FC<{
                       links={false}
                       stacked
                       after={
-                        under && offered.inPlaceOf
-                          ? `, in place of ${offered.inPlaceOf}`
-                          : undefined
+                        [
+                          item.needed === null ? "" : `, ${item.needed}`,
+                          under && offered.inPlaceOf
+                            ? `, in place of ${offered.inPlaceOf}`
+                            : "",
+                        ].join("") || undefined
                       }
                     />
                   </div>
@@ -1009,6 +1040,7 @@ export const UnitOptions: React.FC<{
                   {pairs.items.has(itemKey(item.slot)) ? (
                     <StepPair
                       line={pairs.items.get(itemKey(item.slot))!}
+                      moreReason={needs}
                       onStep={(by, holding) =>
                         onChange(unit.key, (held) =>
                           stepItem(catalogues, held, item.slot, by, holding),
@@ -1020,6 +1052,7 @@ export const UnitOptions: React.FC<{
                       glyph={item.taken ? TIMES : "+"}
                       label={`${item.taken ? "Remove" : "Add"} ${item.name}`}
                       disabled={!item.taken && !item.open}
+                      describedBy={needs}
                       onClick={() =>
                         onChange(unit.key, (held) =>
                           item.taken
@@ -1148,13 +1181,13 @@ export const UnitOptions: React.FC<{
                   ...(under
                     ? []
                     : [
-                        <li
-                          key={offered.key}
-                          className={clsx(PLAIN_LINE_CLASS, INDENTS[level])}
-                        >
-                          <div className="min-w-0">
-                            <OptionSentence {...sentence} />
+                        <li key={offered.key} className={INDENTS[level]}>
+                          <div className={PLAIN_LINE_CLASS}>
+                            <div className="min-w-0">
+                              <OptionSentence {...sentence} />
+                            </div>
                           </div>
+                          {reasons}
                         </li>,
                       ]),
                   ...offered.starting.map(startingRow),
@@ -1168,6 +1201,13 @@ export const UnitOptions: React.FC<{
                           name={section.name}
                           items={section.items}
                           level={level + 1}
+                          reason={
+                            section.reason && (
+                              <Reason id={`${needsId}-section-${section.id}`}>
+                                {section.reason}
+                              </Reason>
+                            )
+                          }
                           row={itemRow}
                         />
                       ))),
@@ -1175,73 +1215,83 @@ export const UnitOptions: React.FC<{
               }
               return [
                 ...lead,
-                <li
-                  key={offered.key}
-                  className={clsx(LINE_CLASS, under && "pl-6")}
-                >
-                  <div className="min-w-0">
-                    {offered.byName ? (
-                      offered.name
+                <li key={offered.key} className={clsx(under && "pl-6")}>
+                  <div className={LINE_CLASS}>
+                    <div className="min-w-0">
+                      {offered.byName ? (
+                        offered.name
+                      ) : (
+                        <>
+                          <OptionSentence
+                            {...sentence}
+                            option={
+                              under && offered.keeps
+                                ? { ...offered.option, note: null }
+                                : offered.option
+                            }
+                            part={under ? "rest" : undefined}
+                          />
+                          {under &&
+                            offered.keeps &&
+                            `, ${KEPT} ${offered.keeps}`}
+                        </>
+                      )}
+                    </div>
+                    {offered.cost === null ? (
+                      <span className="grow" />
                     ) : (
                       <>
-                        <OptionSentence
-                          {...sentence}
-                          option={
-                            under && offered.keeps
-                              ? { ...offered.option, note: null }
-                              : offered.option
-                          }
-                          part={under ? "rest" : undefined}
-                        />
-                        {under && offered.keeps && `, ${KEPT} ${offered.keeps}`}
+                        <span className={LEADER_CLASS} aria-hidden="true" />
+                        <span className={FIGURE_CLASS}>{offered.cost}</span>
                       </>
                     )}
+                    {pairs.options.has(offered.id) ? (
+                      <StepPair
+                        line={pairs.options.get(offered.id)!}
+                        moreReason={needs}
+                        onStep={(by, holding) =>
+                          onChange(unit.key, (held) =>
+                            stepOption(
+                              catalogues,
+                              held,
+                              offered.id,
+                              by,
+                              holding,
+                            ),
+                          )
+                        }
+                      />
+                    ) : (
+                      <ChipButton
+                        glyph={offered.taken ? TIMES : "+"}
+                        label={
+                          offered.splits
+                            ? `${offered.taken ? "Rejoin" : "Split"} ${name}`
+                            : `${offered.taken ? "Remove" : "Add"} ${offered.name}`
+                        }
+                        disabled={!offered.taken && !offered.open}
+                        describedBy={needs}
+                        onClick={() =>
+                          offered.splits
+                            ? onArmy((held) =>
+                                splitSquad(
+                                  catalogues,
+                                  list,
+                                  held,
+                                  unit.key,
+                                  !offered.taken,
+                                ),
+                              )
+                            : onChange(unit.key, (held) =>
+                                offered.taken
+                                  ? dropOption(catalogues, held, offered.id)
+                                  : takeOption(catalogues, held, offered.id),
+                              )
+                        }
+                      />
+                    )}
                   </div>
-                  {offered.cost === null ? (
-                    <span className="grow" />
-                  ) : (
-                    <>
-                      <span className={LEADER_CLASS} aria-hidden="true" />
-                      <span className={FIGURE_CLASS}>{offered.cost}</span>
-                    </>
-                  )}
-                  {pairs.options.has(offered.id) ? (
-                    <StepPair
-                      line={pairs.options.get(offered.id)!}
-                      onStep={(by, holding) =>
-                        onChange(unit.key, (held) =>
-                          stepOption(catalogues, held, offered.id, by, holding),
-                        )
-                      }
-                    />
-                  ) : (
-                    <ChipButton
-                      glyph={offered.taken ? TIMES : "+"}
-                      label={
-                        offered.splits
-                          ? `${offered.taken ? "Rejoin" : "Split"} ${name}`
-                          : `${offered.taken ? "Remove" : "Add"} ${offered.name}`
-                      }
-                      disabled={!offered.taken && !offered.open}
-                      onClick={() =>
-                        offered.splits
-                          ? onArmy((held) =>
-                              splitSquad(
-                                catalogues,
-                                list,
-                                held,
-                                unit.key,
-                                !offered.taken,
-                              ),
-                            )
-                          : onChange(unit.key, (held) =>
-                              offered.taken
-                                ? dropOption(catalogues, held, offered.id)
-                                : takeOption(catalogues, held, offered.id),
-                            )
-                      }
-                    />
-                  )}
+                  {reasons}
                 </li>,
                 ...(offered.id === panel?.boughtBy ? own.broughtRows(1) : []),
               ];

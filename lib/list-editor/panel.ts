@@ -2,17 +2,20 @@ import { datafaxLines } from "./blocks";
 import { type CardLine, cardLines } from "./cards";
 import {
   BATTLE_PACKS,
+  noOtherItems,
   ONE_MODEL_BASES,
   PANEL_GROUPS,
   UPGRADE_BASES,
 } from "./constants";
 import { datafaxOffer } from "./datafax";
 import {
+  allowsNoOther,
   byPosition,
   canStepUp,
   type Character,
   charactersOf,
   heldOf,
+  neededBy,
   offered,
   offeredByGroup,
   type Opening,
@@ -22,6 +25,7 @@ import {
   weaponText,
 } from "./held";
 import {
+  heldAlone,
   inPlaceOf,
   inRuns,
   inSlot,
@@ -29,6 +33,7 @@ import {
   itemStep,
   keptBeside,
   keptWeapon,
+  neededSlot,
   pairedItem,
   putDownVia,
   putsDown,
@@ -37,7 +42,7 @@ import {
   startingRows,
   startingStep,
 } from "./items";
-import { profilesOf } from "./names";
+import { armourName, profilesOf } from "./names";
 import { halvesOf, itemLines, takenLines } from "./options";
 import { offeredSets } from "./sets";
 import {
@@ -85,6 +90,16 @@ export function optionPanel(
       profiles.find((profile) => profile.id === option.unit_profile_id)
         ?.models_max === 1) ||
     profiles.every((profile) => profile.models_max === 1);
+  const barsOthers = (items: Opening["sections"][number]["items"]) => {
+    const armour = armourName(catalogue, items[0]?.armour_id ?? null);
+    return armour !== null &&
+      items.every(
+        (item) =>
+          item.armour_id === items[0].armour_id && allowsNoOther(held, item.id),
+      )
+      ? noOtherItems(armour)
+      : null;
+  };
   const sectionsFor = (
     opening?: Opening,
     paired: number[] = [],
@@ -93,20 +108,35 @@ export function optionPanel(
       ? opening.sections.map(({ section, items }) => ({
           id: section.id,
           name: section.category,
+          reason: barsOthers(items),
           items: items
             .filter((item) => !paired.includes(item.id))
             .map((item) => {
               const slot = slotOf(opening, item.id);
+              const neededAt = neededSlot(held, openings, opening, item.id);
+              const needed = catalogue.items.find(
+                (each) => each.id === neededAt?.itemId,
+              );
+              const points =
+                needed && item.points !== null && needed.points !== null
+                  ? item.points + needed.points
+                  : needed
+                    ? null
+                    : item.points;
+              const name = itemName(catalogue, item);
               return {
                 slot,
-                name: itemName(catalogue, item),
+                name: needed ? `${name}, ${itemName(catalogue, needed)}` : name,
                 item: catalogue.itemEligibility.some(
                   (row) => row.wargear_item_id === item.id,
                 )
                   ? { ...wordedItem(catalogue, item), restriction: null }
                   : wordedItem(catalogue, item),
-                price: item.points === null ? null : formatPoints(item.points),
-                taken: unit.items.some((taken) => isSlot(taken, slot)),
+                needed: needed ? itemName(catalogue, needed) : null,
+                price: points === null ? null : formatPoints(points),
+                taken: needed
+                  ? unit.items.some((taken) => isSlot(taken, slot))
+                  : heldAlone(held, openings, unit, slot) > 0,
                 open: itemStep(held, openings, unit, slot, 1, false) !== null,
               };
             }),
@@ -166,6 +196,7 @@ export function optionPanel(
           run: null,
           byName: false,
           option,
+          reason: null,
           previous: null,
           members: [option],
           sections: sectionsFor(opening),
@@ -208,6 +239,8 @@ export function optionPanel(
               points_percent: percent,
               points_bases: basisName(basisId),
             });
+      const reason =
+        neededBy(held, source).length > 0 ? source.restriction : null;
       const splits = splitsPack(held, source);
       const takenAs = unit.options.find(
         (each) => each.unitOptionId === option.id,
@@ -258,11 +291,15 @@ export function optionPanel(
             : choice,
           run: null,
           byName,
-          option:
-            keptWeapon(held, source) !== null &&
+          option: {
+            ...option,
+            ...(keptWeapon(held, source) !== null &&
             keptBeside(held, unit, source) === null
-              ? { ...option, note: null }
-              : option,
+              ? { note: null }
+              : {}),
+            ...(reason === null ? {} : { restriction: null }),
+          },
+          reason,
           previous,
           members,
           sections: sectionsFor(opening, pairedOf(source)),

@@ -98,12 +98,18 @@ export type OfferedItem = {
   slot: ItemSlot;
   name: string;
   item: WordedItem;
+  needed: string | null;
   price: string | null;
   taken: boolean;
   open: boolean;
 };
 
-export type OfferedSection = { id: number; name: string; items: OfferedItem[] };
+export type OfferedSection = {
+  id: number;
+  name: string;
+  reason: string | null;
+  items: OfferedItem[];
+};
 
 export type StartingWeapon = {
   rowId: number;
@@ -124,6 +130,7 @@ export type OfferedOption = {
   run: "first" | "member" | null;
   byName: boolean;
   option: EquipmentOption;
+  reason: string | null;
   previous: EquipmentOption | null;
   members: EquipmentOption[];
   sections: OfferedSection[];
@@ -172,6 +179,7 @@ export type OfferedDatafaxRow = {
 export type OfferedDatafaxGroup = {
   key: string;
   head: string | null;
+  reason: string | null;
   rows: OfferedDatafaxRow[];
 };
 

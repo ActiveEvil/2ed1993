@@ -35,8 +35,8 @@ export function stepDatafax(
   rowId: number,
   by: 1 | -1,
 ): UnitTaken {
-  const { rows, picks } = datafaxHeld(catalogues, unit);
-  const next = datafaxStep(rows, picks, unit, rowId, by);
+  const { rows, picks, ridden } = datafaxHeld(catalogues, unit);
+  const next = datafaxStep(rows, picks, unit, rowId, by, ridden);
   return next ? withFittings(catalogues, next) : unit;
 }
 

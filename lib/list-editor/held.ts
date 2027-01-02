@@ -43,11 +43,14 @@ export function profileName(catalogues: Catalogues, profileId: number): string {
 
 export type OptionKind = "whole" | "models" | "levels";
 
+export type Pairing = Catalogue["requirements"][number];
+
 export type Held = {
   catalogue: Catalogue;
   entry: Entry;
   options: CatalogueOption[];
   vehicle: ReturnType<typeof vehicleUnitOf>;
+  pairings: Pairing[];
 };
 
 export function heldOf(catalogues: Catalogues, unit: UnitTaken): Held | null {
@@ -61,9 +64,74 @@ export function heldOf(catalogues: Catalogues, unit: UnitTaken): Held | null {
           (option) => option.unit_id === entry.unit_id,
         ),
         vehicle: vehicleUnitOf(catalogue, entry, unit),
+        pairings: catalogue.requirements.filter(
+          (row) => row.kind === "pairing" && row.target_entry_id === null,
+        ),
       }
     : null;
 }
+
+const ownOption = (held: Held, id: number | null) =>
+  held.options.filter((option) => option.id === id);
+
+// LB-317
+export const neededBy = (held: Held, option: CatalogueOption) =>
+  held.options.includes(option)
+    ? held.pairings.flatMap((row) =>
+        row.mode === "requires" && row.unit_option_id === option.id
+          ? ownOption(held, row.target_unit_option_id)
+          : [],
+      )
+    : [];
+
+// LB-317
+export const lacksNeeded = (
+  held: Held,
+  unit: UnitTaken,
+  option: CatalogueOption,
+) =>
+  neededBy(held, option).some(
+    (needed) => !unit.options.some((taken) => taken.unitOptionId === needed.id),
+  );
+
+// LB-317
+export const sharersOf = (held: Held, option: CatalogueOption) =>
+  held.options.includes(option)
+    ? held.pairings.flatMap((row) =>
+        row.mode === "excludes" && row.unit_option_id === option.id
+          ? ownOption(held, row.target_unit_option_id)
+          : [],
+      )
+    : [];
+
+const alone = (row: Pairing) =>
+  row.mode === "exclusive" &&
+  row.target_unit_option_id === null &&
+  row.target_wargear_item_id === null;
+
+// LB-317
+export const allowsNoOther = (held: Held, itemId: number) =>
+  held.pairings.some((row) => alone(row) && row.wargear_item_id === itemId);
+
+// LB-321
+export const neededItem = (held: Held, itemId: number) =>
+  held.pairings.find(
+    (row) =>
+      row.mode === "requires" &&
+      row.wargear_item_id === itemId &&
+      row.target_wargear_item_id !== null,
+  )?.target_wargear_item_id ?? null;
+
+// LB-317
+export const isRidden = (held: Held, unit: UnitTaken) =>
+  unit.mountFor !== undefined &&
+  held.pairings.some(
+    (row) =>
+      alone(row) &&
+      row.wargear_item_id === null &&
+      row.unit_option_id === null &&
+      row.entry_id === held.entry.id,
+  );
 
 export const alternatives = (a: CatalogueOption, b: CatalogueOption) =>
   a.alternative > 0 &&
@@ -591,7 +659,10 @@ export function canStepUp(
   unit: UnitTaken,
   option: CatalogueOption,
 ) {
-  if (clashes(held, unit, option.affiliation_id, option)) {
+  if (
+    clashes(held, unit, option.affiliation_id, option) ||
+    lacksNeeded(held, unit, option)
+  ) {
     return false;
   }
   const kind = kindOf(held, option);

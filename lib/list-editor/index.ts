@@ -59,6 +59,7 @@ export {
 } from "./names";
 export { optionMost } from "./held";
 export {
+  itemKey,
   stepItem,
   takeItem,
   removeItem,
@@ -75,7 +76,6 @@ export {
   stepHalf,
   takeOption,
   takenLines,
-  itemKey,
   itemLines,
 } from "./options";
 export { stepSet, removeSet } from "./sets";

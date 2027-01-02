@@ -17046,6 +17046,1234 @@ const modeCases: ListEditorCase[] = [
   },
 ];
 
+const PAIRING_SOURCE =
+  "code brief step 11, the pairings of part D, 2 January 2027; the rows take the six shapes the catalogue holds, and every id, name and price is made up";
+
+const pairing = (id: number, mode: string, rest: object) => ({
+  id,
+  army_list_id: 88,
+  kind: "pairing",
+  mode,
+  position: id,
+  count: null,
+  label: null,
+  entry_id: null,
+  set_id: null,
+  unit_category_id: null,
+  entry_option_id: null,
+  unit_option_id: null,
+  wargear_item_id: null,
+  ally_id: null,
+  subject_profile_id: null,
+  target_entry_id: null,
+  target_set_id: null,
+  target_category_id: null,
+  target_profile_id: null,
+  target_wargear_item_id: null,
+  target_unit_id: null,
+  target_ally_id: null,
+  target_unit_option_id: null,
+  target_entry_option_id: null,
+  target_datafax_weapon_id: null,
+  variant_id: null,
+  under_variant: false,
+  ...rest,
+});
+
+const PAIRINGS = [
+  pairing(1, "requires", { unit_option_id: 8822, target_unit_option_id: 8821 }),
+  pairing(2, "requires", { unit_option_id: 8823, target_unit_option_id: 8821 }),
+  pairing(3, "excludes", { unit_option_id: 8832, target_unit_option_id: 8831 }),
+  pairing(4, "exclusive", { wargear_item_id: 88501 }),
+  pairing(5, "exclusive", { wargear_item_id: 88502 }),
+  pairing(6, "requires", {
+    wargear_item_id: 88801,
+    target_wargear_item_id: 88901,
+  }),
+  pairing(7, "exclusive", { wargear_item_id: 88902 }),
+  pairing(8, "exclusive", { entry_id: 8805 }),
+  pairing(14, "requires", {
+    unit_option_id: 8825,
+    target_unit_option_id: 8822,
+  }),
+  { ...pairing(13, "exclusive", { entry_id: 8806 }), kind: "transport" },
+];
+
+const PAIRINGS_NOT_BUILT = [
+  pairing(9, "excludes", { wargear_item_id: 89001, target_entry_id: 8805 }),
+  pairing(10, "excludes", { wargear_item_id: 88601, target_entry_id: 8806 }),
+  pairing(11, "requires", {
+    unit_option_id: 8852,
+    target_unit_option_id: 8821,
+  }),
+  pairing(12, "exclusive", { wargear_item_id: 89001, target_entry_id: 8805 }),
+];
+
+const pairingCatalogues = (requirements: object[]) =>
+  new Map([
+    [
+      88,
+      sectionCatalogue(88, 880, {
+        entries: [
+          entry(8801, 880, 1, PER_ENTRY, 60, { mastery_level_max: 3 }),
+          entry(8802, 880, 2, PER_ENTRY, 50),
+          entry(8803, 880, 3, PER_ENTRY, 120),
+          entry(8804, 880, 4, PER_MODEL, 30),
+          entry(8805, 880, 5, SEE_DATAFAX, null),
+          entry(8806, 880, 6, SEE_DATAFAX, null),
+          entry(8807, 880, 7, PER_ENTRY, 40),
+          entry(8808, 880, 8, PER_ENTRY, 70),
+        ],
+        units: [
+          unitRow(8801, "Inquisitor", profiles([[8811, "Inquisitor", 1, 1]])),
+          unitRow(8802, "Command HQ", profiles([[8812, "Guardsman", 4, 4]])),
+          unitRow(8803, "Wolf Lord", profiles([[8813, "Wolf Lord", 1, 1]])),
+          unitRow(
+            8804,
+            "Wolf Guard Pack",
+            profiles([[8814, "Wolf Guard", 5, 20]]),
+          ),
+          unitRow(8805, "Vyper", profiles([]), {
+            datafaxes: { id: 885, points: 50, motive_type_id: null },
+          }),
+          unitRow(8806, "Jetbike", profiles([]), {
+            datafaxes: { id: 886, points: 40, motive_type_id: null },
+          }),
+          unitRow(
+            8807,
+            "Wolf Guard Champion",
+            profiles([[8815, "Champion", 1, 1]]),
+          ),
+          unitRow(
+            8808,
+            "Grey Hunter Pack",
+            profiles([
+              [8816, "Sergeant", 1, 1],
+              [8817, "Grey Hunter", 4, 4],
+            ]),
+          ),
+        ],
+        weapons: [
+          { id: 8861, name: "Force Sword", category_id: null },
+          { id: 8862, name: "Force Axe", category_id: null },
+          { id: 8863, name: "Autocannon", category_id: null },
+          { id: 8864, name: "Heavy Bolter", category_id: null },
+          { id: 8865, name: "Flamer", category_id: null },
+          { id: 8866, name: "Meltagun", category_id: null },
+          { id: 8867, name: "Chainsword", category_id: null },
+          { id: 8868, name: "Power Sword", category_id: null },
+          { id: 8869, name: "Bolt Pistol", category_id: null },
+          { id: 8870, name: "Thunder Hammer", category_id: null },
+          { id: 8871, name: "Power Fist", category_id: null },
+          { id: 8872, name: "Lightning Claws", category_id: null },
+          { id: 8873, name: "Shuriken Catapult", category_id: null },
+          { id: 8874, name: "Scatter Laser", category_id: null },
+          { id: 8875, name: "Lascannon", category_id: null },
+          { id: 8876, name: "Shuriken Cannon", category_id: null },
+        ],
+        armour: [
+          { id: 8891, name: "Terminator Armour" },
+          { id: 8892, name: "Storm Shield" },
+        ],
+        sections: [
+          sectionRow(881, "Force Weapons", "model", 1),
+          sectionRow(882, "Heavy Weapons", "team", 1),
+          sectionRow(883, "Special Weapons", "model", 1),
+          sectionRow(884, "Assault Weapons", "model", null),
+          sectionRow(885, "Armour", "model", 1),
+          sectionRow(886, "Close Combat Weapons", "model", null),
+          sectionRow(887, "Pistols", "model", 1),
+          sectionRow(888, "Terminator Weapons", "model", 1),
+          sectionRow(889, "Terminator Special Weapons", "model", 1),
+          sectionRow(890, "Pack Pistols", "model", 1),
+          sectionRow(891, "Shields", "model", 1),
+        ],
+        items: [
+          sectionItem(88101, 881, 10, { weapon_id: 8861 }),
+          sectionItem(88102, 881, 12, { weapon_id: 8862 }),
+          sectionItem(88201, 882, 16, { weapon_id: 8863 }),
+          sectionItem(88202, 882, 10, { weapon_id: 8864 }),
+          sectionItem(88301, 883, 5, { weapon_id: 8865 }),
+          sectionItem(88302, 883, 8, { weapon_id: 8866 }),
+          sectionItem(88401, 884, 2, { weapon_id: 8867 }),
+          sectionItem(88402, 884, 6, { weapon_id: 8868 }),
+          sectionItem(88501, 885, 50, { armour_id: 8891 }),
+          sectionItem(88502, 885, 55, { armour_id: 8891, weapon_id: 8871 }),
+          sectionItem(88601, 886, 6, { weapon_id: 8868 }),
+          sectionItem(88602, 886, 2, { weapon_id: 8867 }),
+          sectionItem(88701, 887, 1, { weapon_id: 8869 }),
+          sectionItem(88801, 888, 15, { weapon_id: 8870 }),
+          sectionItem(88802, 888, 10, { weapon_id: 8871 }),
+          sectionItem(88901, 889, 5, { armour_id: 8892 }),
+          sectionItem(88902, 889, 14, { weapon_id: 8872 }),
+          sectionItem(89001, 890, 1, { weapon_id: 8869 }),
+          sectionItem(89101, 891, 5, { armour_id: 8892 }),
+        ],
+        unitOptions: [
+          offeredOption(8821, 8801, {
+            name: "Mastery Level",
+            option_group: "special",
+          }),
+          offeredOption(8822, 8801, {
+            grant_mode: "take_any",
+            restriction: "Psykers only.",
+            ...opening(881),
+          }),
+          offeredOption(8823, 8801, {
+            name: "Psychic Hood",
+            option_group: "special",
+            whole_unit: true,
+            restriction: "Psykers only.",
+          }),
+          offeredOption(8824, 8801, {
+            name: "Familiar",
+            option_group: "special",
+            whole_unit: true,
+            restriction: "One in the army.",
+          }),
+          offeredOption(8825, 8801, {
+            name: "Psychic Ward",
+            option_group: "special",
+            whole_unit: true,
+            restriction: "Force weapon only.",
+          }),
+          offeredOption(8831, 8802, {
+            unit_profile_id: 8812,
+            grant_mode: "add",
+            quantity: 2,
+            models_min: 2,
+            models_max: 4,
+            models_per: 2,
+            ...opening(882),
+          }),
+          offeredOption(8832, 8802, {
+            unit_profile_id: 8812,
+            grant_mode: "replace",
+            quantity: 1,
+            ...opening(883, 884),
+          }),
+          offeredOption(8841, 8803, {
+            grant_mode: "take_any",
+            ...opening(885, 886, 887),
+          }),
+          offeredOption(8851, 8804, {
+            grant_mode: "add",
+            ...opening(888, 889),
+          }),
+          offeredOption(8852, 8804, { grant_mode: "add", ...opening(890) }),
+          offeredOption(8861, 8807, {
+            grant_mode: "add",
+            quantity: 1,
+            ...opening(888, 889),
+          }),
+          offeredOption(8871, 8808, {
+            unit_profile_id: 8816,
+            grant_mode: "add",
+            ...opening(885),
+          }),
+          offeredOption(8872, 8808, {
+            unit_profile_id: 8817,
+            grant_mode: "add",
+            ...opening(890, 891),
+          }),
+        ],
+        entryOptions: [
+          optionPrice(881, 8801, 8821, 25, PER_MASTERY_LEVEL),
+          optionPrice(882, 8801, 8823, 10, PER_ENTRY),
+          optionPrice(883, 8801, 8824, 5, PER_ENTRY),
+          optionPrice(884, 8801, 8825, 15, PER_ENTRY),
+        ],
+        datafaxWeapons: [
+          fax(88051, 885, 8873, 0, { quantity: 2 }),
+          fax(88052, 885, 8874, 1, {
+            optional: true,
+            alternative: 2,
+            points: 35,
+          }),
+          fax(88053, 885, 8875, 2, {
+            optional: true,
+            alternative: 2,
+            points: 35,
+          }),
+          fax(88054, 885, 8876, 3, { optional: true, points: 15 }),
+          fax(88055, 885, 8874, 4, {
+            optional: true,
+            alternative: 3,
+            alternative_max: 2,
+            points: 35,
+          }),
+          fax(88056, 885, 8875, 5, {
+            optional: true,
+            alternative: 3,
+            alternative_max: 2,
+            points: 35,
+          }),
+          fax(88061, 886, 8873, 0, { quantity: 2 }),
+          fax(88062, 886, 8876, 1, {
+            optional: true,
+            alternative: 2,
+            points: 15,
+          }),
+          fax(88063, 886, 8874, 2, {
+            optional: true,
+            alternative: 2,
+            points: 35,
+          }),
+        ],
+        requirements,
+      }),
+    ],
+  ]);
+
+const paired = pairingCatalogues([...PAIRINGS, ...PAIRINGS_NOT_BUILT]);
+
+function pairingUnit(
+  entryId: number,
+  key: string,
+  from: ReadonlyMap<number, Catalogue> = paired,
+): UnitTaken {
+  const unit = unitToAdd(
+    from,
+    listOf({ armyListId: 88 }),
+    entryId,
+    undefined,
+    key,
+  );
+  if (!unit) {
+    throw new Error(`entry ${entryId} gave no unit to add`);
+  }
+  return unit;
+}
+
+const pairingRow = (unit: UnitTaken, optionId: number, from = paired) =>
+  optionPanel(from, unit)
+    ?.groups.flatMap((group) => group.options)
+    .find((offered) => offered.id === optionId);
+
+const pairingItems = (unit: UnitTaken, optionId: number) =>
+  (pairingRow(unit, optionId)?.sections ?? []).map((section) => [
+    section.name,
+    section.items.map((item) => [item.name, item.taken, item.open]),
+  ]);
+
+const openItems = (unit: UnitTaken, optionId: number) =>
+  (pairingRow(unit, optionId)?.sections ?? []).flatMap((section) =>
+    section.items.filter((item) => item.open).map((item) => item.name),
+  );
+
+const heldItems = (unit: UnitTaken) =>
+  unit.items.map((taken) => [taken.itemId, taken.holders]);
+
+const steppingPair = (
+  unit: UnitTaken,
+  each: ItemSlot,
+  times: number,
+): UnitTaken =>
+  times < 1
+    ? unit
+    : steppingPair(stepItem(paired, unit, each, 1), each, times - 1);
+
+const pairingLines = (unit: UnitTaken) =>
+  itemLines(paired, unit).map((line) => [
+    line.label,
+    line.price,
+    line.stepped,
+    line.more,
+  ]);
+
+const FORCE_SWORD = slot(88101, 8822);
+const AUTOCANNON = slot(88201, 8831, 8812);
+const HEAVY_BOLTER = slot(88202, 8831, 8812);
+const FLAMER = slot(88301, 8832, 8812);
+const MELTAGUN = slot(88302, 8832, 8812);
+const CHAINSWORD = slot(88401, 8832, 8812);
+const PLAIN_ARMOUR = slot(88501, 8841);
+const FIST_ARMOUR = slot(88502, 8841);
+const LORD_SWORD = slot(88601, 8841);
+const LORD_PISTOL = slot(88701, 8841);
+const HAMMER = slot(88801, 8851);
+const FIST = slot(88802, 8851);
+const SHIELD = slot(88901, 8851);
+const CLAWS = slot(88902, 8851);
+const PACK_PISTOL = slot(89001, 8852);
+
+const NO_OTHER_ITEMS =
+  "A character in Terminator Armour takes no other items from the wargear list.";
+const NO_HEAVY_WEAPON =
+  "A character takes the gunner's place, and the Vyper then carries no heavy weapon.";
+
+const pairingCases: ListEditorCase[] = [
+  {
+    id: "LE-342",
+    label:
+      "an option that needs another is off, its restriction beneath it as the reason, until the unit holds the other",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const bare = pairingUnit(8801, "inquisitor");
+      const psyker = stepOption(paired, bare, 8821, 1);
+      const view = (unit: UnitTaken, optionId: number) => {
+        const row = pairingRow(unit, optionId);
+        return [row?.open, row?.reason, row?.option.restriction];
+      };
+      expect(problems, "without the level", view(bare, 8823), [
+        false,
+        "Psykers only.",
+        null,
+      ]);
+      expect(
+        problems,
+        "a press is refused",
+        [
+          takeOption(paired, bare, 8823) === bare,
+          stepOption(paired, bare, 8823, 1) === bare,
+        ],
+        [true, true],
+      );
+      expect(problems, "with the level", view(psyker, 8823), [
+        true,
+        "Psykers only.",
+        null,
+      ]);
+      expect(
+        problems,
+        "taken",
+        takeOption(paired, psyker, 8823).options.map(
+          (taken) => taken.unitOptionId,
+        ),
+        [8821, 8823],
+      );
+      expect(
+        problems,
+        "a restriction with no such row keeps the old form",
+        view(bare, 8824),
+        [true, null, "One in the army."],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-343",
+    label:
+      "when the other comes off, the option that needs it and everything taken through it come off with it",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const psyker = takeItem(
+        paired,
+        takeOption(
+          paired,
+          stepOption(paired, pairingUnit(8801, "inquisitor"), 8821, 1),
+          8823,
+        ),
+        FORCE_SWORD,
+      );
+      expect(
+        problems,
+        "held",
+        [psyker.options.map((taken) => taken.unitOptionId), heldItems(psyker)],
+        [[8821, 8823, 8822], [[88101, 1]]],
+      );
+      for (const [what, gone] of [
+        ["removed", dropOption(paired, psyker, 8821)],
+        ["stepped down", stepOption(paired, psyker, 8821, -1)],
+      ] as const) {
+        expect(problems, what, [gone.options, gone.items], [[], []]);
+      }
+      const warded = takeOption(paired, psyker, 8825);
+      expect(
+        problems,
+        "an option that needs a section's option",
+        warded.options.map((taken) => taken.unitOptionId),
+        [8821, 8823, 8822, 8825],
+      );
+      expect(
+        problems,
+        "goes when the section's last item does",
+        removeItem(paired, warded, FORCE_SWORD).options.map(
+          (taken) => taken.unitOptionId,
+        ),
+        [8821, 8823],
+      );
+      expect(
+        problems,
+        "and all of it with the level",
+        dropOption(paired, warded, 8821).options,
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-344",
+    label:
+      "a section that needs another option stays on the page with its rows off, the rule on the section's own line",
+    source: `LB-317 · Later; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const bare = pairingUnit(8801, "inquisitor");
+      const psyker = stepOption(paired, bare, 8821, 1);
+      expect(problems, "without the level", pairingItems(bare, 8822), [
+        [
+          "Force Weapons",
+          [
+            ["Force Sword", false, false],
+            ["Force Axe", false, false],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "the rule",
+        [
+          pairingRow(bare, 8822)?.reason,
+          pairingRow(bare, 8822)?.option.restriction,
+        ],
+        ["Psykers only.", null],
+      );
+      expect(
+        problems,
+        "a press is refused",
+        takeItem(paired, bare, FORCE_SWORD) === bare,
+        true,
+      );
+      expect(problems, "with the level", openItems(psyker, 8822), [
+        "Force Sword",
+        "Force Axe",
+      ]);
+      return problems;
+    },
+  },
+  {
+    id: "LE-345",
+    label:
+      "an option counted in levels is held at one level as at three, and gone at none",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const bare = pairingUnit(8801, "inquisitor");
+      const three = takeOption(
+        paired,
+        [1, 2, 3].reduce((held) => stepOption(paired, held, 8821, 1), bare),
+        8823,
+      );
+      const one = [1, 2].reduce(
+        (held) => stepOption(paired, held, 8821, -1),
+        three,
+      );
+      expect(problems, "at three", three.options, [
+        { unitOptionId: 8821, levels: 3 },
+        { unitOptionId: 8823 },
+      ]);
+      expect(problems, "at one", one.options, [
+        { unitOptionId: 8821, levels: 1 },
+        { unitOptionId: 8823 },
+      ]);
+      expect(
+        problems,
+        "at none",
+        stepOption(paired, one, 8821, -1).options,
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-346",
+    label:
+      "two options that share their models: two teams of two leave no model for the other option's items",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const hq = pairingUnit(8802, "hq");
+      const teams = takeItem(
+        paired,
+        takeItem(paired, hq, AUTOCANNON),
+        HEAVY_BOLTER,
+      );
+      expect(problems, "before", openItems(hq, 8832), [
+        "Flamer",
+        "Meltagun",
+        "Chainsword",
+        "Power Sword",
+      ]);
+      expect(problems, "teams", heldItems(teams), [
+        [88201, 1],
+        [88202, 1],
+      ]);
+      expect(problems, "after", openItems(teams, 8832), []);
+      expect(
+        problems,
+        "a press is refused",
+        takeItem(paired, teams, FLAMER) === teams,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-347",
+    label:
+      "one team of two leaves the other two models for the other option's items",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const team = takeItem(paired, pairingUnit(8802, "hq"), AUTOCANNON);
+      const two = steppingPair(team, FLAMER, 3);
+      expect(problems, "two and no more", heldItems(two), [
+        [88201, 1],
+        [88301, 2],
+      ]);
+      expect(problems, "nothing left", openItems(two, 8832), []);
+      expect(
+        problems,
+        "one of each",
+        heldItems(takeItem(paired, takeItem(paired, team, FLAMER), CHAINSWORD)),
+        [
+          [88201, 1],
+          [88301, 1],
+          [88401, 1],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-348",
+    label:
+      "the other option's items leave fewer teams: two models taken leave one team, three leave none",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const hq = pairingUnit(8802, "hq");
+      const two = takeItem(paired, takeItem(paired, hq, FLAMER), CHAINSWORD);
+      const team = takeItem(paired, two, AUTOCANNON);
+      const three = takeItem(paired, two, MELTAGUN);
+      expect(problems, "one team", heldItems(team), [
+        [88301, 1],
+        [88401, 1],
+        [88201, 1],
+      ]);
+      expect(problems, "no second team", openItems(team, 8831), []);
+      expect(problems, "three models", heldItems(three), [
+        [88301, 1],
+        [88401, 1],
+        [88302, 1],
+      ]);
+      expect(problems, "no team", openItems(three, 8831), []);
+      expect(
+        problems,
+        "a press is refused",
+        takeItem(paired, three, AUTOCANNON) === three,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-349",
+    label:
+      "an item that allows no other, on one model: the other sections' rows go off once it is held, it goes off once another section's item is held, and a swap within its own section is still made",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const lord = pairingUnit(8803, "lord");
+      const armoured = takeItem(paired, lord, PLAIN_ARMOUR);
+      const armed = takeItem(paired, lord, LORD_SWORD);
+      expect(problems, "armoured", pairingItems(armoured, 8841), [
+        [
+          "Armour",
+          [
+            ["Terminator Armour", true, false],
+            ["Terminator Armour", false, true],
+          ],
+        ],
+        [
+          "Close Combat Weapons",
+          [
+            ["Power Sword", false, false],
+            ["Chainsword", false, false],
+          ],
+        ],
+        ["Pistols", [["Bolt Pistol", false, false]]],
+      ]);
+      expect(
+        problems,
+        "a press on another section is refused",
+        [
+          takeItem(paired, armoured, LORD_SWORD) === armoured,
+          takeItem(paired, armoured, LORD_PISTOL) === armoured,
+        ],
+        [true, true],
+      );
+      expect(
+        problems,
+        "the swap",
+        heldItems(takeItem(paired, armoured, FIST_ARMOUR)),
+        [[88502, 1]],
+      );
+      expect(problems, "armed", pairingItems(armed, 8841), [
+        [
+          "Armour",
+          [
+            ["Terminator Armour", false, false],
+            ["Terminator Armour", false, false],
+          ],
+        ],
+        [
+          "Close Combat Weapons",
+          [
+            ["Power Sword", true, true],
+            ["Chainsword", false, true],
+          ],
+        ],
+        ["Pistols", [["Bolt Pistol", false, true]]],
+      ]);
+      expect(
+        problems,
+        "a press on the armour is refused",
+        takeItem(paired, armed, PLAIN_ARMOUR) === armed,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-350",
+    label:
+      "an item that allows no other, where holders are counted: with two of five models holding it, each other section totals three at most, and the reverse",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const pack = pairingUnit(8804, "pack");
+      const clawed = steppingPair(pack, CLAWS, 2);
+      const fists = steppingPair(clawed, FIST, 5);
+      const pistols = steppingPair(fists, PACK_PISTOL, 5);
+      expect(problems, "models", pack.models, { 8814: 5 });
+      expect(problems, "n − c in each other section", heldItems(pistols), [
+        [88902, 2],
+        [88802, 3],
+        [89001, 3],
+      ]);
+      expect(
+        problems,
+        "a third is refused while three others hold a Power Fist",
+        stepItem(paired, fists, CLAWS, 1) === fists,
+        true,
+      );
+      const broken: UnitTaken = {
+        ...pack,
+        options: [{ unitOptionId: 8851 }, { unitOptionId: 8852 }],
+        items: [
+          { itemId: 88902, holder: "model", holders: 2, viaOptionId: 8851 },
+          { itemId: 88802, holder: "model", holders: 5, viaOptionId: 8851 },
+          { itemId: 89001, holder: "model", holders: 1, viaOptionId: 8852 },
+        ],
+      };
+      expect(
+        problems,
+        "a list that breaks the rule takes nothing more",
+        takeItem(paired, broken, SHIELD) === broken,
+        true,
+      );
+      expect(
+        problems,
+        "held as a limit is held, the last taken giving way",
+        heldItems(removeItem(paired, broken, PACK_PISTOL)),
+        [
+          [88902, 2],
+          [88802, 3],
+        ],
+      );
+      const four = steppingPair(pack, FIST, 4);
+      expect(problems, "the reverse", heldItems(steppingPair(four, CLAWS, 3)), [
+        [88802, 4],
+        [88902, 1],
+      ]);
+      expect(
+        problems,
+        "its own section is untouched",
+        heldItems(steppingPair(steppingPair(pack, CLAWS, 2), SHIELD, 3)),
+        [
+          [88902, 2],
+          [88901, 3],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-351",
+    label:
+      "where every item of a section allows no other and all share one armour, the rule is said once for the section; no other section says it",
+    source: `LB-317 · Later; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const reasons = (unit: UnitTaken, optionId: number) =>
+        (pairingRow(unit, optionId)?.sections ?? []).map((section) => [
+          section.name,
+          section.reason,
+        ]);
+      expect(
+        problems,
+        "the Wolf Lord",
+        reasons(pairingUnit(8803, "lord"), 8841),
+        [
+          ["Armour", NO_OTHER_ITEMS],
+          ["Close Combat Weapons", null],
+          ["Pistols", null],
+        ],
+      );
+      expect(
+        problems,
+        "one item of two",
+        reasons(pairingUnit(8804, "pack"), 8851),
+        [
+          ["Terminator Weapons", null],
+          ["Terminator Special Weapons", null],
+        ],
+      );
+      expect(
+        problems,
+        "one armour and no such row",
+        reasons(pairingUnit(8808, "hunters"), 8872),
+        [
+          ["Pack Pistols", null],
+          ["Shields", null],
+        ],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-352",
+    label:
+      "an item that must be taken with another is one row named for both at the sum of their prices; one press takes both and one removes both",
+    source: `LB-321; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const pack = pairingUnit(8804, "pack");
+      const row = (unit: UnitTaken, itemId: number) => {
+        const item = pairingRow(unit, 8851)
+          ?.sections.flatMap((section) => section.items)
+          .find((each) => each.slot.itemId === itemId);
+        return [item?.name, item?.needed, item?.price, item?.taken, item?.open];
+      };
+      const taken = takeItem(paired, pack, HAMMER);
+      expect(problems, "the row", row(pack, 88801), [
+        "Thunder Hammer, Storm Shield",
+        "Storm Shield",
+        "20pts",
+        false,
+        true,
+      ]);
+      expect(problems, "one press", heldItems(taken), [
+        [88801, 1],
+        [88901, 1],
+      ]);
+      expect(problems, "taken", row(taken, 88801).slice(3), [true, true]);
+      expect(problems, "the other's own row", row(taken, 88901), [
+        "Storm Shield",
+        null,
+        "5pts",
+        false,
+        true,
+      ]);
+      expect(
+        problems,
+        "one press removes both",
+        heldItems(removeItem(paired, taken, HAMMER)),
+        [],
+      );
+      expect(
+        problems,
+        "the price",
+        priceOf([taken], "pack", paired),
+        priceOf(
+          [
+            {
+              ...pack,
+              items: [
+                {
+                  itemId: 88801,
+                  holder: "model",
+                  holders: 1,
+                  viaOptionId: 8851,
+                },
+                {
+                  itemId: 88901,
+                  holder: "model",
+                  holders: 1,
+                  viaOptionId: 8851,
+                },
+              ],
+            },
+          ],
+          "pack",
+          paired,
+        ),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-353",
+    label:
+      "the pair's row steps both items up and down, and the other item's own row counts and steps only those beyond the pair's",
+    source: `LB-321; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const pack = pairingUnit(8804, "pack");
+      const two = steppingPair(pack, HAMMER, 2);
+      const extra = takeItem(paired, two, SHIELD);
+      expect(problems, "two", heldItems(two), [
+        [88801, 2],
+        [88901, 2],
+      ]);
+      expect(
+        problems,
+        "one down",
+        heldItems(stepItem(paired, two, HAMMER, -1)),
+        [
+          [88801, 1],
+          [88901, 1],
+        ],
+      );
+      expect(
+        problems,
+        "the other's own row holds none to step down",
+        stepItem(paired, two, SHIELD, -1) === two,
+        true,
+      );
+      expect(problems, "one beyond", heldItems(extra), [
+        [88801, 2],
+        [88901, 3],
+      ]);
+      expect(problems, "lines", pairingLines(extra), [
+        ["Thunder Hammer, Storm Shield ×2", "40pts", true, true],
+        ["Storm Shield", "5pts", true, true],
+      ]);
+      expect(
+        problems,
+        "its own row steps down to the pair's",
+        heldItems(stepItem(paired, extra, SHIELD, -1)),
+        [
+          [88801, 2],
+          [88901, 2],
+        ],
+      );
+      expect(
+        problems,
+        "its own row removed leaves the pair's",
+        heldItems(removeItem(paired, extra, SHIELD)),
+        [
+          [88801, 2],
+          [88901, 2],
+        ],
+      );
+      expect(
+        problems,
+        "the pair removed leaves the one beyond",
+        heldItems(removeItem(paired, extra, HAMMER)),
+        [[88901, 1]],
+      );
+      expect(
+        problems,
+        "open while one more of each may be taken",
+        heldItems(steppingPair(pack, HAMMER, 6)),
+        [
+          [88801, 5],
+          [88901, 5],
+        ],
+      );
+      const champion = pairingUnit(8807, "champion");
+      expect(
+        problems,
+        "off where the option's count has room for one item and not both",
+        [
+          openItems(champion, 8861),
+          takeItem(paired, champion, slot(88801, 8861)) === champion,
+        ],
+        [["Power Fist", "Storm Shield", "Lightning Claws"], true],
+      );
+      expect(
+        problems,
+        "off where the other has no room",
+        stepItem(paired, steppingPair(pack, SHIELD, 5), HAMMER, 1).items.length,
+        1,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-354",
+    label:
+      "the other item never has fewer holders than the item that needs it: a trim of one trims the pair",
+    source: `LB-321; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const pack = pairingUnit(8804, "pack");
+      const broken: UnitTaken = {
+        ...pack,
+        options: [{ unitOptionId: 8851 }],
+        items: [
+          { itemId: 88801, holder: "model", holders: 3, viaOptionId: 8851 },
+          { itemId: 88901, holder: "model", holders: 1, viaOptionId: 8851 },
+        ],
+      };
+      expect(
+        problems,
+        "after a press elsewhere",
+        heldItems(takeItem(paired, broken, PACK_PISTOL)),
+        [
+          [88801, 1],
+          [88901, 1],
+          [89001, 1],
+        ],
+      );
+      const five = steppingPair(pack, HAMMER, 5);
+      const clawed = stepItem(paired, five, CLAWS, 1);
+      expect(
+        problems,
+        "a full section refuses the item that allows no other",
+        clawed === five,
+        true,
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-355",
+    label:
+      "on the unit's block the pair is one line with its count and the sum, and an item of the pair taken on its own has its own line",
+    source: `LB-321; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const pack = pairingUnit(8804, "pack");
+      const one = takeItem(paired, pack, HAMMER);
+      const alone: UnitTaken = {
+        ...pack,
+        options: [{ unitOptionId: 8851 }],
+        items: [
+          { itemId: 88801, holder: "model", holders: 1, viaOptionId: 8851 },
+        ],
+      };
+      expect(problems, "the pair", pairingLines(one), [
+        ["Thunder Hammer, Storm Shield", "20pts", true, true],
+      ]);
+      expect(
+        problems,
+        "the pair's key is the needing item's",
+        itemLines(paired, one).map((line) => line.key),
+        [itemKey(HAMMER)],
+      );
+      expect(
+        problems,
+        "the shield alone",
+        pairingLines(takeItem(paired, pack, SHIELD)),
+        [["Storm Shield", "5pts", true, true]],
+      );
+      expect(
+        problems,
+        "a saved list that holds the hammer alone",
+        pairingLines(alone),
+        [["Thunder Hammer", "15pts", true, true]],
+      );
+      expect(
+        problems,
+        "and its row can be removed",
+        heldItems(removeItem(paired, alone, HAMMER)),
+        [],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-356",
+    label:
+      "a ride a character rides takes no optional datafax weapon: each optional row is off with the rule under the group's head, and a unit of the entry with no rider is untouched",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const vyper = pairingUnit(8805, "vyper");
+      const ridden: UnitTaken = { ...vyper, mountFor: "farseer" };
+      const view = (unit: UnitTaken) =>
+        (optionPanel(paired, unit)?.datafax ?? []).map((group) => [
+          group.head,
+          group.reason,
+          group.rows.map((row) => [row.name, row.open]),
+        ]);
+      expect(problems, "with no rider", view(vyper), [
+        [
+          "Vyper – one of",
+          null,
+          [
+            ["Scatter Laser", true],
+            ["Lascannon", true],
+          ],
+        ],
+        [null, null, [["Shuriken Cannon", true]]],
+        [
+          "Up to 2 of",
+          null,
+          [
+            ["Scatter Laser", true],
+            ["Lascannon", true],
+          ],
+        ],
+      ]);
+      expect(problems, "with a rider", view(ridden), [
+        [
+          "Vyper – one of",
+          NO_HEAVY_WEAPON,
+          [
+            ["Scatter Laser", false],
+            ["Lascannon", false],
+          ],
+        ],
+        [null, null, [["Shuriken Cannon", false]]],
+        [
+          "Up to 2 of",
+          NO_HEAVY_WEAPON,
+          [
+            ["Scatter Laser", false],
+            ["Lascannon", false],
+          ],
+        ],
+      ]);
+      expect(
+        problems,
+        "a press is refused",
+        [88052, 88053, 88054, 88055].map(
+          (rowId) => stepDatafax(paired, ridden, rowId, 1) === ridden,
+        ),
+        [true, true, true, true],
+      );
+      expect(
+        problems,
+        "with no rider a press is taken",
+        stepDatafax(paired, vyper, 88052, 1).datafaxWeapons,
+        [{ rowId: 88052 }],
+      );
+      const armed: UnitTaken = {
+        ...ridden,
+        datafaxWeapons: [{ rowId: 88055 }],
+      };
+      const more = (unit: UnitTaken) =>
+        datafaxLines(paired, unit, undefined).taken.map((line) => [
+          line.label,
+          line.more,
+        ]);
+      expect(
+        problems,
+        "a saved list keeps what it holds, its line takes no more, and the row can be removed",
+        [more(armed), dropDatafax(paired, armed, 88055).datafaxWeapons],
+        [[["Scatter Laser", false]], []],
+      );
+      expect(
+        problems,
+        "with no rider the line takes one more",
+        more({ ...vyper, datafaxWeapons: [{ rowId: 88055 }] }),
+        [["Scatter Laser", true]],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-357",
+    label:
+      "a ride whose entry has no such row is unchanged when a character rides it",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const jetbike = pairingUnit(8806, "jetbike");
+      const ridden: UnitTaken = { ...jetbike, mountFor: "farseer" };
+      expect(
+        problems,
+        "the panel",
+        optionPanel(paired, ridden)?.datafax,
+        optionPanel(paired, jetbike)?.datafax,
+      );
+      expect(
+        problems,
+        "a press is taken",
+        stepDatafax(paired, ridden, 88062, 1).datafaxWeapons,
+        [{ rowId: 88062 }],
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-358",
+    label:
+      "a row that names another entry, and a row whose two options are on different units, change nothing",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const without = pairingCatalogues(PAIRINGS);
+      const none = pairingCatalogues([]);
+      for (const [entryId, key] of [
+        [8801, "inquisitor"],
+        [8802, "hq"],
+        [8803, "lord"],
+        [8804, "pack"],
+        [8805, "vyper"],
+        [8806, "jetbike"],
+        [8807, "champion"],
+        [8808, "hunters"],
+      ] as const) {
+        const unit = pairingUnit(entryId, key);
+        expect(
+          problems,
+          `the panel of ${key}`,
+          optionPanel(paired, unit),
+          optionPanel(without, unit),
+        );
+      }
+      const pack = pairingUnit(8804, "pack");
+      expect(
+        problems,
+        "the pistol is taken with a Vyper in the catalogue",
+        heldItems(takeItem(paired, pack, PACK_PISTOL)),
+        [[89001, 1]],
+      );
+      expect(
+        problems,
+        "with those three rows alone the panel is the panel with none",
+        optionPanel(pairingCatalogues(PAIRINGS_NOT_BUILT), pack),
+        optionPanel(none, pack),
+      );
+      return problems;
+    },
+  },
+  {
+    id: "LE-359",
+    label:
+      "an item that allows no other bars the models that can hold it and no others: another profile's rows stay on",
+    source: `LB-317; ${PAIRING_SOURCE}`,
+    run: () => {
+      const problems: string[] = [];
+      const hunters = pairingUnit(8808, "hunters");
+      const armoured = takeItem(paired, hunters, slot(88501, 8871, 8816));
+      expect(problems, "held", heldItems(armoured), [[88501, 1]]);
+      expect(problems, "the Grey Hunters' rows", openItems(armoured, 8872), [
+        "Bolt Pistol",
+        "Storm Shield",
+      ]);
+      expect(
+        problems,
+        "taken",
+        heldItems(steppingPair(armoured, slot(89001, 8872, 8817), 5)),
+        [
+          [88501, 1],
+          [89001, 4],
+        ],
+      );
+      return problems;
+    },
+  },
+];
+
 const bracketCases: ListEditorCase[] = [
   {
     id: "LE-341",
@@ -17528,4 +18756,5 @@ export const listEditorCases: ListEditorCase[] = [
   ...factionCases,
   ...modeCases,
   ...bracketCases,
+  ...pairingCases,
 ];

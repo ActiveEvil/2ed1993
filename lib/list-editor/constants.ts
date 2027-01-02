@@ -37,6 +37,14 @@ export const NO_PRICE = "Not priced";
 
 export const MUST_TAKE_ONE_OF = "Must take one of";
 
+// LB-317
+export const noOtherItems = (armour: string) =>
+  `A character in ${armour} takes no other items from the wargear list.`;
+
+// LB-317
+export const noHeavyWeapon = (unit: string) =>
+  `A character takes the gunner's place, and the ${unit} then carries no heavy weapon.`;
+
 export const FIRST_BATTLE_PACK = "First battle pack";
 
 export const SECOND_BATTLE_PACK = "Second battle pack";

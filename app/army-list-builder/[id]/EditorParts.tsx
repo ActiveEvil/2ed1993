@@ -303,11 +303,13 @@ export function SectionRows<T>({
   name,
   items,
   level,
+  reason,
   row,
 }: {
   name: string;
   items: T[];
   level: number;
+  reason?: React.ReactNode;
   row: (item: T, level: number) => React.ReactNode;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -324,6 +326,7 @@ export function SectionRows<T>({
           {name}
         </button>
       </li>
+      {open && reason && <li className={INDENTS[level]}>{reason}</li>}
       {open && items.map((item) => row(item, level + 1))}
     </>
   );

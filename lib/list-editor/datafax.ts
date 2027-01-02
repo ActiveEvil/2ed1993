@@ -1,5 +1,5 @@
-import { MUST_TAKE_ONE_OF } from "./constants";
-import { byPosition, type Held, heldOf } from "./held";
+import { MUST_TAKE_ONE_OF, noHeavyWeapon } from "./constants";
+import { byPosition, type Held, heldOf, isRidden } from "./held";
 import { weaponName } from "./names";
 import {
   type Catalogues,
@@ -75,7 +75,11 @@ export function settled(
 export function datafaxHeld(catalogues: Catalogues, unit: UnitTaken) {
   const held = heldOf(catalogues, unit);
   const rows = held ? datafaxRows(held) : [];
-  return { rows, picks: settled(rows, unit.datafaxWeapons) };
+  return {
+    rows,
+    picks: settled(rows, unit.datafaxWeapons),
+    ridden: held !== null && isRidden(held, unit),
+  };
 }
 
 export const picksOf = (picks: DatafaxPick[], rowId: number) =>
@@ -87,9 +91,10 @@ export function datafaxStep(
   unit: UnitTaken,
   rowId: number,
   by: 1 | -1,
+  ridden = false,
 ): UnitTaken | null {
   const row = rows.find((each) => each.id === rowId);
-  if (!row || isFixed(row)) {
+  if (!row || isFixed(row) || (by > 0 && ridden && row.optional)) {
     return null;
   }
   const mine = picksOf(picks, rowId);
@@ -192,7 +197,7 @@ export function datafaxOffer(
   unit: UnitTaken,
 ): OfferedDatafaxGroup[] {
   const { catalogue } = held;
-  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const { rows, picks, ridden } = datafaxHeld(catalogues, unit);
   const vehicle = held.vehicle?.unit.name ?? "";
   const headOf = (row: DatafaxRow) => {
     const cap = groupCap(row);
@@ -236,7 +241,7 @@ export function datafaxOffer(
     count: picksOf(picks, row.id),
     fixed: isFixed(row),
     stepped: groupCap(row) > 1,
-    open: datafaxStep(rows, picks, unit, row.id, 1) !== null,
+    open: datafaxStep(rows, picks, unit, row.id, 1, ridden) !== null,
     removable:
       !isFixed(row) && picksOf(picks, row.id) > 0 && row !== freeOf(rows, row),
     loads: loadsOf(row),
@@ -249,6 +254,7 @@ export function datafaxOffer(
         groups.push({
           key: `datafax-${row.id}`,
           head: null,
+          reason: null,
           rows: [offer(row)],
         });
       }
@@ -259,7 +265,12 @@ export function datafaxOffer(
     if (group) {
       group.rows.push(offer(row));
     } else {
-      groups.push({ key, head: headOf(row), rows: [offer(row)] });
+      groups.push({
+        key,
+        head: headOf(row),
+        reason: ridden && row.optional ? noHeavyWeapon(vehicle) : null,
+        rows: [offer(row)],
+      });
     }
   }
   return groups;

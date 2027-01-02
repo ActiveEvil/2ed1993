@@ -94,7 +94,7 @@ export function datafaxLines(
     return { fixed: null, taken: [] };
   }
   const { catalogue } = held;
-  const { rows, picks } = datafaxHeld(catalogues, unit);
+  const { rows, picks, ridden } = datafaxHeld(catalogues, unit);
   const pickOf = (row: DatafaxRow) =>
     picks.find((pick) => pick.rowId === row.id);
   const withLoad = (text: string, row: DatafaxRow) => {
@@ -218,7 +218,7 @@ export function datafaxLines(
           : {
               swapped: 0,
               stepped: groupCap(row) > 1,
-              more: datafaxStep(rows, picks, unit, row.id, 1) !== null,
+              more: datafaxStep(rows, picks, unit, row.id, 1, ridden) !== null,
               holdFewer: false,
               holdMore: false,
             }),

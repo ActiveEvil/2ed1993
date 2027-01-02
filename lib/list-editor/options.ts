@@ -11,6 +11,7 @@ import {
   heldOf,
   isOffered,
   kindOf,
+  lacksNeeded,
   modelsOpen,
   mostOf,
   offered,
@@ -22,9 +23,13 @@ import {
 import {
   clearBeside,
   fullRows,
+  heldAlone,
+  heldWith,
   inPlaceOf,
   isSlot,
+  itemKey,
   itemStep,
+  neededSlot,
   reconcileItems,
   ruleOf,
   slotOf,
@@ -34,7 +39,6 @@ import {
   type Catalogues,
   type Half,
   type ItemLine,
-  type ItemSlot,
   type TakenLine,
 } from "./types";
 import { priceRow } from "@/lib/catalogue";
@@ -168,7 +172,9 @@ export function stepOption(
   if (
     !held ||
     !option ||
-    (by > 0 && clashes(held, unit, option.affiliation_id, option))
+    (by > 0 &&
+      (clashes(held, unit, option.affiliation_id, option) ||
+        lacksNeeded(held, unit, option)))
   ) {
     return unit;
   }
@@ -347,9 +353,6 @@ export function takenLines(
   });
 }
 
-export const itemKey = (slot: ItemSlot): string =>
-  `${slot.viaOptionId}-${slot.profileId ?? ""}-${slot.itemId}`;
-
 export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
   const held = heldOf(catalogues, unit);
   if (!held) {
@@ -364,8 +367,30 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
         if (!taken) {
           return [];
         }
+        const needed = neededSlot(held, openings, opening, item.id);
+        const paired =
+          needed &&
+          heldWith(held, openings, unit, needed) <=
+            (unit.items.find((each) => isSlot(each, needed))?.holders ?? 0)
+            ? held.catalogue.items.find((each) => each.id === needed.itemId)
+            : undefined;
+        const holders = paired
+          ? taken.holders
+          : heldAlone(held, openings, unit, slot);
+        if (holders < 1) {
+          return [];
+        }
         const rule = ruleOf(unit, opening, section);
-        const words = itemName(held.catalogue, item);
+        const own = itemName(held.catalogue, item);
+        const words = paired
+          ? `${own}, ${itemName(held.catalogue, paired)}`
+          : own;
+        const points =
+          paired && item.points !== null && paired.points !== null
+            ? item.points + paired.points
+            : paired
+              ? null
+              : item.points;
         const name =
           slot.profileId === undefined
             ? words
@@ -377,18 +402,15 @@ export function itemLines(catalogues: Catalogues, unit: UnitTaken): ItemLine[] {
             slot,
             name,
             label: withPlace(
-              taken.holders > 1 ? `${name} ×${taken.holders}` : name,
+              holders > 1 ? `${name} ×${holders}` : name,
               inPlaceOf(held.catalogue, opening.option),
             ),
-            price:
-              item.points === null
-                ? NO_PRICE
-                : formatPoints(item.points * taken.holders),
+            price: points === null ? NO_PRICE : formatPoints(points * holders),
             stepped,
             more:
               stepped &&
               itemStep(held, openings, unit, slot, 1, false) !== null,
-            holdFewer: stepped && taken.holders > 1,
+            holdFewer: stepped && holders > 1,
             holdMore:
               stepped && itemStep(held, openings, unit, slot, 1, true) !== null,
           },
